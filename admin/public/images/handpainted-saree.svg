@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
+  <rect width="600" height="600" fill="#faf7f2"/>
+  <!-- Folded Ivory Cotton-Silk Saree -->
+  <rect x="115" y="130" width="370" height="340" rx="22" fill="#fffbeb" stroke="#e5dcc8" stroke-width="4"/>
+  <!-- Maroon Zari Border -->
+  <rect x="115" y="385" width="370" height="62" fill="#7f1d1d"/>
+  <line x1="115" y1="395" x2="485" y2="395" stroke="#eab308" stroke-width="4"/>
+  <line x1="115" y1="437" x2="485" y2="437" stroke="#eab308" stroke-width="4"/>
+  <!-- Hand-painted Botanical Motifs -->
+  <g transform="translate(260,255)">
+    <path d="M0,90 Q10,20 45,-55" fill="none" stroke="#15803d" stroke-width="5"/>
+    <ellipse cx="32" cy="-22" rx="24" ry="12" transform="rotate(-30 32 -22)" fill="#16a34a"/>
+    <ellipse cx="4" cy="25" rx="22" ry="11" transform="rotate(28 4 25)" fill="#15803d"/>
+    <circle cx="52" cy="-65" r="24" fill="#e11d48"/>
+    <circle cx="52" cy="-65" r="10" fill="#fde047"/>
+    <circle cx="-18" cy="-35" r="20" fill="#fb7185"/>
+    <circle cx="-18" cy="-35" r="8" fill="#fde047"/>
+    <path d="M0,45 Q-30,10 -18,-25" fill="none" stroke="#15803d" stroke-width="4"/>
+  </g>
+</svg>

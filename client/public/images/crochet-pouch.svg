@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
+  <rect width="600" height="600" fill="#f8fafc"/>
+  <!-- Crochet Pouch -->
+  <rect x="115" y="210" width="320" height="230" rx="34" fill="#1d4273" stroke="#13263e" stroke-width="4"/>
+  <!-- Stitch texture -->
+  <line x1="140" y1="265" x2="410" y2="265" stroke="#93c5fd" stroke-width="4" stroke-dasharray="10 10" stroke-linecap="round"/>
+  <line x1="140" y1="305" x2="410" y2="305" stroke="#e2e8f0" stroke-width="4" stroke-dasharray="10 10" stroke-linecap="round"/>
+  <line x1="140" y1="345" x2="410" y2="345" stroke="#93c5fd" stroke-width="4" stroke-dasharray="10 10" stroke-linecap="round"/>
+  <line x1="140" y1="385" x2="410" y2="385" stroke="#e2e8f0" stroke-width="4" stroke-dasharray="10 10" stroke-linecap="round"/>
+  <!-- Zipper & Ring -->
+  <rect x="135" y="196" width="280" height="20" rx="8" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="2"/>
+  <circle cx="435" cy="212" r="14" fill="none" stroke="#d4af37" stroke-width="5"/>
+  <!-- Daisy Keychain Charm -->
+  <line x1="442" y1="224" x2="468" y2="275" stroke="#d4af37" stroke-width="4"/>
+  <g transform="translate(472,310)">
+    <circle cx="0" cy="-24" r="18" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+    <circle cx="22" cy="-7" r="18" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+    <circle cx="14" cy="20" r="18" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+    <circle cx="-14" cy="20" r="18" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+    <circle cx="-22" cy="-7" r="18" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+    <circle cx="0" cy="0" r="14" fill="#facc15"/>
+  </g>
+</svg>

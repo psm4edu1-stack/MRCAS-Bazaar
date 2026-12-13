@@ -1,0 +1,50 @@
+import { NavLink } from 'react-router-dom';
+import { Grid, Heart, Home, ShoppingBag, User } from 'lucide-react';
+import { useStore } from '../../context/StoreContext';
+
+export default function MobileBottomNav() {
+  const { cartCount, wishlistCount } = useStore();
+
+  const items = [
+    { label: 'Home', to: '/', icon: Home, end: true },
+    { label: 'Categories', to: '/shop', icon: Grid },
+    { label: 'Wishlist', to: '/wishlist', icon: Heart, badge: wishlistCount },
+    { label: 'Cart', to: '/cart', icon: ShoppingBag, badge: cartCount },
+    { label: 'Account', to: '/account', icon: User },
+  ];
+
+  return (
+    <nav
+      aria-label="Mobile bottom navigation"
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 pb-[env(safe-area-inset-bottom)]"
+    >
+      <div className="grid grid-cols-5 h-16">
+        {items.map((item) => {
+          const Icon = item.icon;
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) =>
+                `relative flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] tracking-tight font-medium transition-colors ${
+                  isActive ? 'text-navy-800 font-semibold' : 'text-slate-500 hover:text-navy-900'
+                }`
+              }
+            >
+              <div className="relative">
+                <Icon className="h-5 w-5" />
+                {item.badge > 0 && (
+                  <span className="absolute -top-1.5 -right-2 min-w-[1rem] h-4 px-1 rounded-full bg-navy-800 text-white text-[9px] font-bold flex items-center justify-center">
+                    {item.badge}
+                  </span>
+                )}
+              </div>
+              <span className="px-0.5">{item.label}</span>
+            </NavLink>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}

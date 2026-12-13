@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
+  <rect width="600" height="600" fill="#f8fafc"/>
+  <!-- Satin Scrunchie -->
+  <circle cx="220" cy="260" r="86" fill="none" stroke="#1d4273" stroke-width="48"/>
+  <circle cx="220" cy="260" r="86" fill="none" stroke="#60a5fa" stroke-width="10" stroke-dasharray="14 14" opacity="0.5"/>
+  <!-- Satin Bow Clip -->
+  <g transform="translate(385,235)">
+    <path d="M0,0 Q-75,-55 -90,0 Q-75,55 0,0 Z" fill="#9f1239"/>
+    <path d="M0,0 Q75,-55 90,0 Q75,55 0,0 Z" fill="#be123c"/>
+    <path d="M-12,6 L-48,92 L-14,76 Z" fill="#881337"/>
+    <path d="M12,6 L48,92 L14,76 Z" fill="#9f1239"/>
+    <rect x="-14" y="-14" width="28" height="28" rx="8" fill="#fb7185"/>
+  </g>
+  <!-- Pearl Hair Pin -->
+  <line x1="170" y1="435" x2="430" y2="435" stroke="#d4af37" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="250" cy="435" r="16" fill="#ffffff" stroke="#e2e8f0" stroke-width="3"/>
+  <circle cx="290" cy="435" r="18" fill="#ffffff" stroke="#e2e8f0" stroke-width="3"/>
+  <circle cx="332" cy="435" r="16" fill="#ffffff" stroke="#e2e8f0" stroke-width="3"/>
+  <circle cx="370" cy="435" r="13" fill="#ffffff" stroke="#e2e8f0" stroke-width="3"/>
+</svg>

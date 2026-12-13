@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
+  <rect width="600" height="600" fill="#fdf8f6"/>
+  <circle cx="300" cy="260" r="210" fill="#fff1f2" opacity="0.6"/>
+  <!-- Kraft paper wrap -->
+  <polygon points="150,245 450,245 365,510 235,510" fill="#d6b48c" stroke="#b58d61" stroke-width="3"/>
+  <polygon points="195,245 300,320 405,245" fill="#e7cca8"/>
+  <!-- Navy Ribbon -->
+  <rect x="233" y="425" width="134" height="22" rx="4" fill="#1d4273"/>
+  <path d="M300,436 Q260,400 245,425 Q265,445 300,436 Z" fill="#1d4273"/>
+  <path d="M300,436 Q340,400 355,425 Q335,445 300,436 Z" fill="#1d4273"/>
+  <!-- Stems -->
+  <line x1="225" y1="265" x2="195" y2="175" stroke="#65a30d" stroke-width="7"/>
+  <line x1="300" y1="265" x2="300" y2="145" stroke="#65a30d" stroke-width="7"/>
+  <line x1="375" y1="265" x2="405" y2="180" stroke="#65a30d" stroke-width="7"/>
+  <!-- Fuzzy Chenille Blooms -->
+  <g transform="translate(195,170)">
+    <circle cx="0" cy="-24" r="22" fill="#f472b6"/><circle cx="23" cy="-8" r="22" fill="#f472b6"/>
+    <circle cx="14" cy="20" r="22" fill="#f472b6"/><circle cx="-14" cy="20" r="22" fill="#f472b6"/>
+    <circle cx="-23" cy="-8" r="22" fill="#f472b6"/><circle cx="0" cy="0" r="16" fill="#fde047"/>
+  </g>
+  <g transform="translate(300,142)">
+    <circle cx="0" cy="-26" r="24" fill="#a78bfa"/><circle cx="25" cy="-8" r="24" fill="#a78bfa"/>
+    <circle cx="15" cy="22" r="24" fill="#a78bfa"/><circle cx="-15" cy="22" r="24" fill="#a78bfa"/>
+    <circle cx="-25" cy="-8" r="24" fill="#a78bfa"/><circle cx="0" cy="0" r="17" fill="#fef08a"/>
+  </g>
+  <g transform="translate(405,178)">
+    <circle cx="0" cy="-22" r="21" fill="#fb7185"/><circle cx="21" cy="-7" r="21" fill="#fb7185"/>
+    <circle cx="13" cy="18" r="21" fill="#fb7185"/><circle cx="-13" cy="18" r="21" fill="#fb7185"/>
+    <circle cx="-21" cy="-7" r="21" fill="#fb7185"/><circle cx="0" cy="0" r="15" fill="#fde047"/>
+  </g>
+  <g transform="translate(250,218)">
+    <circle cx="0" cy="-18" r="18" fill="#fbcfe8"/><circle cx="18" cy="-5" r="18" fill="#fbcfe8"/>
+    <circle cx="10" cy="15" r="18" fill="#fbcfe8"/><circle cx="-10" cy="15" r="18" fill="#fbcfe8"/>
+    <circle cx="-18" cy="-5" r="18" fill="#fbcfe8"/><circle cx="0" cy="0" r="13" fill="#facc15"/>
+  </g>
+  <g transform="translate(352,220)">
+    <circle cx="0" cy="-18" r="18" fill="#ddd6fe"/><circle cx="18" cy="-5" r="18" fill="#ddd6fe"/>
+    <circle cx="10" cy="15" r="18" fill="#ddd6fe"/><circle cx="-10" cy="15" r="18" fill="#ddd6fe"/>
+    <circle cx="-18" cy="-5" r="18" fill="#ddd6fe"/><circle cx="0" cy="0" r="13" fill="#facc15"/>
+  </g>
+</svg>

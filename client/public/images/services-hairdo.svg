@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
+  <rect width="600" height="600" fill="#f3f7fb"/>
+  <!-- Traditional South Indian Bridal Jadai / Floral Bun Styling -->
+  <circle cx="300" cy="245" r="115" fill="#1e293b"/>
+  <path d="M250,340 L350,340 L330,520 L270,520 Z" fill="#1e293b"/>
+  <!-- Jasmine Gajra Garland -->
+  <path d="M188,245 Q300,335 412,245" fill="none" stroke="#ffffff" stroke-width="28" stroke-linecap="round"/>
+  <path d="M188,245 Q300,335 412,245" fill="none" stroke="#e2e8f0" stroke-width="28" stroke-dasharray="4 18" stroke-linecap="round"/>
+  <!-- Gold Rakodi / Hair Brooches -->
+  <circle cx="300" cy="205" r="24" fill="#eab308" stroke="#fef08a" stroke-width="4"/>
+  <circle cx="300" cy="375" r="18" fill="#eab308" stroke="#fef08a" stroke-width="3"/>
+  <circle cx="300" cy="435" r="16" fill="#eab308" stroke="#fef08a" stroke-width="3"/>
+  <circle cx="300" cy="490" r="14" fill="#eab308" stroke="#fef08a" stroke-width="3"/>
+</svg>

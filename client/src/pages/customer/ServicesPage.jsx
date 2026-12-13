@@ -1,0 +1,365 @@
+import { useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Calendar, CheckCircle2 } from 'lucide-react';
+import { useStore } from '../../context/StoreContext';
+import { useToast } from '../../context/ToastContext';
+import SmartImage from '../../components/common/SmartImage';
+
+const TIME_SLOTS = ['Morning (9 AM – 12 PM)', 'Afternoon (1 PM – 4 PM)', 'Evening (4 PM – 7 PM)'];
+
+export default function ServicesPage() {
+  const [searchParams] = useSearchParams();
+  const { services, blockedDates, submitServiceBooking } = useStore();
+  const { showToast } = useToast();
+
+  const initialService = searchParams.get('service') || 'Mehandi';
+  const matched = services.find(
+    (s) => s.name.toLowerCase() === initialService.toLowerCase()
+  );
+
+  const formRef = useRef(null);
+
+  const [selectedService, setSelectedService] = useState(matched?.name || 'Mehandi');
+  const [eventDate, setEventDate] = useState('');
+  const [timeSlot, setTimeSlot] = useState(TIME_SLOTS[0]);
+  const [peopleCount, setPeopleCount] = useState(1);
+  const [venueType, setVenueType] = useState('MRCAS campus');
+  const [customerName, setCustomerName] = useState('');
+  const [whatsappNumber, setWhatsappNumber] = useState('');
+  const [venueAddress, setVenueAddress] = useState('MRCAS CDFT Studio, Madurai');
+  const [notes, setNotes] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [booked, setBooked] = useState(null);
+
+  const blockedMatch = blockedDates.find((b) => b.date === eventDate);
+
+  const handleBookNowClick = (serviceName) => {
+    setSelectedService(serviceName);
+    setBooked(null);
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const handleVenueTypeChange = (nextVenueType) => {
+    setVenueType(nextVenueType);
+    if (nextVenueType === 'MRCAS campus') {
+      setVenueAddress('MRCAS CDFT Studio, Madurai');
+    } else if (venueAddress === 'MRCAS CDFT Studio, Madurai') {
+      setVenueAddress('');
+    }
+  };
+
+  const handleBooking = async (e) => {
+    e.preventDefault();
+    if (submitting) return;
+    if (!eventDate) {
+      showToast('Please select an event date.', 'error');
+      return;
+    }
+    if (blockedMatch) {
+      showToast(`Bookings unavailable on ${eventDate} (${blockedMatch.reason}).`, 'error');
+      return;
+    }
+    if (!customerName.trim() || whatsappNumber.replace(/\D/g, '').length < 10) {
+      showToast('Please enter your name and a valid 10-digit WhatsApp number.', 'error');
+      return;
+    }
+    if (venueType === 'External venue' && !venueAddress.trim()) {
+      showToast('Please enter the external venue address in Madurai.', 'error');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const record = await submitServiceBooking({
+        serviceName: selectedService,
+        eventDate,
+        timeSlot,
+        peopleCount: Number(peopleCount) || 1,
+        venueType,
+        venueAddress: venueAddress.trim() || 'MRCAS CDFT Studio, Madurai',
+        customerName: customerName.trim(),
+        whatsappNumber: whatsappNumber.replace(/\D/g, '').slice(-10),
+        notes: notes.trim(),
+      });
+
+      setBooked(record);
+      showToast(`Booking ${record.bookingNumber} submitted!`);
+    } catch (err) {
+      showToast(err.message || 'Could not submit service booking.', 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-8 space-y-8">
+      <div>
+        <h1 className="text-2xl sm:text-3xl font-bold text-navy-950">Student Styling Services</h1>
+        <p className="text-sm sm:text-base text-slate-600 mt-1.5">
+          Book Mehandi, Nail Art, Hair-do, and Saree Pre-pleating on the MRCAS campus or at your
+          venue in Madurai.
+        </p>
+      </div>
+
+      {/* 4 Service Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+        {services.map((srv) => {
+          const active = selectedService === srv.name;
+          return (
+            <div
+              key={srv.id || srv.name}
+              className={`rounded-2xl overflow-hidden border bg-white flex flex-col justify-between transition-all ${
+                active
+                  ? 'border-navy-800 ring-2 ring-navy-800/20 shadow-sm'
+                  : 'border-slate-200 hover:border-navy-700/40'
+              }`}
+            >
+              <div>
+                <div className="aspect-[4/3] bg-slate-100 overflow-hidden">
+                  <SmartImage
+                    src={srv.image}
+                    alt={srv.name}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <div className="p-4 space-y-2">
+                  <h2 className="font-bold text-lg text-navy-950">{srv.name}</h2>
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    {srv.description}
+                  </p>
+                  <p className="inline-block text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg">
+                    {srv.pricePlaceholder}
+                  </p>
+                </div>
+              </div>
+
+              <div className="px-4 pb-4 pt-1">
+                <button
+                  type="button"
+                  onClick={() => handleBookNowClick(srv.name)}
+                  className={`w-full py-2.5 rounded-xl text-sm font-semibold transition-colors ${
+                    active
+                      ? 'bg-navy-800 text-white hover:bg-navy-700'
+                      : 'bg-navy-50 text-navy-900 hover:bg-navy-800 hover:text-white'
+                  }`}
+                >
+                  Book Now
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Booking Form + Good to Know */}
+      <div ref={formRef} id="booking-form" className="grid grid-cols-1 lg:grid-cols-12 gap-8 pt-2">
+        <div className="lg:col-span-8">
+          {booked ? (
+            <div className="bg-white border border-emerald-200 rounded-2xl p-6 sm:p-8 space-y-4">
+              <div className="flex items-center gap-3 text-emerald-700">
+                <CheckCircle2 className="h-7 w-7 shrink-0" />
+                <h2 className="text-xl font-bold">
+                  Booking Request {booked.bookingNumber} Submitted!
+                </h2>
+              </div>
+              <p className="text-sm text-slate-600">
+                Service: <strong>{booked.serviceName}</strong> on{' '}
+                <strong>{booked.eventDate}</strong> ({booked.timeSlot}) for{' '}
+                <strong>{booked.peopleCount}</strong> person(s) at{' '}
+                <strong>{booked.venueAddress}</strong>. Our CDFT coordinator will confirm slot
+                availability on WhatsApp ({booked.whatsappNumber}).
+              </p>
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => setBooked(null)}
+                  className="px-5 py-2.5 rounded-xl bg-navy-800 text-white text-sm font-semibold"
+                >
+                  Book another slot
+                </button>
+              </div>
+            </div>
+          ) : (
+            <form
+              onSubmit={handleBooking}
+              className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-8 space-y-5"
+            >
+              <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+                <Calendar className="h-5 w-5 text-navy-800" />
+                <h2 className="font-bold text-lg text-navy-950">
+                  Book Service &bull; {selectedService}
+                </h2>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Selected service *
+                  </label>
+                  <select
+                    value={selectedService}
+                    onChange={(e) => setSelectedService(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-navy-700"
+                  >
+                    {services.map((srv) => (
+                      <option key={srv.id || srv.name} value={srv.name}>
+                        {srv.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Event date *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={eventDate}
+                    onChange={(e) => setEventDate(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-navy-700"
+                  />
+                  {blockedMatch && (
+                    <p className="text-xs text-rose-600 mt-1">
+                      Unavailable: {blockedMatch.reason}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Time slot *
+                  </label>
+                  <select
+                    value={timeSlot}
+                    onChange={(e) => setTimeSlot(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-navy-700"
+                  >
+                    {TIME_SLOTS.map((slot) => (
+                      <option key={slot} value={slot}>
+                        {slot}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Number of people *
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min="1"
+                    max="30"
+                    value={peopleCount}
+                    onChange={(e) => setPeopleCount(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-navy-700"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Customer name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder="Full name"
+                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-navy-700"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Mobile / WhatsApp number *
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={whatsappNumber}
+                    onChange={(e) => setWhatsappNumber(e.target.value)}
+                    placeholder="10-digit WhatsApp number"
+                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-navy-700"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Venue type *
+                  </label>
+                  <select
+                    value={venueType}
+                    onChange={(e) => handleVenueTypeChange(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-navy-700"
+                  >
+                    <option value="MRCAS campus">MRCAS campus</option>
+                    <option value="External venue">External venue</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Venue address {venueType === 'External venue' ? '*' : ''}
+                  </label>
+                  <input
+                    type="text"
+                    required={venueType === 'External venue'}
+                    value={venueAddress}
+                    onChange={(e) => setVenueAddress(e.target.value)}
+                    placeholder="Campus room or Madurai venue address"
+                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-navy-700"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Additional requirements
+                </label>
+                <textarea
+                  rows={3}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Design style, bridal or simple, saree count for pre-pleating..."
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-navy-700"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full py-3.5 rounded-xl bg-navy-800 hover:bg-navy-700 disabled:opacity-60 text-white font-semibold text-sm transition-colors"
+              >
+                {submitting ? 'Submitting booking...' : 'Submit booking request'}
+              </button>
+            </form>
+          )}
+        </div>
+
+        <aside className="lg:col-span-4 space-y-4">
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-3">
+            <h3 className="font-bold text-base text-navy-950">Booking Guidelines</h3>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Bookings are confirmed on WhatsApp after checking student availability. Final pricing
+              is shared upon confirmation based on design complexity and group size.
+            </p>
+            <div className="pt-2 border-t border-slate-100 text-xs text-slate-500">
+              <p className="font-semibold text-slate-700 mb-1">Blocked calendar dates:</p>
+              <ul className="list-disc list-inside space-y-0.5">
+                {blockedDates.map((d) => (
+                  <li key={d.id || d.date}>
+                    {d.date} — {d.reason}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}

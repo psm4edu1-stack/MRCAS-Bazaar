@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
+  <rect width="600" height="600" fill="#f1f5f9"/>
+  <!-- Canvas Shadow & Frame -->
+  <rect x="98" y="98" width="416" height="416" rx="16" fill="#cbd5e1"/>
+  <rect x="90" y="90" width="416" height="416" rx="16" fill="#13263e" stroke="#d4af37" stroke-width="8"/>
+  <!-- Mandala Geometry -->
+  <g transform="translate(298,298)">
+    <circle r="158" fill="none" stroke="#eab308" stroke-width="2.5" stroke-dasharray="4 10"/>
+    <circle r="132" fill="none" stroke="#fde047" stroke-width="3"/>
+    <circle r="102" fill="none" stroke="#93c5fd" stroke-width="2" stroke-dasharray="8 6"/>
+    <circle r="70" fill="#1d4273" stroke="#eab308" stroke-width="3"/>
+    <circle r="40" fill="none" stroke="#fef08a" stroke-width="2.5" stroke-dasharray="3 7"/>
+    <circle r="16" fill="#facc15"/>
+    <!-- 8 Petals -->
+    <ellipse cx="0" cy="-98" rx="18" ry="34" fill="none" stroke="#facc15" stroke-width="3"/>
+    <ellipse cx="0" cy="98" rx="18" ry="34" fill="none" stroke="#facc15" stroke-width="3"/>
+    <ellipse cx="-98" cy="0" rx="34" ry="18" fill="none" stroke="#facc15" stroke-width="3"/>
+    <ellipse cx="98" cy="0" rx="34" ry="18" fill="none" stroke="#facc15" stroke-width="3"/>
+    <g transform="rotate(45)">
+      <ellipse cx="0" cy="-98" rx="18" ry="34" fill="none" stroke="#93c5fd" stroke-width="2.5"/>
+      <ellipse cx="0" cy="98" rx="18" ry="34" fill="none" stroke="#93c5fd" stroke-width="2.5"/>
+      <ellipse cx="-98" cy="0" rx="34" ry="18" fill="none" stroke="#93c5fd" stroke-width="2.5"/>
+      <ellipse cx="98" cy="0" rx="34" ry="18" fill="none" stroke="#93c5fd" stroke-width="2.5"/>
+    </g>
+  </g>
+</svg>

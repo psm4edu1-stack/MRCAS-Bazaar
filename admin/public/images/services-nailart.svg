@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
+  <rect width="600" height="600" fill="#fff5f7"/>
+  <!-- Elegant Nail Art Palette & Painted Nails -->
+  <g transform="translate(155,150)">
+    <rect x="0" y="70" width="52" height="190" rx="26" fill="#f3d2b3"/>
+    <rect x="4" y="55" width="44" height="65" rx="22" fill="#be123c"/>
+    <circle cx="26" cy="82" r="6" fill="#fef08a"/>
+
+    <rect x="76" y="30" width="54" height="230" rx="27" fill="#f3d2b3"/>
+    <rect x="80" y="15" width="46" height="68" rx="23" fill="#1d4273"/>
+    <path d="M88,45 Q103,28 118,45" fill="none" stroke="#facc15" stroke-width="3"/>
+
+    <rect x="154" y="45" width="54" height="215" rx="27" fill="#f3d2b3"/>
+    <rect x="158" y="30" width="46" height="68" rx="23" fill="#fda4af"/>
+    <circle cx="181" cy="60" r="8" fill="#ffffff"/>
+
+    <rect x="232" y="85" width="52" height="175" rx="26" fill="#f3d2b3"/>
+    <rect x="236" y="70" width="44" height="65" rx="22" fill="#be123c"/>
+    <circle cx="258" cy="98" r="6" fill="#fef08a"/>
+  </g>
+</svg>

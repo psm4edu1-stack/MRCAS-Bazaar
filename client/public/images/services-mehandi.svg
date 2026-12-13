@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
+  <rect width="600" height="600" fill="#fdf6ee"/>
+  <!-- Stylized Mehandi Palm & Mandala Henna Art -->
+  <path d="M220,490 L220,330 Q220,250 250,175 Q262,145 276,175 L280,260 L295,140 Q305,112 318,140 L322,255 L344,158 Q356,132 368,162 L355,275 L388,208 Q402,186 412,212 L380,345 Q365,425 350,490 Z" fill="#f3d2b3" stroke="#d9aa82" stroke-width="3"/>
+  <!-- Henna Mandala on Palm -->
+  <g transform="translate(298,350)" stroke="#7c2d12" fill="none" stroke-width="3">
+    <circle r="48"/>
+    <circle r="28" stroke-dasharray="5 4"/>
+    <circle r="10" fill="#7c2d12"/>
+    <circle cx="0" cy="-58" r="5" fill="#7c2d12"/>
+    <circle cx="42" cy="-42" r="5" fill="#7c2d12"/>
+    <circle cx="-42" cy="-42" r="5" fill="#7c2d12"/>
+    <circle cx="0" cy="58" r="5" fill="#7c2d12"/>
+  </g>
+  <!-- Finger Tip Henna -->
+  <path d="M255,172 Q263,152 273,172 L275,200 L252,200 Z" fill="#7c2d12"/>
+  <path d="M297,138 Q307,118 316,138 L318,172 L294,172 Z" fill="#7c2d12"/>
+  <path d="M345,156 Q356,138 366,158 L362,190 L340,190 Z" fill="#7c2d12"/>
+</svg>

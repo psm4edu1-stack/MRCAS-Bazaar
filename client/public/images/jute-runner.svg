@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
+  <rect width="600" height="600" fill="#f7f4ef"/>
+  <!-- Wooden tabletop -->
+  <rect x="60" y="340" width="480" height="190" rx="12" fill="#d9bc94"/>
+  <!-- Braided Jute Runner -->
+  <polygon points="150,340 450,340 500,530 100,530" fill="#c7a575" stroke="#9d7b4d" stroke-width="3"/>
+  <line x1="170" y1="375" x2="430" y2="375" stroke="#f8fafc" stroke-width="4" stroke-dasharray="10 8"/>
+  <line x1="140" y1="450" x2="460" y2="450" stroke="#9d7b4d" stroke-width="2" stroke-dasharray="8 8"/>
+  <!-- Jute Macrame Wall Hanger above -->
+  <line x1="185" y1="115" x2="415" y2="115" stroke="#7c5e3c" stroke-width="10" stroke-linecap="round"/>
+  <line x1="300" y1="65" x2="195" y2="115" stroke="#b08f62" stroke-width="3"/>
+  <line x1="300" y1="65" x2="405" y2="115" stroke="#b08f62" stroke-width="3"/>
+  <circle cx="300" cy="65" r="7" fill="#7c5e3c"/>
+  <polygon points="205,120 395,120 395,215 300,285 205,215" fill="#e6d3b3" stroke="#b08f62" stroke-width="3"/>
+  <circle cx="300" cy="185" r="34" fill="none" stroke="#8c6a42" stroke-width="4" stroke-dasharray="6 4"/>
+  <!-- Fringe -->
+  <line x1="220" y1="225" x2="220" y2="270" stroke="#b08f62" stroke-width="4"/>
+  <line x1="250" y1="248" x2="250" y2="295" stroke="#b08f62" stroke-width="4"/>
+  <line x1="300" y1="285" x2="300" y2="325" stroke="#b08f62" stroke-width="4"/>
+  <line x1="350" y1="248" x2="350" y2="295" stroke="#b08f62" stroke-width="4"/>
+  <line x1="380" y1="225" x2="380" y2="270" stroke="#b08f62" stroke-width="4"/>
+</svg>

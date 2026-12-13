@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+client/node_modules/
+admin/node_modules/
+server/node_modules/
+
+# Environment variables (never commit real secrets)
+.env
+.env.local
+.env.*.local
+client/.env
+client/.env.local
+admin/.env
+admin/.env.local
+server/.env
+server/.env.local
+
+# Build & local demo runtime data
+client/dist/
+admin/dist/
+server/dist/
+server/data/
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
