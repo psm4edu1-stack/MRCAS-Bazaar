@@ -1,85 +1,64 @@
-import { Link } from 'react-router-dom';
+﻿import { Link } from 'react-router-dom';
 import { Mail, MapPin, Phone } from 'lucide-react';
 
 export default function Footer() {
   return (
-    <footer className="bg-navy-900 text-slate-300 mt-10 pb-20 md:pb-0">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
-        {/* 1. Branding & College Info */}
-        <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-lg bg-navy-700 text-white flex items-center justify-center font-bold text-xs">
-              MB
-            </div>
-            <h3 className="text-white font-bold text-base">MRCAS Bazaar</h3>
+    <footer id="contact" className="bg-deep-navy text-ivory pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10">
+        <div className="space-y-4">
+          <div className="inline-flex rounded-sm bg-porcelain p-3.5">
+            <img
+              src="/brand/mrcas-bazaar-logo-full.png"
+              alt="MRCAS Bazaar - From the House of Manikam Ramaswami College of Arts and Science"
+              className="h-14 sm:h-16 w-auto object-contain"
+              loading="lazy"
+              decoding="async"
+            />
           </div>
-          <p className="text-sm leading-relaxed text-slate-300">
-            Student enterprise of{' '}
-            <strong className="text-white font-medium">
-              Manikam Ramaswami College of Arts &amp; Science
-            </strong>
-            , Madurai.
+          <p className="text-sm leading-relaxed text-ivory max-w-xs">
+            A curated student marketplace celebrating handmade craft, creativity, and entrepreneurship from Madurai.
           </p>
-          <p className="text-xs text-slate-400 flex items-start gap-2">
-            <MapPin className="h-4 w-4 shrink-0 mt-0.5 text-navy-100" />
+          <p className="text-xs text-ivory flex items-start gap-2">
+            <MapPin className="h-4 w-4 shrink-0 mt-0.5 text-crimson-tint" />
             Pamban Swamy Nagar, Thiruparankundram, Madurai 625005
           </p>
         </div>
 
-        {/* 2. Contact Details */}
         <div className="space-y-3">
-          <h4 className="text-white font-semibold text-sm">Contact Details</h4>
-          <ul className="space-y-2 text-sm">
-            <li className="flex items-center gap-2">
-              <Phone className="h-4 w-4 text-navy-100 shrink-0" />
-              <span>+91 90000 00000 (CDFT Desk)</span>
+          <h4 className="text-white font-medium text-2xl">Contact</h4>
+          <ul className="space-y-2.5 text-sm">
+            <li className="flex items-center gap-2.5">
+              <Phone className="h-4 w-4 text-crimson-tint shrink-0" />
+              <a href="tel:+919000000000">+91 90000 00000 (CDFT Desk)</a>
             </li>
-            <li className="flex items-center gap-2">
-              <Mail className="h-4 w-4 text-navy-100 shrink-0" />
-              <span>bazaar@mrcas.edu.in</span>
+            <li className="flex items-center gap-2.5">
+              <Mail className="h-4 w-4 text-crimson-tint shrink-0" />
+              <a href="mailto:bazaar@mrcas.edu.in">bazaar@mrcas.edu.in</a>
             </li>
-            <li className="text-xs text-slate-400 pt-1">
-              Campus Pick-up Hours: Mon – Sat, 9:30 AM – 4:00 PM
+            <li className="text-xs text-ivory pt-1 leading-relaxed">
+              Campus Pick-up: Mon &ndash; Sat, 9:30 AM &ndash; 4:00 PM
             </li>
           </ul>
         </div>
 
-        {/* 3. Useful Links */}
         <div className="space-y-3">
-          <h4 className="text-white font-semibold text-sm">Useful Links</h4>
+          <h4 className="text-white font-medium text-2xl">Explore</h4>
           <ul className="space-y-2 text-sm">
-            <li>
-              <Link to="/" className="hover:text-white transition-colors">
-                Home
-              </Link>
-            </li>
-            <li>
-              <Link to="/shop" className="hover:text-white transition-colors">
-                Products
-              </Link>
-            </li>
-            <li>
-              <Link to="/services" className="hover:text-white transition-colors">
-                Services
-              </Link>
-            </li>
-            <li>
-              <Link to="/about" className="hover:text-white transition-colors">
-                About
-              </Link>
-            </li>
-            <li>
-              <Link to="/track-order" className="hover:text-white transition-colors">
-                Track Order
-              </Link>
-            </li>
+            <li><Link to="/" className="hover:text-champagne transition-colors">Home</Link></li>
+            <li><Link to="/shop" className="hover:text-champagne transition-colors">Shop Collection</Link></li>
+            <li><Link to="/services" className="hover:text-champagne transition-colors">Services</Link></li>
+            <li><Link to="/custom-order" className="hover:text-champagne transition-colors">Custom Order</Link></li>
+            <li><Link to="/about" className="hover:text-champagne transition-colors">About &amp; Makers</Link></li>
+            <li><Link to="/track-order" className="hover:text-champagne transition-colors">Track Order</Link></li>
           </ul>
         </div>
 
-        {/* 4. Departments */}
         <div className="space-y-3">
-          <h4 className="text-white font-semibold text-sm">Partner Departments</h4>
-          <ul className="space-y-1.5 text-xs text-slate-300">
+          <h4 className="text-white font-medium text-2xl">The Institution</h4>
+          <p className="text-sm text-ivory leading-relaxed">
+            From the House of Manikam Ramaswami College of Arts and Science.
+          </p>
+          <ul className="space-y-1.5 text-xs text-ivory leading-relaxed">
             <li>Costume Designing &amp; Fashion Technology</li>
             <li>Visual Communication</li>
             <li>Computer Science</li>
@@ -89,16 +68,15 @@ export default function Footer() {
             href="https://mrcas.edu.in"
             target="_blank"
             rel="noreferrer"
-            className="inline-block pt-1 text-xs font-semibold text-white underline underline-offset-4 hover:text-navy-100"
+            className="inline-block pt-1 text-xs font-semibold text-ivory underline underline-offset-4 decoration-ice/70 hover:text-crimson-tint transition-colors"
           >
             Visit mrcas.edu.in
           </a>
         </div>
       </div>
 
-      <div className="border-t border-white/10 py-4 px-4 text-center text-xs text-slate-400">
-        &copy; {new Date().getFullYear()} MRCAS Bazaar &bull; Manikam Ramaswami College of Arts
-        &amp; Science, Madurai &bull; Demo Prototype Mode
+      <div className="border-t border-gold/40 py-5 px-4 md:px-36 text-center text-xs text-ivory tracking-wide">
+        &copy; {new Date().getFullYear()} MRCAS Bazaar &bull; Manikam Ramaswami College of Arts &amp; Science, Madurai
       </div>
     </footer>
   );

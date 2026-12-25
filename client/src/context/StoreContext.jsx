@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { apiRequest } from '../services/apiClient';
+import { API_URL } from '../config/constants';
 import {
   DEMO_BLOCKED_DATES,
   INITIAL_CATEGORIES,
   INITIAL_MAKERS,
-  INITIAL_PRODUCTS,
   INITIAL_REVIEWS,
   OFFERS_DATA,
 } from '../data/seedData';
@@ -81,7 +81,7 @@ export function StoreProvider({ children }) {
   const [backendError, setBackendError] = useState(null);
 
   const [categories, setCategories] = useState(INITIAL_CATEGORIES);
-  const [products, setProducts] = useState(INITIAL_PRODUCTS);
+  const [products, setProducts] = useState([]);
   const [services, setServices] = useState(DEFAULT_SERVICES);
   const [offers, setOffers] = useState(OFFERS_DATA);
   const [makers, setMakers] = useState(INITIAL_MAKERS);
@@ -94,7 +94,11 @@ export function StoreProvider({ children }) {
   });
 
   // Customer-session local state (cart, wishlist, recent order numbers placed by this shopper)
-  const [cart, setCart] = useState(() => readStorage(STORAGE_KEYS.CART, []));
+  const [cartLines, setCart] = useState(() => readStorage(STORAGE_KEYS.CART, []));
+  const cart = useMemo(() => {
+    const prices = new Map(products.map(p => [p.id, p.price]));
+    return cartLines.map(line => ({ ...line, price: prices.get(line.productId) ?? line.price }));
+  }, [cartLines, products]);
   const [wishlist, setWishlist] = useState(() => readStorage(STORAGE_KEYS.WISHLIST, []));
   const [myRecentOrders, setMyRecentOrders] = useState(() =>
     readStorage(STORAGE_KEYS.MY_ORDERS, [])
@@ -128,11 +132,28 @@ export function StoreProvider({ children }) {
     const onFocus = () => refreshStorefront();
     window.addEventListener('focus', onFocus);
     const interval = setInterval(refreshStorefront, 10000);
+    const events = typeof EventSource !== 'undefined' ? new EventSource(`${API_URL}/pricing-events`) : null;
+    if (events) events.onmessage = refreshStorefront;
     return () => {
+      events?.close();
       window.removeEventListener('focus', onFocus);
       clearInterval(interval);
     };
   }, [refreshStorefront]);
+
+  // Expire cached discounts at midnight IST even between storefront refreshes.
+  useEffect(() => {
+    const end = Math.min(...products.filter(p => p.offerEndsAt).map(p => p.offerEndsAt));
+    if (!Number.isFinite(end)) return;
+    const timer = setTimeout(() => {
+      setProducts(items => items.map(item => {
+        if (!item.offerEndsAt || item.offerEndsAt > Date.now()) return item;
+        const { originalPrice, offerEndsAt, discountPercent, ...product } = item;
+        return { ...product, price: originalPrice };
+      }));
+    }, Math.min(2147483647, Math.max(0, end - Date.now())));
+    return () => clearTimeout(timer);
+  }, [products]);
 
   // Cart Actions
   const addToCart = useCallback(
@@ -193,7 +214,7 @@ export function StoreProvider({ children }) {
 
   const cartCount = useMemo(() => cart.reduce((sum, item) => sum + item.qty, 0), [cart]);
   const cartSubtotal = useMemo(
-    () => cart.reduce((sum, item) => sum + Number(item.price) * item.qty, 0),
+    () => cart.reduce((sum, item) => sum + Math.round(item.price * 100) * item.qty, 0) / 100,
     [cart]
   );
   const wishlistCount = wishlist.length;

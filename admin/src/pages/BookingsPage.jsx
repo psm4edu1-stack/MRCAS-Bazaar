@@ -3,6 +3,7 @@ import { CalendarX2, Trash2 } from 'lucide-react';
 import { adminRequest } from '../services/apiClient';
 import { useToast } from '../context/ToastContext';
 import StatusBadge from '../components/StatusBadge';
+import ManagementDialog from '../components/ManagementDialog';
 
 const BOOKING_STATUSES = ['Pending', 'Confirmed', 'Completed', 'Cancelled'];
 
@@ -10,6 +11,34 @@ export default function BookingsPage() {
   const { showToast } = useToast();
   const [bookings, setBookings] = useState([]);
   const [services, setServices] = useState([]);
+  const [removing, setRemoving] = useState(null);
+  const [removingBusy, setRemovingBusy] = useState(false);
+  const [removeError, setRemoveError] = useState('');
+
+  async function refreshServices() {
+    try {
+      const result = await adminRequest('/admin/services');
+      setServices(result.services);
+    } catch (error) {
+      showToast('Refresh failed: ' + error.message, 'error');
+    }
+  }
+
+  async function deleteService() {
+    setRemovingBusy(true);
+    try {
+      const result = await adminRequest('/admin/services/' + removing.id, { method:'DELETE' });
+      if (!result.success) throw new Error(result.message || 'Deletion not confirmed.');
+      setServices(list => list.filter(s => s.id !== removing.id));
+      setRemoving(null);
+      showToast('Service deleted');
+      await refreshServices();
+    } catch (error) {
+      setRemoveError(error.message);
+    } finally {
+      setRemovingBusy(false);
+    }
+  }
   const [blockedDates, setBlockedDates] = useState([]);
 
   const [newBlockedDate, setNewBlockedDate] = useState('');
@@ -38,18 +67,7 @@ export default function BookingsPage() {
     }
   };
 
-  const updateServicePrice = async (srv, nextPrice) => {
-    try {
-      const res = await adminRequest(`/admin/services/${srv.id}/price`, {
-        method: 'PATCH',
-        body: JSON.stringify({ startingPrice: nextPrice === '' ? null : Number(nextPrice) }),
-      });
-      setServices((prev) => prev.map((s) => (s.id === srv.id ? res.service : s)));
-      showToast(`Updated starting price for ${srv.name}`);
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
-  };
+  const [editing, setEditing] = useState(null);
 
   const addBlockedDate = async (e) => {
     e.preventDefault();
@@ -146,34 +164,31 @@ export default function BookingsPage() {
       {/* Service Starting Prices + Blocked Dates */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
-          <h2 className="font-bold text-base text-navy-950">
-            Editable Service Starting Prices
-          </h2>
-          <p className="text-xs text-slate-500">
-            Leave blank to display &ldquo;[TBD — Price Pending Confirmation]&rdquo; on the customer
-            Services page.
-          </p>
-          <div className="space-y-3">
-            {services.map((srv) => (
-              <div
-                key={srv.id}
-                className="flex items-center justify-between gap-3 border border-slate-100 rounded-xl p-3"
-              >
-                <div>
-                  <p className="font-semibold text-sm text-navy-950">{srv.name}</p>
-                  <p className="text-[11px] text-slate-500">{srv.pricePlaceholder}</p>
-                </div>
-                <input
-                  type="number"
-                  min="0"
-                  placeholder="TBD"
-                  defaultValue={srv.startingPrice ?? ''}
-                  onBlur={(e) => updateServicePrice(srv, e.target.value)}
-                  className="w-24 px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
-                />
-              </div>
-            ))}
+          <div className="flex items-center justify-between">
+            <h2 className="font-bold text-base text-navy-950">Manage services</h2>
+            {!editing && <button className="text-sm font-semibold text-navy-800" onClick={() => setEditing({ isActive:false })}>+ Add service</button>}
           </div>
+          {editing ? <ServiceEditor service={editing} cancel={() => setEditing(null)} saved={service => {
+            setServices(prev => editing.id ? prev.map(s => s.id === service.id ? service : s) : [...prev, service]);
+            setEditing(null);
+            refreshServices();
+          }} /> : services.map(srv => (
+            <div key={srv.id} className="flex items-center justify-between gap-3 border border-slate-100 rounded-xl p-3">
+              <div>
+                <p className="font-semibold text-sm text-navy-950">{srv.name} {!srv.isActive && '· Hidden'}</p>
+                <p className="text-xs text-slate-500">{srv.pricePlaceholder}</p>
+              </div>
+              <div className="flex flex-wrap gap-3 text-sm font-semibold">
+                <button className="text-navy-800" onClick={() => setEditing(srv)}>Edit</button>
+                <button className="text-rose-700" onClick={() => { setRemoveError(''); setRemoving(srv); }}>Delete</button>
+              </div>
+            </div>
+          ))}
+          {removing && <ManagementDialog title={'Delete ' + removing.name + '?'} action="Delete service"
+            busy={removingBusy} danger onAction={deleteService} onCancel={() => setRemoving(null)}>
+            <p>Services with bookings cannot be deleted. You can unpublish them instead.</p>
+            {removeError && <p role="alert" className="text-rose-800">{removeError}</p>}
+          </ManagementDialog>}
         </div>
 
         <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
@@ -226,4 +241,64 @@ export default function BookingsPage() {
       </div>
     </div>
   );
+}
+
+function ServiceEditor({ service, cancel, saved }) {
+  const { showToast } = useToast();
+  const [busy, setBusy] = useState(false);
+  const input = 'block w-full rounded-xl border border-slate-200 px-3 py-2 mt-1';
+  async function submit(event) {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    const body = new FormData();
+    const data = {
+      name: values.get('name'), description: values.get('description'),
+      startingPrice: values.get('price') === '' ? null : Number(values.get('price')),
+      isActive: values.has('active'),
+    };
+    for (const field of ['image', 'banner']) {
+      const file = values.get(field);
+      if (file?.size) data[field] = 'upload';
+      else if (values.has('remove-' + field)) data[field] = 'remove';
+      if (file?.size) body.append('photos', file);
+    }
+    if (service.id) {
+      for (const key of Object.keys(data)) {
+        if (data[key] === service[key]) delete data[key];
+      }
+      if (!Object.keys(data).length) return showToast('No changes to save.');
+    }
+    body.append('service', JSON.stringify(data));
+    setBusy(true);
+    try {
+      const result = await adminRequest('/admin/services' + (service.id ? '/' + service.id : ''), {
+        method: service.id ? 'PATCH' : 'POST', body,
+      });
+      if (!result.success || !result.service) throw new Error(result.message || 'Save not confirmed.');
+      saved(result.service);
+      showToast('Service saved');
+    } catch (error) {
+      showToast(error.message, 'error');
+      setBusy(false);
+    }
+  }
+  return <form onSubmit={submit} className="text-sm">
+    <fieldset disabled={busy} className="min-w-0 space-y-4">
+      <label className="block">Service name<input name="name" className={input} required minLength={2} maxLength={80} defaultValue={service.name} /></label>
+      <label className="block">Description<textarea name="description" className={input} required maxLength={1200} defaultValue={service.description} /></label>
+      <label className="block">Starting price (₹, optional)<input name="price" className={input} type="number" min="0" step="0.01" defaultValue={service.startingPrice ?? ''} /></label>
+      {['image', 'banner'].map(field => <div key={field}>
+        <label className="block">{field === 'image' ? 'Service card image' : 'Booking page banner'}
+          <input type="file" className={input} name={field} accept="image/jpeg,image/png,image/webp" />
+        </label>
+        {service[field] && <div className="mt-2 flex items-center gap-3">
+          {service[field].startsWith('http') && <img src={service[field]} alt={field} className="w-16 h-12 object-contain" />}
+          <label><input type="checkbox" name={'remove-' + field} /> Remove current {field}</label>
+        </div>}
+      </div>)}
+      <label className="block"><input type="checkbox" name="active" defaultChecked={service.isActive} /> Visible and bookable</label>
+      <button className="bg-navy-800 text-white rounded-xl px-4 py-2">{busy ? 'Saving…' : 'Save service'}</button>
+      <button type="button" onClick={cancel} className="ml-4">Cancel</button>
+    </fieldset>
+  </form>;
 }

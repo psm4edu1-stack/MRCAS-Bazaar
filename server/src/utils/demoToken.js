@@ -10,6 +10,11 @@ function base64UrlDecode(input) {
 }
 
 export function signDemoToken(admin, ttlHours = 24) {
+  // Defense in depth: even if a code path reaches this helper in production,
+  // it must never mint a demo administrator session.
+  if (!env.allowDemo) {
+    throw new Error('Demo authentication is disabled in this environment.');
+  }
   const payload = {
     sub: admin.id,
     email: admin.email,
@@ -25,6 +30,7 @@ export function signDemoToken(admin, ttlHours = 24) {
 }
 
 export function verifyDemoToken(token) {
+  if (!env.allowDemo) return null;
   if (!token || typeof token !== 'string' || !token.includes('.')) return null;
   const [encoded, sig] = token.split('.');
   if (!encoded || !sig) return null;

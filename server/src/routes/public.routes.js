@@ -1,9 +1,12 @@
+import { withCatalogue } from '../store/catalogue.js';
+import { supabaseAdmin } from '../config/supabase.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { env } from '../config/env.js';
 import { orderTrackLimiter, submissionLimiter } from '../middleware/rateLimiter.js';
 import { validate } from '../middleware/validate.js';
 import { appendAuditLog, getDemoStore, saveDemoStore } from '../store/demoStore.js';
+import { pricingEvents, sellingProduct } from '../utils/productOffers.js';
 
 const router = Router();
 
@@ -90,14 +93,68 @@ function normalizePhone(raw) {
   return String(raw || '').replace(/\D/g, '').slice(-10);
 }
 
-router.get('/storefront', (req, res) => {
-  const store = getDemoStore();
+/**
+ * Single server-side coupon resolver shared by the preview endpoint and order
+ * creation. Coupon value, window, and usage caps are never trusted from client.
+ */
+function resolveCoupon(store, rawCode, subtotal) {
+  if (!rawCode || !String(rawCode).trim()) {
+    return { coupon: null, discountAmount: 0, error: null };
+  }
+
+  const code = String(rawCode).trim().toUpperCase();
+  const coupon = store.coupons.find((c) => c.code.toUpperCase() === code && c.isActive);
+  if (!coupon) {
+    return { coupon: null, discountAmount: 0, error: 'Invalid or inactive coupon code.' };
+  }
+
+  const now = Date.now();
+  if (coupon.validFrom && new Date(coupon.validFrom).getTime() > now) {
+    return { coupon: null, discountAmount: 0, error: 'This coupon is not active yet.' };
+  }
+  if (coupon.validUntil && new Date(coupon.validUntil).getTime() < now) {
+    return { coupon: null, discountAmount: 0, error: 'This coupon has expired.' };
+  }
+  if (coupon.maxUses && Number(coupon.usedCount || 0) >= Number(coupon.maxUses)) {
+    return { coupon: null, discountAmount: 0, error: 'Coupon usage limit reached.' };
+  }
+  if (subtotal < Number(coupon.minOrderAmount || 0)) {
+    return {
+      coupon: null,
+      discountAmount: 0,
+      error: `Minimum order of ₹${coupon.minOrderAmount} required for code ${coupon.code}.`,
+    };
+  }
+
+  const discountAmount =
+    coupon.discountType === 'percent'
+      ? Math.round((subtotal * Number(coupon.value)) / 100)
+      : Math.min(subtotal, Number(coupon.value));
+
+  return { coupon, discountAmount, error: null };
+}
+
+// Public invalidation only: no product or admin data is sent on this channel.
+router.get('/pricing-events', (req, res) => {
+  res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no' });
+  res.write(': connected\n\n');
+  const notify = () => res.write('data: refresh\n\n');
+  const heartbeat = setInterval(() => res.write(': keepalive\n\n'), 25000);
+  pricingEvents.on('change', notify);
+  res.on('close', () => {
+    clearInterval(heartbeat);
+    pricingEvents.off('change', notify);
+  });
+});
+
+router.get('/storefront', withCatalogue, (req, res, next) => {
+  const store = req.catalogue;
   res.json({
     success: true,
-    dataMode: env.isSupabaseConfigured ? 'supabase' : 'demo_store',
-    isDemoOnly: !env.isSupabaseConfigured,
+    dataMode: env.dataMode,
+    isDemoOnly: !env.isSupabaseConfigured && env.allowDemo,
     categories: store.categories.filter((c) => c.isActive),
-    products: store.products.filter((p) => p.status === 'active'),
+    products: store.products.filter((p) => p.status === 'active').map(p => sellingProduct(p, Date.now(), store.offers)),
     services: store.services.filter((s) => s.isActive),
     offers: store.offers.filter((o) => o.isActive),
     banners: store.banners.filter((b) => b.isActive),
@@ -115,12 +172,15 @@ router.get('/storefront', (req, res) => {
   });
 });
 
-router.get('/products', (req, res) => {
-  const store = getDemoStore();
+router.get('/products', withCatalogue, (req, res, next) => {
+  const store = req.catalogue;
   const { category, q, maker } = req.query;
   let items = store.products.filter((p) => p.status === 'active');
 
-  if (category) {
+  items = items.map(p => sellingProduct(p, Date.now(), store.offers));
+  if (category === 'offers') {
+    items = items.filter(p => p.originalPrice != null);
+  } else if (category) {
     items = items.filter((p) => p.categorySlug === category);
   }
   if (maker) {
@@ -137,13 +197,13 @@ router.get('/products', (req, res) => {
 
   res.json({
     success: true,
-    dataMode: env.isSupabaseConfigured ? 'supabase' : 'demo_store',
+    dataMode: env.dataMode,
     products: items,
   });
 });
 
-router.get('/products/:slug', (req, res) => {
-  const store = getDemoStore();
+router.get('/products/:slug', withCatalogue, (req, res, next) => {
+  const store = req.catalogue;
   const product = store.products.find(
     (p) => p.slug === req.params.slug && p.status === 'active'
   );
@@ -151,32 +211,23 @@ router.get('/products/:slug', (req, res) => {
     return res.status(404).json({ success: false, message: 'Product not found.' });
   }
   const reviews = store.reviews.filter((r) => r.productId === product.id && r.approved);
-  return res.json({ success: true, product, reviews });
+  return res.json({ success: true, product: sellingProduct(product, Date.now(), store.offers), reviews });
 });
 
 router.post('/coupons/validate', validate(couponValidateSchema), (req, res) => {
   const store = getDemoStore();
-  const code = req.body.code.toUpperCase();
-  const subtotal = Number(req.body.subtotal);
-  const coupon = store.coupons.find((c) => c.code.toUpperCase() === code && c.isActive);
+  const { coupon, discountAmount, error } = resolveCoupon(
+    store,
+    req.body.code,
+    Number(req.body.subtotal)
+  );
 
-  if (!coupon) {
-    return res.status(404).json({ success: false, message: 'Invalid or inactive coupon code.' });
-  }
-  if (coupon.maxUses && coupon.usedCount >= coupon.maxUses) {
-    return res.status(400).json({ success: false, message: 'Coupon usage limit reached.' });
-  }
-  if (subtotal < Number(coupon.minOrderAmount || 0)) {
-    return res.status(400).json({
+  if (error) {
+    return res.status(error.startsWith('Invalid') ? 404 : 400).json({
       success: false,
-      message: `Minimum order of ₹${coupon.minOrderAmount} required for code ${coupon.code}.`,
+      message: error,
     });
   }
-
-  const discountAmount =
-    coupon.discountType === 'percent'
-      ? Math.round((subtotal * Number(coupon.value)) / 100)
-      : Math.min(subtotal, Number(coupon.value));
 
   return res.json({
     success: true,
@@ -189,8 +240,8 @@ router.post('/coupons/validate', validate(couponValidateSchema), (req, res) => {
   });
 });
 
-router.post('/orders', submissionLimiter, validate(orderCreateSchema), (req, res) => {
-  const store = getDemoStore();
+router.post('/orders', submissionLimiter, validate(orderCreateSchema), withCatalogue, async (req, res, next) => {
+  const store = req.catalogue;
   const body = req.body;
   const cleanPhone = normalizePhone(body.phone);
   if (cleanPhone.length < 10) {
@@ -205,6 +256,7 @@ router.post('/orders', submissionLimiter, validate(orderCreateSchema), (req, res
 
   // Server-side price lookup & calculation (never trust client totals)
   const resolvedItems = [];
+  const orderTime = Date.now();
   for (const item of body.items) {
     const prod = store.products.find((p) => p.id === item.productId && p.status === 'active');
     if (!prod) {
@@ -213,42 +265,44 @@ router.post('/orders', submissionLimiter, validate(orderCreateSchema), (req, res
         message: `Product '${item.productId}' is unavailable.`,
       });
     }
+    if (prod.type === 'ready' && Number(prod.stockQty) < item.qty) {
+      return res.status(400).json({
+        success: false,
+        message: `Only ${prod.stockQty} available in stock for "${prod.name}".`,
+      });
+    }
     resolvedItems.push({
       productId: prod.id,
       name: prod.name,
       qty: item.qty,
-      unitPrice: Number(prod.price),
+      unitPrice: Number(sellingProduct(prod, orderTime, store.offers).price),
       selectedSize: item.selectedSize || prod.sizes?.[0] || '',
       selectedColour: item.selectedColour || prod.colours?.[0] || '',
       personalisationNote: item.personalisationNote || '',
     });
   }
 
-  const subtotal = resolvedItems.reduce((sum, i) => sum + i.unitPrice * i.qty, 0);
-  let discountAmount = 0;
-  let appliedCoupon = '';
+  const subtotal = resolvedItems.reduce((sum, i) => sum + Math.round(i.unitPrice * 100) * i.qty, 0) / 100;
+  const { coupon, discountAmount, error: couponError } = resolveCoupon(
+    store,
+    body.couponCode,
+    subtotal
+  );
+  if (couponError) {
+    return res.status(400).json({ success: false, message: couponError });
+  }
 
-  if (body.couponCode) {
-    const cpn = store.coupons.find(
-      (c) => c.code.toUpperCase() === body.couponCode.toUpperCase() && c.isActive
-    );
-    if (cpn && subtotal >= Number(cpn.minOrderAmount || 0)) {
-      discountAmount =
-        cpn.discountType === 'percent'
-          ? Math.round((subtotal * Number(cpn.value)) / 100)
-          : Math.min(subtotal, Number(cpn.value));
-      cpn.usedCount = Number(cpn.usedCount || 0) + 1;
-      appliedCoupon = cpn.code;
-    }
+  let appliedCoupon = '';
+  if (coupon) {
+    appliedCoupon = coupon.code;
   }
 
   const shippingFee = body.pickupOnCampus ? 0 : Number(store.settings.deliveryFee || 60);
   const total = Math.max(0, subtotal - discountAmount) + shippingFee;
-  const orderNumber = nextOrderNumber(store.orders);
+
 
   const newOrder = {
     id: `ord-${Date.now()}`,
-    orderNumber,
     customerName: body.customerName,
     phone: cleanPhone,
     email: body.email || '',
@@ -268,14 +322,21 @@ router.post('/orders', submissionLimiter, validate(orderCreateSchema), (req, res
     createdAt: new Date().toISOString(),
   };
 
-  // Decrement ready stock
-  for (const item of resolvedItems) {
+  if (supabaseAdmin) {
+    const items = resolvedItems.filter(item => store.products.some(p => p.id === item.productId && p.type === 'ready'));
+    try {
+      const { error } = await supabaseAdmin.rpc('reserve_catalogue_stock',{ items });
+      if (error) return res.status(409).json({ message:'Stock changed or unavailable. Please refresh your cart.' });
+    } catch (err) { return next(err); }
+  } else for (const item of resolvedItems) {
     const prod = store.products.find((p) => p.id === item.productId);
     if (prod && prod.type === 'ready') {
       prod.stockQty = Math.max(0, Number(prod.stockQty) - item.qty);
     }
   }
 
+  if (coupon) coupon.usedCount = Number(coupon.usedCount || 0) + 1;
+  newOrder.orderNumber = nextOrderNumber(store.orders);
   store.orders.unshift(newOrder);
   appendAuditLog(
     { email: 'customer@storefront', role: 'guest' },
@@ -288,7 +349,7 @@ router.post('/orders', submissionLimiter, validate(orderCreateSchema), (req, res
 
   return res.status(201).json({
     success: true,
-    dataMode: env.isSupabaseConfigured ? 'supabase' : 'demo_store',
+    dataMode: env.dataMode,
     order: newOrder,
   });
 });
@@ -373,6 +434,8 @@ router.post('/custom-requests', submissionLimiter, validate(customRequestSchema)
 router.post('/bookings', submissionLimiter, validate(bookingSchema), (req, res) => {
   const store = getDemoStore();
   const body = req.body;
+  if (!store.services.some(s => s.isActive && s.name === body.serviceName))
+    return res.status(400).json({ message:'Select an available service.' });
   const cleanPhone = normalizePhone(body.whatsappNumber);
   if (cleanPhone.length < 10) {
     return res.status(400).json({ success: false, message: 'Valid 10-digit mobile number is required.' });

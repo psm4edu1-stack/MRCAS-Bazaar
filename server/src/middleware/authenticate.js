@@ -55,7 +55,14 @@ export async function authenticateAdmin(req, res, next) {
       return next();
     }
 
-    // Mode B: Clearly Labelled Server-Side Demo Store Auth
+    // Mode B: Clearly Labelled Server-Side Demo Store Auth (development/test only)
+    if (!env.allowDemo) {
+      return res.status(503).json({
+        success: false,
+        message: 'Authentication is not configured. Supabase Auth is required in this environment.',
+      });
+    }
+
     const decoded = verifyDemoToken(token);
     if (!decoded) {
       return res.status(401).json({

@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { Sparkles } from 'lucide-react';
 
-export default function SmartImage({ src, alt, className = '', fallbackLabel = 'MRCAS Craft' }) {
+export default function SmartImage({ src, thumbnail, alt, className = '', fallbackLabel = 'MRCAS Craft' }) {
   const [failed, setFailed] = useState(false);
 
   if (!src || failed) {
     return (
       <div
-        className={`flex flex-col items-center justify-center bg-gradient-to-br from-navy-50 to-slate-100 text-navy-800 ${className}`}
+        className={`flex flex-col items-center justify-center bg-sand text-midnight ${className}`}
       >
         <Sparkles className="h-7 w-7 opacity-60 mb-1.5" />
         <span className="text-[11px] font-medium tracking-wide opacity-75 px-2 text-center">
@@ -20,6 +20,7 @@ export default function SmartImage({ src, alt, className = '', fallbackLabel = '
   return (
     <img
       src={src}
+      srcSet={thumbnail ? thumbnail+' 1x, '+src+' 2x' : undefined}
       alt={alt}
       loading="lazy"
       onError={() => setFailed(true)}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CheckCircle2, PackageCheck, Search } from 'lucide-react';
+import { CheckCircle2, Circle, PackageCheck, Search } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { formatINR } from '../../utils/formatters';
 import StatusBadge from '../../components/common/StatusBadge';
@@ -64,8 +64,9 @@ export default function TrackOrderPage() {
   return (
     <div className="max-w-3xl mx-auto px-4 py-10 space-y-8">
       <div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-navy-950">Track your order</h1>
-        <p className="text-sm text-slate-600 mt-1">
+        <p className="eyebrow mb-3">Order updates</p>
+        <h1 className="text-2xl sm:text-3xl font-semibold text-midnight">Track your order</h1>
+        <p className="text-sm text-charcoal mt-1">
           Enter your Order ID and 10-digit registered mobile number to verify status with the
           backend.
         </p>
@@ -73,22 +74,22 @@ export default function TrackOrderPage() {
 
       <form
         onSubmit={handleSubmit}
-        className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4 shadow-xs"
+        className="bg-porcelain border border-sand rounded-2xl p-6 space-y-4 shadow-xs"
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Order ID *</label>
+            <label className="block text-xs font-semibold text-charcoal mb-1">Order ID *</label>
             <input
               type="text"
               required
               value={orderNumber}
               onChange={(e) => setOrderNumber(e.target.value)}
               placeholder="e.g. MB-2612-0001"
-              className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-navy-700 font-mono"
+              className="w-full px-3.5 py-2.5 text-sm border border-sand rounded-xl focus:outline-none focus:border-charcoal font-mono"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label className="block text-xs font-semibold text-charcoal mb-1">
               Mobile Number *
             </label>
             <input
@@ -97,7 +98,7 @@ export default function TrackOrderPage() {
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="e.g. 9876543210"
-              className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-navy-700"
+              className="w-full px-3.5 py-2.5 text-sm border border-sand rounded-xl focus:outline-none focus:border-charcoal"
             />
           </div>
         </div>
@@ -105,12 +106,12 @@ export default function TrackOrderPage() {
         <button
           type="submit"
           disabled={loading}
-          className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-navy-800 hover:bg-navy-700 disabled:opacity-60 text-white text-sm font-semibold transition-colors"
+          className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-midnight hover:bg-deep-navy disabled:opacity-60 text-white text-sm font-semibold transition-colors"
         >
           <Search className="h-4 w-4" /> {loading ? 'Checking...' : 'Check status'}
         </button>
 
-        <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+        <div className="pt-2 border-t border-sand flex flex-wrap items-center gap-2 text-xs text-charcoal">
           <span>Sample demo orders:</span>
           {SAMPLE_ORDER_HINTS.map((ord) => (
             <button
@@ -121,7 +122,7 @@ export default function TrackOrderPage() {
                 setPhone(ord.phone);
                 performLookup(ord.orderNumber, ord.phone);
               }}
-              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-navy-50 text-navy-900 font-mono font-medium"
+              className="px-2.5 py-1 rounded-lg bg-sand hover:bg-ivory text-midnight font-mono font-medium"
             >
               {ord.orderNumber}
             </button>
@@ -136,14 +137,14 @@ export default function TrackOrderPage() {
       )}
 
       {matchedOrder && (
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-6 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+        <div className="bg-porcelain border border-sand rounded-2xl p-6 space-y-6 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-sand pb-4">
             <div>
-              <span className="text-xs text-slate-500">Order ID</span>
-              <h2 className="text-xl font-bold font-mono text-navy-950">
+              <span className="text-xs text-charcoal">Order ID</span>
+              <h2 className="text-xl font-semibold font-mono text-midnight">
                 {matchedOrder.orderNumber}
               </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-charcoal mt-0.5">
                 Ordered on{' '}
                 {new Date(matchedOrder.createdAt).toLocaleDateString('en-IN', {
                   day: '2-digit',
@@ -169,13 +170,14 @@ export default function TrackOrderPage() {
                 return (
                   <div
                     key={step}
+                    aria-current={idx === stepIndex ? 'step' : undefined}
                     className={`p-3 rounded-xl border text-center space-y-1 ${
                       done
-                        ? 'bg-navy-800 text-white border-navy-800'
-                        : 'bg-slate-50 text-slate-400 border-slate-200'
+                        ? 'bg-midnight text-white border-midnight'
+                        : 'bg-ivory text-charcoal border-sand'
                     }`}
                   >
-                    <CheckCircle2 className="h-4 w-4 mx-auto" />
+                    {done ? <CheckCircle2 className="size-5 mx-auto text-gold" /> : <Circle className="size-5 mx-auto" />}
                     <p className="text-xs font-semibold">{step}</p>
                   </div>
                 );
@@ -183,19 +185,19 @@ export default function TrackOrderPage() {
             </div>
           )}
 
-          <div className="space-y-2 text-sm border-t border-slate-100 pt-4">
-            <div className="flex items-center gap-2 font-semibold text-navy-950">
-              <PackageCheck className="h-4 w-4 text-navy-800" /> Ordered Products
+          <div className="space-y-2 text-sm border-t border-sand pt-4">
+            <div className="flex items-center gap-2 font-semibold text-midnight">
+              <PackageCheck className="h-4 w-4 text-midnight" /> Ordered Products
             </div>
             {matchedOrder.items.map((item, idx) => (
-              <div key={idx} className="flex justify-between text-slate-700">
+              <div key={idx} className="flex justify-between text-charcoal">
                 <span>
                   {item.name} × {item.qty}
                 </span>
                 <span className="font-semibold">{formatINR(item.unitPrice * item.qty)}</span>
               </div>
             ))}
-            <div className="flex justify-between font-bold text-navy-950 pt-2 border-t border-slate-100">
+            <div className="flex justify-between font-semibold text-midnight pt-2 border-t border-sand">
               <span>Total ({matchedOrder.pickupOnCampus ? 'Campus Pick-up' : 'Delivery'})</span>
               <span>{formatINR(matchedOrder.total)}</span>
             </div>

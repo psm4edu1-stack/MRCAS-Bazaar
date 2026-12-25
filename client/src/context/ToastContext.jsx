@@ -29,7 +29,7 @@ export function ToastProvider({ children }) {
             className={`pointer-events-auto flex items-center gap-2.5 rounded-xl px-4 py-3 text-sm font-medium shadow-lg border transition-all ${
               toast.type === 'error'
                 ? 'bg-rose-50 text-rose-900 border-rose-200'
-                : 'bg-navy-900 text-white border-navy-800'
+                : 'bg-midnight text-white border-midnight'
             }`}
           >
             {toast.type === 'error' ? (

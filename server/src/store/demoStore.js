@@ -1,17 +1,21 @@
+import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = path.resolve(__dirname, '../../data');
+const DATA_DIR = process.env.NODE_ENV === 'test'
+  ? fs.mkdtempSync(path.join(os.tmpdir(),'mrcas-tests-'))
+  : path.resolve(__dirname, '../../data');
+export { DATA_DIR };
 const STORE_FILE = path.join(DATA_DIR, 'demo-store.json');
 
 function hashPassword(password) {
   return crypto.createHash('sha256').update(password).digest('hex');
 }
 
-function createInitialDemoState() {
+export function createInitialDemoState() {
   return {
     mode: 'demo_store',
     settings: {
@@ -884,32 +888,117 @@ function createInitialDemoState() {
 }
 
 let memoryStore = null;
+let loadedBytes = null;
+const backupDir = path.join(DATA_DIR, 'backups');
+const lock = STORE_FILE + '.lock';
+const collections = [
+  'adminUsers', 'categories', 'makers', 'products', 'services', 'offers', 'banners',
+  'coupons', 'orders', 'customRequests', 'serviceBookings', 'blockedDates', 'reviews', 'auditLogs',
+];
+
+// Backfill only the original named merchandise campaigns. A banner link or
+// default image alone is not permission to discount a whole category.
+function linkLegacyOffers(store) {
+  const namedCampaigns = new Map([
+    ['Flat 15% Off on Kundan & Silk Thread Bangles', ['Kundan & Silk Thread Bangles Set']],
+    ['Jute Runner & Mandala Wall Art Gift Sets', [
+      'Braided Jute Table Runner & Wall Set', 'Royal Navy & Gold Mandala Canvas',
+    ]],
+  ]);
+  for (const campaign of store.offers) {
+    if (campaign.productIds !== undefined) continue;
+    const names = namedCampaigns.get(campaign.title) ?? [];
+    campaign.productIds = store.products.filter(p =>
+      names.includes(p.name) && campaign.to === '/shop/' + p.categorySlug
+    ).map(p => p.id);
+  }
+  return store;
+}
+
+function storeError(operation, cause) {
+  const reason = cause.code || (cause instanceof SyntaxError ? 'invalid JSON' : 'invalid data');
+  return Object.assign(new Error(
+    `Cannot ${operation} demo-store.json (${reason}). Check permissions, disk space and writer lock. ` +
+    'Preserve the file and restore a verified copy from backups if needed.',
+    { cause }
+  ), { status: 503, code: 'DEMO_STORE_UNAVAILABLE' });
+}
+
+function parseStore(bytes) {
+  const raw = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  if (!raw.trim()) throw Object.assign(new Error('Empty catalogue'), { code: 'EMPTY_FILE' });
+  const data = JSON.parse(raw);
+  if (data?.mode !== 'demo_store' || !data.settings || typeof data.settings !== 'object' ||
+      Array.isArray(data.settings) || collections.some(key => !Array.isArray(data[key])) ||
+      data.products.some(p => !p?.id || typeof p.name !== 'string') ||
+      data.offers.some(o => !o || typeof o !== 'object' || Array.isArray(o))) {
+    throw Object.assign(new Error('Invalid catalogue structure'), { code: 'INVALID_STORE' });
+  }
+  return data;
+}
 
 function ensureLoaded() {
   if (memoryStore) return memoryStore;
   try {
-    if (fs.existsSync(STORE_FILE)) {
-      const raw = fs.readFileSync(STORE_FILE, 'utf8');
-      memoryStore = JSON.parse(raw);
-      return memoryStore;
-    }
-  } catch (err) {
-    console.warn('Could not read existing demo-store.json, re-initializing:', err.message);
+    const bytes = fs.readFileSync(STORE_FILE);
+    memoryStore = linkLegacyOffers(parseStore(bytes));
+    loadedBytes = bytes;
+    return memoryStore;
+  } catch (cause) {
+    throw storeError('load', cause);
   }
-  memoryStore = createInitialDemoState();
-  saveDemoStore();
-  return memoryStore;
+}
+
+function cleanUp(file) {
+  try {
+    fs.unlinkSync(file);
+  } catch (error) {
+    if (error.code !== 'ENOENT') console.warn('Demo store cleanup failed:', file, error.code);
+  }
+}
+
+// Publish only fully written, flushed files. Never truncate the destination in place.
+function atomicWrite(destination, bytes) {
+  const temp = destination + '.' + crypto.randomUUID() + '.tmp';
+  const fd = fs.openSync(temp, 'wx', 0o600);
+  try {
+    try {
+      fs.writeFileSync(fd, bytes);
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.renameSync(temp, destination);
+  } catch (error) {
+    cleanUp(temp);
+    throw error;
+  }
 }
 
 export function saveDemoStore() {
-  if (!memoryStore) return;
+  ensureLoaded();
+  let locked = false;
   try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
+    const next = Buffer.from(JSON.stringify(memoryStore, null, 2));
+    parseStore(next);
+    fs.writeFileSync(lock, '', { flag: 'wx', mode: 0o600 });
+    locked = true;
+    const current = fs.readFileSync(STORE_FILE);
+    if (!current.equals(loadedBytes)) {
+      throw Object.assign(new Error('Catalogue changed on disk'), { code: 'STORE_CHANGED' });
     }
-    fs.writeFileSync(STORE_FILE, JSON.stringify(memoryStore, null, 2), 'utf8');
-  } catch (err) {
-    console.warn('Demo store disk persistence warning:', err.message);
+    if (next.equals(current)) return;
+    fs.mkdirSync(backupDir, { recursive: true, mode: 0o700 });
+    const version = `demo-store-${Date.now()}-${crypto.randomUUID()}.json`;
+    atomicWrite(path.join(backupDir, version), current);
+    atomicWrite(STORE_FILE, next);
+    loadedBytes = next;
+  } catch (cause) {
+    // Callers mutate a shared object before saving. Never serve unsaved changes.
+    memoryStore = loadedBytes = null;
+    throw storeError('save', cause);
+  } finally {
+    if (locked) cleanUp(lock);
   }
 }
 
@@ -918,7 +1007,8 @@ export function getDemoStore() {
 }
 
 export function resetDemoStore() {
-  memoryStore = createInitialDemoState();
+  ensureLoaded();
+  memoryStore = linkLegacyOffers(createInitialDemoState());
   saveDemoStore();
   return memoryStore;
 }

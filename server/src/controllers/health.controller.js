@@ -11,8 +11,10 @@ export async function getHealth(req, res, next) {
       service: 'mrcas-bazaar-api',
       environment: env.NODE_ENV,
       paymentMode: env.PAYMENT_MODE,
-      dataMode: env.isSupabaseConfigured ? 'supabase' : 'demo_store',
-      isDemoOnly: !env.isSupabaseConfigured,
+      dataMode: env.dataMode,
+      authMode: env.authMode,
+      allowDemo: env.allowDemo,
+      isDemoOnly: !env.isSupabaseConfigured && env.allowDemo,
       timestamp: new Date().toISOString(),
       database,
     });

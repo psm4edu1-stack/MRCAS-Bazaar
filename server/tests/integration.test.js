@@ -1,4 +1,6 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import sharp from 'sharp';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { seedDemoFixture } from './demoFixture.js';
 import request from 'supertest';
 import app from '../src/app.js';
 
@@ -11,8 +13,18 @@ async function loginAs(email, password) {
   return res.body;
 }
 
+async function photo() {
+  return sharp({ create:{ width:64,height:64,channels:3,background:'white' } }).png().toBuffer();
+}
+
+function publishingFields(fields) {
+  return JSON.stringify({ ...fields, longDescription:'Handmade silk thread brooch', status:'active', type:'ready', images:[{alt:fields.name}] });
+}
+
 describe('MRCAS Bazaar Cross-Portal Sync & 5-Role RBAC Integration', () => {
   let superToken = '';
+
+  beforeAll(() => seedDemoFixture());
 
   afterAll(async () => {
     if (superToken) {
@@ -127,13 +139,13 @@ describe('MRCAS Bazaar Cross-Portal Sync & 5-Role RBAC Integration', () => {
     const createdProd = await request(app)
       .post('/api/v1/admin/products')
       .set('Authorization', `Bearer ${cdftAuth.token}`)
-      .send({
+      .field('product',publishingFields({
         name: 'Lotus Silk Thread Brooch',
         category: 'Accessories',
         subcategory: 'Saree Brooches',
         price: 175,
         stockQty: 5,
-      });
+      })).attach('photos',await photo(),'sample.png');
     expect(createdProd.status).toBe(201);
 
     const storefrontRes = await request(app).get('/api/v1/storefront');
@@ -213,4 +225,147 @@ describe('MRCAS Bazaar Cross-Portal Sync & 5-Role RBAC Integration', () => {
       });
     expect(bookingRes.status).toBe(201);
   });
+
+  it('computes prices server-side and enforces stock and coupon rules', async () => {
+    const cdftAuth = await loginAs('cdft@mrcas.edu.in', 'Cdft@2026');
+    const created = await request(app)
+      .post('/api/v1/admin/products')
+      .set('Authorization', `Bearer ${cdftAuth.token}`)
+      .field('product',publishingFields({ name: 'Foundation Test Brooch', category: 'Accessories', price: 250, stockQty: 1 }))
+      .attach('photos',await photo(),'sample.png');
+    expect(created.status).toBe(201);
+    const productId = created.body.product.id;
+
+    // Client-supplied total/unitPrice must be ignored; catalog price is authoritative.
+    const manipulated = await request(app)
+      .post('/api/v1/orders')
+      .send({
+        customerName: 'Pricing Tester',
+        phone: '9000000001',
+        pickupOnCampus: true,
+        total: 1,
+        items: [{ productId, qty: 1, unitPrice: 1 }],
+      });
+    expect(manipulated.status).toBe(201);
+    expect(manipulated.body.order.subtotal).toBe(250);
+    expect(manipulated.body.order.total).toBe(250);
+    expect(manipulated.body.order.items[0].unitPrice).toBe(250);
+
+    const overStock = await request(app)
+      .post('/api/v1/orders')
+      .send({
+        customerName: 'Stock Tester',
+        phone: '9000000002',
+        pickupOnCampus: true,
+        items: [{ productId, qty: 5 }],
+      });
+    expect(overStock.status).toBe(400);
+
+    const badCoupon = await request(app)
+      .post('/api/v1/orders')
+      .send({
+        customerName: 'Coupon Tester',
+        phone: '9000000003',
+        pickupOnCampus: true,
+        couponCode: 'NOT-REAL',
+        items: [{ productId, qty: 1 }],
+      });
+    expect(badCoupon.status).toBe(400);
+  });
+
+  it('rejects invalid admin mutation payloads with 400', async () => {
+    const superAuth = await loginAs('superadmin@mrcas.edu.in', 'Mrcas@2026');
+    const auth = `Bearer ${superAuth.token}`;
+
+    const cases = [
+      ['/api/v1/admin/products/prod-1/pricing', { price: -5 }],
+      ['/api/v1/admin/products/prod-1/stock', { stockQty: -1 }],
+      ['/api/v1/admin/orders/ord-demo-3/payment', { paymentStatus: 'Totally Paid' }],
+      ['/api/v1/admin/settings', { deliveryFee: -10 }],
+      [
+        '/api/v1/admin/users',
+        { fullName: 'X', email: 'not-an-email', password: '123', role: 'hacker' },
+      ],
+      ['/api/v1/admin/coupons', { code: 'BAD', value: -5 }],
+    ];
+
+    for (const [path, payload] of cases) {
+      const method = path.endsWith('/users') || path.endsWith('/coupons') ? 'post' : 'patch';
+      const res = await request(app)[method](path).set('Authorization', auth).send(payload);
+      expect(res.status, `${method.toUpperCase()} ${path} should be rejected`).toBe(400);
+    }
+  });
+
+  it('exposes demo auth metadata only in allowed environments', async () => {
+    const mode = await request(app).get('/api/v1/admin/auth/mode');
+    expect(mode.body.authMode).toBe('demo');
+    expect(mode.body.allowDemo).toBe(true);
+
+    const demoAccounts = await request(app).get('/api/v1/admin/auth/demo-accounts');
+    expect(demoAccounts.status).toBe(200);
+    expect(demoAccounts.body.isDemoOnly).toBe(true);
+  });
+});
+
+it('protects photos, preserves drafts and hides withdrawn products', async () => {
+  const auth = await loginAs('superadmin@mrcas.edu.in','Mrcas@2026');
+  const token = 'Bearer '+auth.token;
+  const url = '/api/v1/admin/products';
+  const listing = await request(app).get(url).set('Authorization',token).expect(200);
+  expect(Object.keys(listing.body).sort()).toEqual(['categories','makers','maxBytes','mode','products','success']);
+  const data = { name:'Test gallery',category:'Accessories',status:'draft',images:[{alt:'Gallery front'}] };
+  await request(app).post(url).send(data).expect(401);
+  await request(app).post(url).set('Authorization',token).field('product',JSON.stringify(data))
+    .attach('photos',Buffer.from('not a photo'),'sample.jpg').expect(400);
+  const response = await request(app).post(url).set('Authorization',token).field('product',JSON.stringify(data))
+    .attach('photos',await photo(),'sample.png').expect(201);
+  const p = response.body.product;
+  expect(p.image).toMatch(/webp$/);
+  const patch = fields => request(app).patch(url+'/'+p.id).set('Authorization',token).send(fields);
+  const detail = () => request(app).get('/api/v1/products/'+p.slug);
+  await detail().expect(404);
+  await patch({ status:'active' }).expect(400);
+  await patch({ images:[{url:'https://example.org/other.jpg',alt:'Other photo'}] }).expect(400);
+  await patch({ price:120,stockQty:1,type:'ready',status:'active' }).expect(400);
+  await patch({ price:120,longDescription:'Handmade item',type:'ready',status:'active' }).expect(400);
+  await patch({ price:120,longDescription:'Handmade item',stockQty:0,type:'ready',status:'active' }).expect(200);
+  expect((await detail().expect(200)).body.product.image).toEqual(p.image);
+  await patch({ status:'archived' }).expect(200);
+  await detail().expect(404);
+  await request(app).delete(url+'/'+p.id).set('Authorization',token).expect(200);
+  await patch({ status:'active' }).expect(404);
+});
+
+it('automates identifiers and previews while preserving existing catalogue metadata', async () => {
+  const {token} = await loginAs('superadmin@mrcas.edu.in','Mrcas@2026');
+  const url = '/api/v1/admin/products';
+  const create = body => request(app).post(url).set('Authorization','Bearer '+token).send(body);
+  const change = (id,body) => request(app).patch(url+'/'+id).set('Authorization','Bearer '+token).send(body);
+  const name = 'Pearl & Silk';
+  const first = (await create({name}).expect(201)).body.product;
+  expect(first).toMatchObject({slug:'pearl-silk',status:'draft',lowStockThreshold:5});
+  expect(first.stockQty == null).toBe(true);
+  expect(first.type == null).toBe(true);
+  const longDescription = 'Carefully hand worked details. '.repeat(10);
+  const second = (await create({name,category:'Accessories',longDescription}).expect(201)).body.product;
+  expect(second.slug).toBe('pearl-silk-2');
+  expect(second.sku).toMatch(/^MRCAS-ACC-/);
+  expect(second.sku).not.toBe(first.sku);
+  expect(second.shortDescription.length).toBeLessThanOrEqual(151);
+  expect(longDescription.startsWith(second.shortDescription.slice(0,-1)+' ')).toBe(true);
+  await create({name,sku:second.sku.toLowerCase()}).expect(409);
+  await change(second.id,{status:'active',type:'custom',price:10}).expect(400);
+  const hidden = {shortDescription:'Custom preview',subcategory:'Rings',deliveryInfo:'Existing terms',
+    weight:'5 g',lowStockThreshold:2,dimensions:'2 cm',sizes:['S'],featured:true};
+  await change(second.id,hidden).expect(200);
+  const edited = (await change(second.id,{name:'New name',longDescription:'A new description.'}).expect(200)).body.product;
+  expect(edited).toMatchObject({...hidden,slug:second.slug,sku:second.sku,status:'draft'});
+  const made = await request(app).patch(url+'/'+second.id).set('Authorization','Bearer '+token)
+    .field('product',JSON.stringify({status:'active',type:'custom',price:120,images:[{alt:'Silk detail'}]}))
+    .attach('photos',await photo(),'detail.png').expect(200);
+  expect(made.body.product.customisable).toBe(true);
+  expect(made.body.product.stockQty == null).toBe(true);
+  await request(app).get('/api/v1/products/'+second.slug).expect(200);
+  await change(second.id,{status:'draft'}).expect(200);
+  await request(app).get('/api/v1/products/'+second.slug).expect(404);
 });

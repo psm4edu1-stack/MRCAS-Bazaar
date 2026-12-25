@@ -3,37 +3,50 @@ import { Plus, Trash2 } from 'lucide-react';
 import { adminRequest } from '../services/apiClient';
 import { useToast } from '../context/ToastContext';
 
-export default function OffersPage() {
-  const { showToast } = useToast();
-  const [offers, setOffers] = useState([]);
-  const [form, setForm] = useState({
+const emptyForm = {
+    productIds: [],
+    isActive: true,
     badge: 'Festive Offer',
     title: '',
     subtitle: '',
     discountType: 'percent',
-    discountValue: 15,
-    startDate: '2026-12-08',
-    endDate: '2027-01-31',
+    discountValue: 0,
+    startDate: '',
+    endDate: '',
     to: '/shop',
     image: '/images/kundan-bangles.svg',
-  });
+};
+
+export default function OffersPage() {
+  const { showToast } = useToast();
+  const [offers, setOffers] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [form, setForm] = useState(emptyForm);
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' });
 
   useEffect(() => {
     adminRequest('/admin/offers')
       .then((res) => setOffers(res.offers || []))
       .catch((err) => showToast(err.message, 'error'));
+    adminRequest('/admin/products')
+      .then(res => setProducts(res.products.filter(p => p.categorySlug !== 'services' && p.type !== 'service')))
+      .catch(err => showToast(err.message, 'error'));
   }, []);
 
-  const handleCreate = async (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
+    if (form.discountValue > 0 && !form.productIds.length && form.to.startsWith('/shop')) {
+      showToast('Select the discounted products, or set the discount to zero for a banner only.', 'error');
+      return;
+    }
     try {
-      const res = await adminRequest('/admin/offers', {
-        method: 'POST',
+      const res = await adminRequest(form.id ? '/admin/offers/' + form.id : '/admin/offers', {
+        method: form.id ? 'PATCH' : 'POST',
         body: JSON.stringify(form),
       });
-      setOffers((prev) => [res.offer, ...prev]);
-      setForm({ ...form, title: '', subtitle: '' });
-      showToast(`Offer "${res.offer.title}" published to Storefront homepage!`);
+      setOffers(prev => form.id ? prev.map(o => o.id === form.id ? res.offer : o) : [res.offer, ...prev]);
+      setForm(emptyForm);
+      showToast(`Saved "${res.offer.title}"`);
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -46,6 +59,7 @@ export default function OffersPage() {
         body: JSON.stringify({ isActive: !offer.isActive }),
       });
       setOffers((prev) => prev.map((o) => (o.id === offer.id ? res.offer : o)));
+      if (form.id === offer.id) setForm(prev => ({ ...prev, isActive: res.offer.isActive }));
       showToast(`Offer ${res.offer.isActive ? 'enabled' : 'disabled'}`);
     } catch (err) {
       showToast(err.message, 'error');
@@ -56,6 +70,7 @@ export default function OffersPage() {
     try {
       await adminRequest(`/admin/offers/${offer.id}`, { method: 'DELETE' });
       setOffers((prev) => prev.filter((o) => o.id !== offer.id));
+      if (form.id === offer.id) setForm(emptyForm);
       showToast(`Removed offer "${offer.title}"`);
     } catch (err) {
       showToast(err.message, 'error');
@@ -67,15 +82,31 @@ export default function OffersPage() {
       <div>
         <h1 className="text-2xl font-bold text-navy-950">Offer Management</h1>
         <p className="text-sm text-slate-600 mt-0.5">
-          Active offers appear directly inside the Customer Homepage Offers Carousel.
+          Select products to discount in Shop → Offers. Banner links alone do not change prices.
+          Overlapping discounts use the lowest valid price, without stacking.
         </p>
       </div>
 
       <form
-        onSubmit={handleCreate}
+        onSubmit={handleSave}
         className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4 text-sm"
       >
-        <h2 className="font-bold text-base text-navy-950">Create New Offer</h2>
+        <h2 className="font-bold text-base text-navy-950">{form.id ? 'Edit Offer' : 'Create New Offer'}</h2>
+        <fieldset>
+          <legend className="font-semibold">Discounted products</legend>
+          <div className="grid max-h-44 overflow-y-auto gap-2 py-2 sm:grid-cols-2">
+            {products.map(p => (
+              <label key={p.id} className="flex items-center gap-2">
+                <input type="checkbox" checked={form.productIds.includes(p.id)}
+                  onChange={e => setForm({ ...form, productIds: e.target.checked
+                    ? [...form.productIds, p.id] : form.productIds.filter(id => id !== p.id) })} />
+                {p.name} · ₹{p.price}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <label><input type="checkbox" checked={form.isActive}
+          onChange={e => setForm({ ...form, isActive: e.target.checked })} /> Enable offer</label>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <input
             type="text"
@@ -105,6 +136,8 @@ export default function OffersPage() {
             className="px-3.5 py-2 border border-slate-200 rounded-xl bg-white"
           >
             <option value="/shop">Link: All Products</option>
+            <option value="/shop/offers">Link: Offers</option>
+            <option value="/custom-order">Link: Custom Order</option>
             <option value="/shop/home-decor">Link: Home Décor</option>
             <option value="/shop/accessories">Link: Accessories</option>
             <option value="/shop/others">Link: Others</option>
@@ -121,7 +154,11 @@ export default function OffersPage() {
             </select>
             <input
               type="number"
-              min="0"
+              aria-label="Discount value"
+              step="0.01"
+              required
+              min={form.productIds.length ? 0.01 : 0}
+              max={form.discountType === 'percent' ? 100 : undefined}
               value={form.discountValue}
               onChange={(e) => setForm({ ...form, discountValue: e.target.value })}
               className="w-full px-3 py-2 border border-slate-200 rounded-xl"
@@ -129,12 +166,17 @@ export default function OffersPage() {
           </div>
           <input
             type="date"
+            aria-label="Start date (IST)"
+            required={form.productIds.length > 0}
             value={form.startDate}
             onChange={(e) => setForm({ ...form, startDate: e.target.value })}
             className="px-3.5 py-2 border border-slate-200 rounded-xl"
           />
           <input
             type="date"
+            aria-label="End date (IST)"
+            required={form.productIds.length > 0}
+            min={form.startDate}
             value={form.endDate}
             onChange={(e) => setForm({ ...form, endDate: e.target.value })}
             className="px-3.5 py-2 border border-slate-200 rounded-xl"
@@ -144,8 +186,9 @@ export default function OffersPage() {
           type="submit"
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-navy-800 hover:bg-navy-700 text-white font-semibold"
         >
-          <Plus className="h-4 w-4" /> Publish Offer
+          <Plus className="h-4 w-4" /> {form.id ? 'Save Offer' : 'Publish Offer'}
         </button>
+        {form.id && <button type="button" className="ml-4 underline" onClick={() => setForm(emptyForm)}>Cancel</button>}
       </form>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -159,6 +202,14 @@ export default function OffersPage() {
                 {offer.badge}
               </span>
               <h3 className="font-bold text-base text-navy-950">{offer.title}</h3>
+              <p className="text-xs font-medium">
+                {!offer.isActive ? 'Disabled' : offer.startDate > today ? 'Scheduled' :
+                  offer.endDate && offer.endDate < today ? 'Expired' : 'Active'} · {' '}
+                {offer.productIds?.length
+                  ? (offer.discountType === 'percent' ? offer.discountValue + '%' : '₹' + offer.discountValue) +
+                    ' off: ' + products.filter(p => offer.productIds.includes(p.id)).map(p => p.name).join(', ')
+                  : 'Banner only — no products assigned'}
+              </p>
               <p className="text-xs text-slate-600">{offer.subtitle}</p>
               <p className="text-[11px] text-slate-400">
                 {offer.startDate || 'Always'} &rarr; {offer.endDate || 'Ongoing'} &bull; Target:{' '}
@@ -166,6 +217,10 @@ export default function OffersPage() {
               </p>
             </div>
             <div className="flex flex-col items-end gap-2 shrink-0">
+              <button type="button" className="text-sm underline" onClick={() => {
+                setForm({ ...emptyForm, ...offer });
+                window.scrollTo({ top: 0 });
+              }}>Edit offer</button>
               <button
                 type="button"
                 onClick={() => toggleActive(offer)}

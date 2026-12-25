@@ -76,12 +76,12 @@ export default function CustomOrderPage({ embedded = false }) {
   };
 
   const formContent = submitted ? (
-    <div className="bg-white border border-emerald-200 rounded-2xl p-6 sm:p-8 space-y-4">
+    <div className="bg-porcelain border border-emerald-200 rounded-2xl p-6 sm:p-8 space-y-4">
       <div className="flex items-center gap-3 text-emerald-700">
         <CheckCircle2 className="h-7 w-7 shrink-0" />
-        <h2 className="text-xl font-bold">Request {submitted.requestNumber} received!</h2>
+        <h2 className="text-xl font-semibold">Request {submitted.requestNumber} received!</h2>
       </div>
-      <p className="text-sm text-slate-600">
+      <p className="text-sm text-charcoal">
         Your custom request for <strong>{submitted.categoryLabel}</strong> has been saved to the
         shared backend. Our CDFT coordinator will review it and contact you on{' '}
         <strong>{submitted.whatsappNumber}</strong>.
@@ -96,7 +96,7 @@ export default function CustomOrderPage({ embedded = false }) {
             setReferenceFileName('');
             setReferenceImageData('');
           }}
-          className="px-5 py-2.5 rounded-xl bg-navy-800 text-white text-sm font-semibold"
+          className="px-5 py-2.5 rounded-xl bg-midnight text-white text-sm font-semibold"
         >
           Submit another request
         </button>
@@ -108,12 +108,12 @@ export default function CustomOrderPage({ embedded = false }) {
       className={
         embedded
           ? 'space-y-4'
-          : 'bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-5'
+          : 'bg-porcelain border border-sand rounded-2xl p-6 sm:p-8 space-y-5'
       }
     >
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+          <label className="block text-xs font-semibold text-charcoal mb-1.5">
             Customer name *
           </label>
           <input
@@ -122,11 +122,11 @@ export default function CustomOrderPage({ embedded = false }) {
             value={customerName}
             onChange={(e) => setCustomerName(e.target.value)}
             placeholder="Your full name"
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-navy-700"
+            className="w-full px-3.5 py-2.5 text-sm border border-sand rounded-xl focus:outline-none focus:border-charcoal"
           />
         </div>
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+          <label className="block text-xs font-semibold text-charcoal mb-1.5">
             WhatsApp / mobile number *
           </label>
           <input
@@ -135,19 +135,19 @@ export default function CustomOrderPage({ embedded = false }) {
             value={whatsappNumber}
             onChange={(e) => setWhatsappNumber(e.target.value)}
             placeholder="10-digit WhatsApp number"
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-navy-700"
+            className="w-full px-3.5 py-2.5 text-sm border border-sand rounded-xl focus:outline-none focus:border-charcoal"
           />
         </div>
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+        <label className="block text-xs font-semibold text-charcoal mb-1.5">
           Product category *
         </label>
         <select
           value={categoryLabel}
           onChange={(e) => setCategoryLabel(e.target.value)}
-          className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-navy-700"
+          className="w-full px-3.5 py-2.5 text-sm border border-sand rounded-xl bg-porcelain focus:outline-none focus:border-charcoal"
         >
           {CUSTOM_OPTIONS.map((opt) => (
             <option key={opt} value={opt}>
@@ -158,7 +158,7 @@ export default function CustomOrderPage({ embedded = false }) {
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+        <label className="block text-xs font-semibold text-charcoal mb-1.5">
           Custom design description *
         </label>
         <textarea
@@ -167,17 +167,17 @@ export default function CustomOrderPage({ embedded = false }) {
           value={details}
           onChange={(e) => setDetails(e.target.value)}
           placeholder="Colours, motif, name or text, size, occasion..."
-          className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-navy-700"
+          className="w-full px-3.5 py-2.5 text-sm border border-sand rounded-xl focus:outline-none focus:border-charcoal"
         />
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+        <label className="block text-xs font-semibold text-charcoal mb-1.5">
           Reference image attachment (optional)
         </label>
-        <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-200 rounded-xl p-4 sm:p-5 cursor-pointer hover:border-navy-700 transition-colors bg-slate-50/50">
-          <Upload className="h-5 w-5 text-navy-800 mb-1" />
-          <span className="text-xs sm:text-sm text-slate-600 text-center">
+        <label className="flex flex-col items-center justify-center border-2 border-dashed border-sand rounded-xl p-4 sm:p-5 cursor-pointer hover:border-charcoal transition-colors bg-ivory/50">
+          <Upload className="h-5 w-5 text-midnight mb-1" />
+          <span className="text-xs sm:text-sm text-charcoal text-center">
             {referenceFileName
               ? `Attached: ${referenceFileName}`
               : 'Click to attach reference image (JPG/PNG)'}
@@ -193,7 +193,7 @@ export default function CustomOrderPage({ embedded = false }) {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+          <label className="block text-xs font-semibold text-charcoal mb-1.5">
             Required quantity *
           </label>
           <input
@@ -203,11 +203,11 @@ export default function CustomOrderPage({ embedded = false }) {
             max="50"
             value={quantity}
             onChange={(e) => setQuantity(e.target.value)}
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-navy-700"
+            className="w-full px-3.5 py-2.5 text-sm border border-sand rounded-xl focus:outline-none focus:border-charcoal"
           />
         </div>
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+          <label className="block text-xs font-semibold text-charcoal mb-1.5">
             Required delivery date *
           </label>
           <input
@@ -215,13 +215,13 @@ export default function CustomOrderPage({ embedded = false }) {
             required
             value={neededBy}
             onChange={(e) => setNeededBy(e.target.value)}
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-navy-700"
+            className="w-full px-3.5 py-2.5 text-sm border border-sand rounded-xl focus:outline-none focus:border-charcoal"
           />
         </div>
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+        <label className="block text-xs font-semibold text-charcoal mb-1.5">
           Additional requirements (optional)
         </label>
         <input
@@ -229,16 +229,16 @@ export default function CustomOrderPage({ embedded = false }) {
           value={additionalNotes}
           onChange={(e) => setAdditionalNotes(e.target.value)}
           placeholder="Gift packaging, campus pickup preference, or saree shade matching"
-          className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-navy-700"
+          className="w-full px-3.5 py-2.5 text-sm border border-sand rounded-xl focus:outline-none focus:border-charcoal"
         />
       </div>
 
-      <label className="flex items-center gap-2.5 text-xs sm:text-sm text-slate-700 cursor-pointer">
+      <label className="flex items-center gap-2.5 text-xs sm:text-sm text-charcoal cursor-pointer">
         <input
           type="checkbox"
           checked={whatsappConsent}
           onChange={(e) => setWhatsappConsent(e.target.checked)}
-          className="accent-navy-800 h-4 w-4"
+          className="accent-midnight h-4 w-4"
         />
         I agree to be contacted on WhatsApp about this custom design request.
       </label>
@@ -246,7 +246,7 @@ export default function CustomOrderPage({ embedded = false }) {
       <button
         type="submit"
         disabled={submitting}
-        className="w-full py-3 rounded-xl bg-navy-800 hover:bg-navy-700 disabled:opacity-60 text-white font-semibold text-sm transition-colors"
+        className="w-full py-3 rounded-xl bg-midnight hover:bg-deep-navy disabled:opacity-60 text-white font-semibold text-sm transition-colors"
       >
         {submitting ? 'Submitting...' : 'Submit custom request'}
       </button>
@@ -260,8 +260,9 @@ export default function CustomOrderPage({ embedded = false }) {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
       <div className="mb-8 max-w-2xl">
-        <h1 className="text-3xl font-bold text-navy-950">Request a custom piece</h1>
-        <p className="text-sm sm:text-base text-slate-600 mt-1.5">
+        <p className="eyebrow mb-3">Made to order</p>
+        <h1 className="text-3xl font-semibold text-midnight">Request a custom piece</h1>
+        <p className="text-sm sm:text-base text-charcoal mt-1.5">
           Tell us what you have in mind. Our CDFT students will share a design sketch and price
           quote within 2 working days.
         </p>
@@ -271,9 +272,9 @@ export default function CustomOrderPage({ embedded = false }) {
         <div className="lg:col-span-8">{formContent}</div>
 
         <aside className="lg:col-span-4 space-y-4">
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
-            <h2 className="font-bold text-base text-navy-950">How custom orders work</h2>
-            <ol className="space-y-3 text-sm text-slate-600 list-decimal list-inside">
+          <div className="bg-porcelain border border-sand rounded-2xl p-6 space-y-4">
+            <h2 className="font-semibold text-base text-midnight">How custom orders work</h2>
+            <ol className="space-y-3 text-sm text-charcoal list-decimal list-inside">
               <li>You send the request with colour or motif notes.</li>
               <li>Students share a sketch and price quote on WhatsApp.</li>
               <li>You confirm with a small advance via UPI.</li>

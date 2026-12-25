@@ -1,31 +1,21 @@
-import { useState } from 'react';
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+﻿import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { Heart, Menu, Search, ShoppingBag, User, X } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 
 const NAV_ITEMS = [
-  { label: 'Home', to: '/', match: (path) => path === '/' },
-  {
-    label: 'Products',
-    to: '/shop',
-    match: (path) => path.startsWith('/shop') || path.startsWith('/product'),
-  },
-  { label: 'Services', to: '/services', match: (path) => path.startsWith('/services') },
-  {
-    label: 'About',
-    to: '/about',
-    match: (path) => path.startsWith('/about') || path.startsWith('/makers'),
-  },
-  { label: 'Track Order', to: '/track-order', match: (path) => path.startsWith('/track-order') },
+  { label: 'Home', to: '/' },
+  { label: 'About', to: '/about' },
+  { label: 'Shop', to: '/shop' },
+  { label: 'Services', to: '/services' },
+  { label: 'Contact', to: '/contact' },
 ];
 
-export default function Navbar() {
+export default function Navbar({ activePath, headerRef }) {
   const { cartCount, wishlistCount } = useStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const navigate = useNavigate();
-  const { pathname } = useLocation();
-
   const handleSearch = (e) => {
     e.preventDefault();
     const trimmed = searchQuery.trim();
@@ -33,61 +23,85 @@ export default function Navbar() {
     setDrawerOpen(false);
   };
 
+  const renderDesktopNavLink = (item, compact = false) => {
+    const active = item.to === activePath;
+    const className = `group relative bg-transparent text-[13px] font-medium tracking-[0.02em] transition-colors whitespace-nowrap ${
+      compact ? 'py-1.5' : 'py-2'
+    } outline-none focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-antique rounded-sm ${
+      active ? 'text-midnight' : 'text-midnight hover:text-midnight'
+    }`;
+
+    const content = (
+      <>
+        {item.label}
+        {active && (
+          <span className="nav-indicator absolute left-1/2 -translate-x-1/2 bottom-0 h-[1.5px] w-5 rounded-full bg-gold" aria-hidden="true" />
+        )}
+      </>
+    );
+
+    return (
+      <Link key={item.to} to={item.to} aria-current={active ? 'page' : undefined} className={className}>
+        {content}
+      </Link>
+    );
+  };
+
   return (
     <header
-      className={`sticky top-0 bg-white border-b border-slate-200 ${drawerOpen ? 'z-50' : 'z-40'}`}
+      ref={headerRef}
+      className={`campaign-brand text-midnight sticky top-0 z-40 bg-porcelain border-b border-soft-sand ${drawerOpen ? 'z-50' : ''}`}
     >
-      {/* Row 1: Header — Logo (Left), Search (Center on Desktop), Wishlist + Cart + Profile (Right) */}
-      <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 h-14 md:h-16 flex items-center justify-between gap-1.5 sm:gap-4">
-        {/* Left: Hamburger (Mobile) + Logo */}
-        <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+      <div className="navbar-row max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 flex flex-wrap md:flex-nowrap items-center justify-between gap-x-3 xl:gap-x-6">
+        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
-            className="md:hidden p-1.5 sm:p-2 -ml-1 rounded-lg text-navy-950 hover:bg-slate-100 shrink-0"
+            className="md:hidden p-2 -ml-1 rounded-md text-midnight hover:bg-cocoa/5 transition-colors shrink-0 outline-none focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-antique"
             aria-label="Open navigation menu"
           >
             <Menu className="h-5 w-5" />
           </button>
 
-          <Link to="/" className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <div className="h-7 w-7 sm:h-8 sm:w-8 md:h-9 md:w-9 rounded-lg bg-navy-800 text-white flex items-center justify-center font-bold text-[11px] sm:text-xs md:text-sm tracking-tight shadow-xs">
-              MB
-            </div>
-            <div className="leading-tight">
-              <span className="font-bold text-sm sm:text-base md:text-lg text-navy-950 tracking-tight block whitespace-nowrap">
-                MRCAS Bazaar
-              </span>
-              <span className="text-[10px] text-slate-500 hidden sm:block uppercase tracking-wider">
-                Made in Madurai
-              </span>
-            </div>
+          <Link
+            to="/"
+            className="flex items-center min-w-0 outline-none focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-antique rounded-sm"
+            aria-label="MRCAS Bazaar home"
+          >
+            <img
+              src="/brand/mrcas-bazaar-logo-full.png"
+              alt="MRCAS Bazaar - From the House of Manikam Ramaswami College of Arts and Science"
+              width="2301"
+              height="888"
+              className="h-[clamp(2.75rem,12vw,3.25rem)] w-auto max-w-full object-contain lg:h-14"
+            />
           </Link>
         </div>
 
-        {/* Center: Search Bar (Desktop & Tablet) */}
-        <form onSubmit={handleSearch} className="hidden md:flex flex-1 max-w-md mx-4 relative">
-          <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search handmade décor, bangles, sarees..."
-            className="w-full pl-10 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-navy-700 focus:bg-white transition-all"
-          />
+        {/* Single-row primary navigation on lg+ (keeps header compact with the full logo) */}
+        <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-6 xl:gap-8 shrink-0">
+          {NAV_ITEMS.map((item) => renderDesktopNavLink(item))}
+        </nav>
+
+        <form role="search" onSubmit={handleSearch} className="navbar-search relative order-last w-full min-w-0 md:order-none md:flex-1">
+          <Search aria-hidden="true" size={18} strokeWidth={1.65}
+            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-midnight/70" />
+          <input type="search" enterKeyHint="search" aria-label="Search the collection"
+            value={searchQuery} onChange={event => setSearchQuery(event.target.value)}
+            placeholder="Search for Products, Brands and More"
+            className="h-10 w-full rounded-full border border-gold/50 bg-white pl-10 pr-3 text-base text-midnight placeholder:text-[13px] placeholder:text-midnight/65 focus:border-gold md:h-11 md:text-sm" />
         </form>
 
-        {/* Right: Wishlist, Shopping Cart, User Profile */}
-        <div className="flex items-center gap-0.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
           <Link
             to="/wishlist"
-            className="relative p-1.5 sm:p-2 rounded-xl text-slate-700 hover:bg-navy-50 hover:text-navy-900 transition-colors"
+            className="relative p-2 rounded-md text-midnight/80 hover:text-midnight hover:bg-cocoa/5 transition-colors outline-none focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-antique"
             aria-label="Wishlist"
             title="Wishlist"
           >
-            <Heart className="h-4 w-4 sm:h-5 sm:w-5" />
+            <Heart className="h-[18px] w-[18px] sm:h-[19px] sm:w-[19px]" strokeWidth={1.6} />
             {wishlistCount > 0 && (
-              <span className="absolute top-0 right-0 min-w-[1rem] h-4 px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center">
+              <span className="absolute top-0.5 right-0.5 min-w-[1rem] h-4 px-1 rounded-full bg-gold text-midnight text-[10px] font-semibold flex items-center justify-center ring-2 ring-porcelain">
                 {wishlistCount}
               </span>
             )}
@@ -95,13 +109,13 @@ export default function Navbar() {
 
           <Link
             to="/cart"
-            className="relative p-1.5 sm:p-2 rounded-xl text-slate-700 hover:bg-navy-50 hover:text-navy-900 transition-colors"
+            className="relative p-2 rounded-md text-midnight/80 hover:text-midnight hover:bg-cocoa/5 transition-colors outline-none focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-antique"
             aria-label="Shopping cart"
-            title="Shopping Cart"
+            title="Shopping cart"
           >
-            <ShoppingBag className="h-4 w-4 sm:h-5 sm:w-5" />
+            <ShoppingBag className="h-[18px] w-[18px] sm:h-[19px] sm:w-[19px]" strokeWidth={1.6} />
             {cartCount > 0 && (
-              <span className="absolute top-0 right-0 min-w-[1rem] h-4 px-1 rounded-full bg-navy-800 text-white text-[10px] font-bold flex items-center justify-center">
+              <span className="absolute top-0.5 right-0.5 min-w-[1rem] h-4 px-1 rounded-full bg-gold text-midnight text-[10px] font-semibold flex items-center justify-center ring-2 ring-porcelain">
                 {cartCount}
               </span>
             )}
@@ -109,105 +123,88 @@ export default function Navbar() {
 
           <Link
             to="/account"
-            className="p-1.5 sm:p-2 rounded-xl text-slate-700 hover:bg-navy-50 hover:text-navy-900 transition-colors"
+            className="p-2 rounded-md text-midnight/80 hover:text-midnight hover:bg-cocoa/5 transition-colors outline-none focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-antique"
             aria-label="User profile and account"
-            title="Account & Orders"
+            title="Account & orders"
           >
-            <User className="h-4 w-4 sm:h-5 sm:w-5" />
+            <User className="h-[18px] w-[18px] sm:h-[19px] sm:w-[19px]" strokeWidth={1.6} />
           </Link>
         </div>
       </div>
 
-      {/* Mobile Compact Search Bar Below Header */}
-      <div className="md:hidden px-3 pb-2.5">
-        <form onSubmit={handleSearch} className="relative">
-          <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search products, crafts, services..."
-            className="w-full pl-9 pr-3 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-navy-700 focus:bg-white"
-          />
-        </form>
-      </div>
-
-      {/* Row 2: Desktop & Tablet Navigation Bar (Exact 5 Items) */}
+      {/* Compact secondary nav row strictly for tablet (md to lg-1) to avoid crowding */}
       <nav
         aria-label="Primary navigation"
-        className="hidden md:block border-t border-slate-100 bg-navy-50/50"
+        className="hidden md:block lg:hidden border-t border-soft-sand"
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-11 flex items-center justify-center gap-8 lg:gap-12">
-          {NAV_ITEMS.map((item) => {
-            const active = item.match(pathname);
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={`text-sm font-semibold transition-colors whitespace-nowrap py-2 ${
-                  active
-                    ? 'text-navy-800 underline underline-offset-8 decoration-2'
-                    : 'text-slate-700 hover:text-navy-950'
-                }`}
-              >
-                {item.label}
-              </NavLink>
-            );
-          })}
+        <div className="max-w-7xl mx-auto px-6 h-9 flex items-center justify-center gap-8">
+          {NAV_ITEMS.map((item) => renderDesktopNavLink(item, true))}
         </div>
       </nav>
 
       {/* Mobile Slide-Out Navigation Drawer */}
       {drawerOpen && (
         <div className="fixed inset-0 z-50 flex md:hidden">
-          <div className="w-72 max-w-[82vw] bg-navy-950 text-white h-full flex flex-col p-5 shadow-2xl">
+          <div className="w-[18rem] max-w-[84vw] bg-midnight text-beige h-full flex flex-col p-5 shadow-2xl">
             <div className="flex items-center justify-between pb-4 border-b border-white/15">
-              <div>
-                <span className="font-bold text-lg block">MRCAS Bazaar</span>
-                <span className="text-[11px] text-navy-100/75">Student Marketplace</span>
-              </div>
+              <img
+                src="/brand/mrcas-bazaar-logo-full.png"
+                alt="MRCAS Bazaar"
+                className="h-14 w-auto object-contain bg-porcelain p-1"
+              />
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
-                className="p-2 rounded-lg text-white/80 hover:bg-white/10"
+                className="p-2 rounded-md text-white/80 hover:bg-white/10 outline-none focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-antique"
                 aria-label="Close navigation menu"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <nav className="flex flex-col gap-1.5 py-5 flex-1 overflow-y-auto">
+            <nav className="py-5 space-y-1 flex-1 overflow-y-auto" aria-label="Mobile navigation">
               {NAV_ITEMS.map((item) => {
-                const active = item.match(pathname);
+                const active = item.to === activePath;
+                const mobileClass = `relative block px-3 py-3 rounded-md text-sm font-medium transition-colors outline-none focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-antique ${
+                  active ? 'bg-cobalt text-white' : 'text-soft-sand hover:bg-white/5 hover:text-white'
+                }`;
                 return (
                   <Link
                     key={item.to}
                     to={item.to}
+                    aria-current={active ? 'page' : undefined}
                     onClick={() => setDrawerOpen(false)}
-                    className={`px-3 py-2.5 rounded-xl text-base font-semibold transition-colors ${
-                      active ? 'bg-navy-800 text-white' : 'text-slate-100 hover:bg-white/10'
-                    }`}
+                    className={mobileClass}
                   >
                     {item.label}
+                    {active && <span aria-hidden="true" className="nav-indicator absolute left-3 bottom-1 h-[1.5px] w-5 rounded-full bg-gold" />}
                   </Link>
                 );
               })}
-
-              <div className="my-3 border-t border-white/15 pt-3 space-y-1">
-                <Link
-                  to="/custom-order"
-                  onClick={() => setDrawerOpen(false)}
-                  className="block px-3 py-2 rounded-xl text-sm text-slate-200 hover:bg-white/10"
-                >
-                  Custom Order Request
-                </Link>
-              </div>
             </nav>
+
+            <div className="pt-4 border-t border-white/15 space-y-1">
+              <Link
+                to="/track-order"
+                onClick={() => setDrawerOpen(false)}
+                className="block text-sm text-soft-sand hover:text-white px-3 py-2.5 rounded-md hover:bg-white/5"
+              >
+                Track Order
+              </Link>
+              <Link
+                to="/account"
+                onClick={() => setDrawerOpen(false)}
+                className="block text-sm text-soft-sand hover:text-white px-3 py-2.5 rounded-md hover:bg-white/5"
+              >
+                My Account
+              </Link>
+            </div>
           </div>
-          <div
-            className="flex-1 bg-black/50 backdrop-blur-[1px]"
+          <button
+            type="button"
+            aria-label="Close navigation menu overlay"
             onClick={() => setDrawerOpen(false)}
-            aria-hidden="true"
+            className="flex-1 bg-black/40"
           />
         </div>
       )}

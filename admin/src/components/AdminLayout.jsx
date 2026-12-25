@@ -75,19 +75,11 @@ export default function AdminLayout() {
   const renderSidebarContent = (isMobile = false) => (
     <div className="flex flex-col h-full">
       {/* Brand Header */}
-      <div className="px-4 py-4 border-b border-white/10 flex items-center justify-between gap-2">
+      <div className="px-2 py-4 border-b border-white/10 flex items-center justify-between gap-2">
         <div className={`flex items-center gap-2.5 min-w-0 ${collapsed && !isMobile ? 'justify-center w-full' : ''}`}>
-          <div className="h-9 w-9 rounded-xl bg-gold-500 text-navy-950 font-extrabold text-sm flex items-center justify-center shrink-0 shadow-xs">
-            MB
-          </div>
-          {(!collapsed || isMobile) && (
-            <div className="min-w-0">
-              <span className="font-bold text-base text-white block truncate">MRCAS Bazaar</span>
-              <span className="text-[10px] uppercase tracking-wider text-gold-100/80 block">
-                Administration Portal
-              </span>
-            </div>
-          )}
+          <img className="max-h-14 min-w-0 rounded-md bg-ivory p-1 object-contain"
+            src={collapsed && !isMobile ? '/brand/mrcas-bazaar-icon.png' : '/brand/mrcas-bazaar-logo-full.png'}
+            alt="MRCAS Bazaar" />
         </div>
 
         {isMobile ? (
@@ -103,7 +95,7 @@ export default function AdminLayout() {
           <button
             type="button"
             onClick={() => setCollapsed((c) => !c)}
-            className="hidden lg:inline-flex p-1.5 rounded-lg text-slate-300 hover:bg-white/10 hover:text-white"
+            className="hidden lg:inline-flex p-1.5 rounded-lg text-ivory hover:bg-white/10 hover:text-white"
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
@@ -125,8 +117,8 @@ export default function AdminLayout() {
               className={({ isActive }) =>
                 `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
                   isActive
-                    ? 'bg-navy-700 text-white shadow-xs'
-                    : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                    ? 'bg-white/10 text-white shadow-[inset_3px_0_var(--color-gold)]'
+                    : 'text-ivory hover:bg-white/10 hover:text-white'
                 } ${collapsed && !isMobile ? 'justify-center' : ''}`
               }
             >
@@ -155,7 +147,7 @@ export default function AdminLayout() {
         <button
           type="button"
           onClick={handleSignOut}
-          className="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 text-xs font-semibold transition-colors"
+          className="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-ivory text-xs font-semibold transition-colors"
           title="Sign Out"
         >
           <LogOut className="h-3.5 w-3.5 shrink-0" />
@@ -204,7 +196,7 @@ export default function AdminLayout() {
             </button>
 
             <span
-              className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full border whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full border truncate ${
                 dataMode === 'supabase'
                   ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                   : 'bg-amber-50 text-amber-900 border-amber-200'
@@ -223,7 +215,7 @@ export default function AdminLayout() {
               <p className="text-[11px] text-slate-500 truncate">{admin?.department}</p>
             </div>
             <span
-              className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap ${roleMeta.color}`}
+              className={`px-2.5 py-1 rounded-full text-[11px] font-bold truncate ${roleMeta.color}`}
             >
               {roleMeta.label}
             </span>

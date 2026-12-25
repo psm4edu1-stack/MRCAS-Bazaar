@@ -95,23 +95,23 @@ export default function FloatingActions() {
     <>
       {/* AI Assistant Popover */}
       {aiOpen && (
-        <div className="fixed bottom-36 md:bottom-24 right-3 sm:right-6 z-50 w-[calc(100vw-1.5rem)] max-w-sm bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[65vh]">
-          <div className="bg-navy-900 text-white px-4 py-3 flex items-center justify-between">
+        <div className="fixed bottom-[calc(8.25rem+env(safe-area-inset-bottom))] md:bottom-36 right-3 sm:right-6 z-50 w-[calc(100vw-1.5rem)] max-w-sm bg-porcelain border border-sand rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[min(65dvh,calc(100dvh-10rem))]">
+          <div className="bg-midnight text-white px-4 py-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-amber-300" />
-              <span className="font-bold text-sm">MRCAS AI Assistant</span>
+              <Sparkles className="h-4 w-4 text-gold" />
+              <span className="font-semibold text-sm">MRCAS AI Assistant</span>
             </div>
             <button
               type="button"
               onClick={() => setAiOpen(false)}
-              className="p-1 rounded-lg hover:bg-white/10"
+              className="p-1 rounded-lg hover:bg-porcelain/10"
               aria-label="Close AI Assistant"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-3.5 space-y-3 bg-slate-50 text-xs sm:text-sm">
+          <div className="flex-1 overflow-y-auto p-3.5 space-y-3 bg-ivory text-xs sm:text-sm">
             {messages.map((msg, idx) => (
               <div
                 key={idx}
@@ -122,8 +122,8 @@ export default function FloatingActions() {
                 <div
                   className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 leading-relaxed ${
                     msg.role === 'user'
-                      ? 'bg-navy-800 text-white'
-                      : 'bg-white border border-slate-200 text-slate-800'
+                      ? 'bg-midnight text-white'
+                      : 'bg-porcelain border border-sand text-midnight'
                   }`}
                 >
                   {msg.text}
@@ -135,7 +135,7 @@ export default function FloatingActions() {
                         key={lnk.to + lnk.label}
                         to={lnk.to}
                         onClick={() => setAiOpen(false)}
-                        className="px-2.5 py-1 rounded-lg bg-navy-50 text-navy-800 border border-navy-100 text-xs font-semibold hover:bg-navy-800 hover:text-white transition-colors"
+                        className="px-2.5 py-1 rounded-lg bg-ivory text-midnight border border-sand text-xs font-semibold hover:bg-midnight hover:text-white transition-colors"
                       >
                         {lnk.label}
                       </Link>
@@ -147,13 +147,13 @@ export default function FloatingActions() {
           </div>
 
           {/* Quick Chips */}
-          <div className="px-3 py-2 bg-white border-t border-slate-100 flex gap-1.5 overflow-x-auto no-scrollbar">
+          <div className="px-3 py-2 bg-porcelain border-t border-sand flex gap-1.5 overflow-x-auto no-scrollbar">
             {QUICK_PROMPTS.map((prompt) => (
               <button
                 key={prompt}
                 type="button"
                 onClick={() => handleQuery(prompt)}
-                className="shrink-0 px-2.5 py-1 rounded-full bg-slate-100 hover:bg-navy-50 text-navy-900 text-[11px] font-medium"
+                className="shrink-0 px-2.5 py-1 rounded-full bg-sand hover:bg-ivory text-midnight text-[11px] font-medium"
               >
                 {prompt}
               </button>
@@ -165,18 +165,18 @@ export default function FloatingActions() {
               e.preventDefault();
               handleQuery(input);
             }}
-            className="p-2.5 bg-white border-t border-slate-200 flex items-center gap-2"
+            className="p-2.5 bg-porcelain border-t border-sand flex items-center gap-2"
           >
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Ask about gifts, bangles, services..."
-              className="flex-1 px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-navy-700"
+              className="flex-1 px-3 py-2 text-xs sm:text-sm bg-ivory border border-sand rounded-xl focus:outline-none focus:border-charcoal"
             />
             <button
               type="submit"
-              className="p-2 rounded-xl bg-navy-800 text-white hover:bg-navy-700"
+              className="p-2 rounded-xl bg-midnight text-white hover:bg-deep-navy"
               aria-label="Send message"
             >
               <Send className="h-4 w-4" />
@@ -186,27 +186,28 @@ export default function FloatingActions() {
       )}
 
       {/* Floating Action Buttons (WhatsApp + AI Assistant) */}
-      <div className="fixed bottom-20 md:bottom-6 right-3 sm:right-6 z-40 flex items-center gap-2.5 pb-[env(safe-area-inset-bottom)]">
+      <div className="support-actions flex items-center justify-center gap-2.5">
+        <button
+          type="button"
+          onClick={() => setAiOpen((prev) => !prev)}
+          aria-expanded={aiOpen}
+          aria-label={aiOpen ? 'Hide AI Assistant' : 'Open AI Assistant'}
+          title="AI Assistant"
+          className="h-11 w-11 md:h-12 md:w-12 rounded-full bg-midnight hover:bg-midnight text-white shadow-sm flex items-center justify-center border border-white/15 transition-transform hover:scale-105"
+        >
+          <Bot className="h-5 w-5" />
+        </button>
+
         <a
           href={whatsappUrl}
           target="_blank"
           rel="noreferrer"
           aria-label="Chat on WhatsApp"
-          title="WhatsApp us"
-          className="h-11 w-11 md:h-12 md:w-12 rounded-full bg-whatsapp-600 hover:bg-whatsapp-700 text-white shadow-lg flex items-center justify-center transition-transform hover:scale-105"
+          title="Customer chat on WhatsApp"
+          className="h-11 w-11 md:h-12 md:w-12 rounded-full bg-cobalt hover:bg-midnight text-white shadow-sm flex items-center justify-center transition-transform hover:scale-105"
         >
           <MessageCircle className="h-5 w-5" />
         </a>
-
-        <button
-          type="button"
-          onClick={() => setAiOpen((prev) => !prev)}
-          aria-label="Open AI Assistant"
-          title="AI Assistant"
-          className="h-11 w-11 md:h-12 md:w-12 rounded-full bg-navy-900 hover:bg-navy-800 text-white shadow-lg flex items-center justify-center border border-white/15 transition-transform hover:scale-105"
-        >
-          <Bot className="h-5 w-5" />
-        </button>
       </div>
     </>
   );

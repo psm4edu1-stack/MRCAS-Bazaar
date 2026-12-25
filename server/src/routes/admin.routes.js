@@ -1,10 +1,41 @@
 import { Router } from 'express';
-import { z } from 'zod';
+import { randomUUID } from 'node:crypto';
+import { upload, gallery, cleanup } from '../store/productPhotos.js';
+import { pricingEvents } from '../utils/productOffers.js';
+import productsRouter from './products.js';
+import { adminCatalogue, categoryAction, referenceData } from '../store/catalogue.js';
 import { env } from '../config/env.js';
 import { ALL_ADMIN_ROLES, PERMISSIONS, ROLE_META } from '../config/roles.js';
 import { authenticateAdmin } from '../middleware/authenticate.js';
 import { requireRole } from '../middleware/authorize.js';
 import { validate } from '../middleware/validate.js';
+import {
+  bannerCreateSchema,
+  bannerUpdateSchema,
+  blockedDateCreateSchema,
+  bookingUpdateSchema,
+  categoryCreateSchema,
+  categoryId,
+  reassignSchema,
+  categoryUpdateSchema,
+  couponCreateSchema,
+  couponUpdateSchema,
+  customRequestUpdateSchema,
+  fulfilmentUpdateSchema,
+  makerCreateSchema,
+  makerUpdateSchema,
+  offerCreateSchema,
+  offerUpdateSchema,
+  paymentUpdateSchema,
+  reviewUpdateSchema,
+  servicePriceUpdateSchema,
+  serviceSchema,
+  serviceId,
+  serviceUpdateSchema,
+  settingsUpdateSchema,
+  userCreateSchema,
+  userUpdateSchema,
+} from './admin.schemas.js';
 import {
   appendAuditLog,
   getDemoStore,
@@ -18,8 +49,14 @@ const router = Router();
 // Every /admin/* endpoint requires verified authentication
 router.use(authenticateAdmin);
 
+function checkId(schema) {
+  return (req,res,next) => schema.safeParse(req.params.id).success
+    ? next() : res.status(400).json({ success:false, message:'Invalid resource ID.' });
+}
+
 function slugify(text) {
   return String(text || '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .trim()
     .replace(/[^a-z0-9]+/g, '-')
@@ -37,8 +74,8 @@ function escapeCsv(val) {
 // =========================================================================
 // 1. OVERVIEW DASHBOARD (Role-Specific Widgets)
 // =========================================================================
-router.get('/overview', requireRole(...PERMISSIONS.VIEW_OVERVIEW), (req, res) => {
-  const store = getDemoStore();
+router.get('/overview', requireRole(...PERMISSIONS.VIEW_OVERVIEW), adminCatalogue, (req, res) => {
+  const store = req.catalogue;
   const role = req.admin.role;
   const canSeeRevenue = PERMISSIONS.VIEW_REVENUE.includes(role);
   const canSeeOrders = PERMISSIONS.VIEW_ORDERS.includes(role);
@@ -60,7 +97,7 @@ router.get('/overview', requireRole(...PERMISSIONS.VIEW_OVERVIEW), (req, res) =>
     (b) => b.status !== 'Cancelled'
   ).length;
   const lowStockProducts = store.products.filter(
-    (p) => p.type === 'ready' && Number(p.stockQty) <= 5 && p.status === 'active'
+    (p) => p.type === 'ready' && Number(p.stockQty) <= (p.lowStockThreshold ?? 5) && p.status === 'active'
   );
   const activeOffersCount = store.offers.filter((o) => o.isActive).length;
 
@@ -74,7 +111,7 @@ router.get('/overview', requireRole(...PERMISSIONS.VIEW_OVERVIEW), (req, res) =>
 
   res.json({
     success: true,
-    dataMode: env.isSupabaseConfigured ? 'supabase' : 'demo_store',
+    dataMode: env.dataMode,
     kpis: {
       totalProducts: store.products.filter((p) => p.status !== 'archived').length,
       totalCategories: store.categories.filter((c) => c.isActive).length,
@@ -102,257 +139,31 @@ router.get('/overview', requireRole(...PERMISSIONS.VIEW_OVERVIEW), (req, res) =>
 
 // =========================================================================
 // 2. PRODUCTS, VARIANTS, PRICING, INVENTORY, MEDIA & SEO
+router.use(['/products', '/offers'], (req, res, next) => {
+  if (['POST', 'PATCH', 'DELETE'].includes(req.method)) {
+    res.once('finish', () => {
+      if (res.statusCode < 300) pricingEvents.emit('change');
+    });
+  }
+  next();
+});
 // =========================================================================
-router.get('/products', requireRole(...PERMISSIONS.VIEW_PRODUCTS), (req, res) => {
-  const store = getDemoStore();
-  res.json({ success: true, products: store.products });
-});
-
-const productCreateSchema = z.object({
-  name: z.string().trim().min(2).max(160),
-  category: z.string().trim().min(2),
-  subcategory: z.string().trim().optional().default(''),
-  price: z.coerce.number().min(0),
-  type: z.enum(['ready', 'custom']).default('ready'),
-  stockQty: z.coerce.number().int().min(0).default(0),
-  leadTimeDays: z.coerce.number().int().min(0).default(3),
-  sizes: z.array(z.string()).optional().default(['Standard']),
-  colours: z.array(z.string()).optional().default(['Classic']),
-  makerName: z.string().trim().optional().default('Priyadharshini S.'),
-  photographerName: z.string().trim().optional().default('Aravindhan V.'),
-  image: z.string().trim().optional().default('/images/hero-craft.svg'),
-  images: z
-    .array(z.object({ url: z.string(), alt: z.string() }))
-    .optional()
-    .default([]),
-  videoUrl: z.string().optional().default(''),
-  shortDescription: z.string().optional().default(''),
-  longDescription: z.string().optional().default(''),
-  careInstructions: z.string().optional().default('Handle gently and store in a clean dry place.'),
-  seoTitle: z.string().optional().default(''),
-  metaDescription: z.string().optional().default(''),
-  bestseller: z.boolean().optional().default(false),
-  customisable: z.boolean().optional().default(true),
-  status: z.enum(['draft', 'active', 'archived']).optional().default('active'),
-});
-
-router.post(
-  '/products',
-  requireRole(...PERMISSIONS.CREATE_PRODUCT),
-  validate(productCreateSchema),
-  (req, res) => {
-    const store = getDemoStore();
-    const body = req.body;
-    const cat = store.categories.find((c) => c.name === body.category);
-    const maker = store.makers.find((m) => m.name === body.makerName);
-    const id = `prod-${Date.now()}`;
-    const slug = `${slugify(body.name)}-${String(Date.now()).slice(-4)}`;
-
-    const newProduct = {
-      id,
-      slug,
-      categorySlug: cat?.slug || 'others',
-      makerId: maker?.id || 'maker-1',
-      makerDept: 'CDFT',
-      rating: 5.0,
-      reviewCount: 0,
-      ...body,
-      images:
-        body.images.length > 0
-          ? body.images
-          : [{ url: body.image || '/images/hero-craft.svg', alt: body.name }],
-      seoTitle: body.seoTitle || `${body.name} | MRCAS Bazaar`,
-      metaDescription: body.metaDescription || body.shortDescription || body.name,
-    };
-
-    store.products.unshift(newProduct);
-    appendAuditLog(
-      req.admin,
-      'PRODUCT_CREATED',
-      'product',
-      newProduct.id,
-      `Created product "${newProduct.name}" (₹${newProduct.price}).`
-    );
-    saveDemoStore();
-    res.status(201).json({ success: true, product: newProduct });
-  }
-);
-
-router.patch('/products/:id', requireRole(...PERMISSIONS.EDIT_PRODUCT_CORE), (req, res) => {
-  const store = getDemoStore();
-  const product = store.products.find((p) => p.id === req.params.id);
-  if (!product) return res.status(404).json({ success: false, message: 'Product not found.' });
-
-  const allowedKeys = [
-    'name',
-    'category',
-    'subcategory',
-    'price',
-    'type',
-    'stockQty',
-    'leadTimeDays',
-    'sizes',
-    'colours',
-    'makerName',
-    'shortDescription',
-    'longDescription',
-    'careInstructions',
-    'customisable',
-    'status',
-    'bestseller',
-    'image',
-  ];
-
-  for (const key of allowedKeys) {
-    if (req.body[key] !== undefined) {
-      product[key] = req.body[key];
-    }
-  }
-  if (req.body.category) {
-    const cat = store.categories.find((c) => c.name === req.body.category);
-    if (cat) product.categorySlug = cat.slug;
-  }
-  if (req.body.price !== undefined) product.price = Number(req.body.price);
-  if (req.body.stockQty !== undefined) product.stockQty = Math.max(0, Number(req.body.stockQty));
-
-  appendAuditLog(
-    req.admin,
-    'PRODUCT_UPDATED',
-    'product',
-    product.id,
-    `Updated product "${product.name}".`
-  );
-  saveDemoStore();
-  return res.json({ success: true, product });
-});
-
-router.patch('/products/:id/stock', requireRole(...PERMISSIONS.MANAGE_INVENTORY), (req, res) => {
-  const store = getDemoStore();
-  const product = store.products.find((p) => p.id === req.params.id);
-  if (!product) return res.status(404).json({ success: false, message: 'Product not found.' });
-
-  const nextQty = Math.max(0, Number(req.body.stockQty));
-  if (!Number.isFinite(nextQty)) {
-    return res.status(400).json({ success: false, message: 'Valid stock quantity is required.' });
-  }
-  product.stockQty = nextQty;
-  appendAuditLog(
-    req.admin,
-    'STOCK_UPDATED',
-    'product',
-    product.id,
-    `Updated stock for "${product.name}" to ${nextQty}.`
-  );
-  saveDemoStore();
-  return res.json({ success: true, product });
-});
-
-router.patch('/products/:id/pricing', requireRole(...PERMISSIONS.MANAGE_PRICING), (req, res) => {
-  const store = getDemoStore();
-  const product = store.products.find((p) => p.id === req.params.id);
-  if (!product) return res.status(404).json({ success: false, message: 'Product not found.' });
-
-  const nextPrice = Number(req.body.price);
-  if (!Number.isFinite(nextPrice) || nextPrice < 0) {
-    return res.status(400).json({ success: false, message: 'Valid non-negative price required.' });
-  }
-  product.price = nextPrice;
-  appendAuditLog(
-    req.admin,
-    'PRICE_UPDATED',
-    'product',
-    product.id,
-    `Updated price for "${product.name}" to ₹${nextPrice}.`
-  );
-  saveDemoStore();
-  return res.json({ success: true, product });
-});
-
-// VisCom Media Management (cannot touch price, stock, or orders)
-router.patch('/products/:id/media', requireRole(...PERMISSIONS.MANAGE_MEDIA), (req, res) => {
-  const store = getDemoStore();
-  const product = store.products.find((p) => p.id === req.params.id);
-  if (!product) return res.status(404).json({ success: false, message: 'Product not found.' });
-
-  if (req.body.image !== undefined) product.image = String(req.body.image);
-  if (Array.isArray(req.body.images)) product.images = req.body.images;
-  if (req.body.videoUrl !== undefined) product.videoUrl = String(req.body.videoUrl);
-  if (req.body.photographerName !== undefined) {
-    product.photographerName = String(req.body.photographerName);
-  }
-
-  appendAuditLog(
-    req.admin,
-    'MEDIA_UPDATED',
-    'product',
-    product.id,
-    `Updated product photography/alt-text for "${product.name}".`
-  );
-  saveDemoStore();
-  return res.json({ success: true, product });
-});
-
-// Marketing SEO & Bestseller Management (cannot touch price or stock)
-router.patch(
-  '/products/:id/seo',
-  requireRole(...PERMISSIONS.MANAGE_SEO_BESTSELLER),
-  (req, res) => {
-    const store = getDemoStore();
-    const product = store.products.find((p) => p.id === req.params.id);
-    if (!product) return res.status(404).json({ success: false, message: 'Product not found.' });
-
-    if (req.body.seoTitle !== undefined) product.seoTitle = String(req.body.seoTitle);
-    if (req.body.metaDescription !== undefined) {
-      product.metaDescription = String(req.body.metaDescription);
-    }
-    if (req.body.slug !== undefined && req.body.slug.trim()) {
-      product.slug = slugify(req.body.slug);
-    }
-    if (req.body.bestseller !== undefined) {
-      product.bestseller = Boolean(req.body.bestseller);
-    }
-
-    appendAuditLog(
-      req.admin,
-      'SEO_UPDATED',
-      'product',
-      product.id,
-      `Updated SEO / Bestseller settings for "${product.name}".`
-    );
-    saveDemoStore();
-    return res.json({ success: true, product });
-  }
-);
-
-router.delete('/products/:id', requireRole(...PERMISSIONS.DELETE_PRODUCT), (req, res) => {
-  const store = getDemoStore();
-  const idx = store.products.findIndex((p) => p.id === req.params.id);
-  if (idx === -1) return res.status(404).json({ success: false, message: 'Product not found.' });
-  const [removed] = store.products.splice(idx, 1);
-  appendAuditLog(
-    req.admin,
-    'PRODUCT_DELETED',
-    'product',
-    removed.id,
-    `Deleted product "${removed.name}".`
-  );
-  saveDemoStore();
-  return res.json({ success: true, message: 'Product deleted.' });
-});
+router.use('/products', productsRouter);
 
 // =========================================================================
 // 3. CATEGORIES
 // =========================================================================
-router.get('/categories', requireRole(...PERMISSIONS.VIEW_PRODUCTS), (req, res) => {
+router.get('/categories', requireRole(...PERMISSIONS.VIEW_PRODUCTS), referenceData('categories'), (req, res) => {
   const store = getDemoStore();
   res.json({ success: true, categories: store.categories });
 });
 
-router.post('/categories', requireRole(...PERMISSIONS.MANAGE_CATEGORIES), (req, res) => {
+router.post('/categories', requireRole(...PERMISSIONS.MANAGE_CATEGORIES), validate(categoryCreateSchema), referenceData('categories'), (req, res) => {
   const store = getDemoStore();
   const { name, tagline = '', description = '', subcategories = [] } = req.body;
-  if (!name?.trim()) {
-    return res.status(400).json({ success: false, message: 'Category name is required.' });
+  if (!slugify(name) || ['offers','services','custom-order'].includes(slugify(name)) ||
+      store.categories.some(c => c.slug === slugify(name) || slugify(c.name) === slugify(name))) {
+    return res.status(409).json({ success:false, message: 'Choose a unique, non-reserved category name.' });
   }
   const cat = {
     id: `cat-${Date.now()}`,
@@ -367,22 +178,39 @@ router.post('/categories', requireRole(...PERMISSIONS.MANAGE_CATEGORIES), (req, 
   };
   store.categories.push(cat);
   appendAuditLog(req.admin, 'CATEGORY_CREATED', 'category', cat.id, `Created category "${cat.name}".`);
-  saveDemoStore();
   return res.status(201).json({ success: true, category: cat });
 });
 
-router.patch('/categories/:id', requireRole(...PERMISSIONS.MANAGE_CATEGORIES), (req, res) => {
+router.patch('/categories/:id', requireRole(...PERMISSIONS.MANAGE_CATEGORIES), checkId(categoryId), validate(categoryUpdateSchema), referenceData('categories'), (req, res) => {
   const store = getDemoStore();
   const cat = store.categories.find((c) => c.id === req.params.id);
   if (!cat) return res.status(404).json({ success: false, message: 'Category not found.' });
-  if (req.body.name !== undefined) cat.name = String(req.body.name);
+  if (req.body.subcategories && store.products.some(p =>
+    (p.categoryId === cat.id || p.categorySlug === cat.slug || p.category === cat.name) &&
+    p.subcategory && cat.subcategories?.includes(p.subcategory) && !req.body.subcategories.includes(p.subcategory)))
+    return res.status(409).json({ success:false, message:'Reassign products before removing their subcategory labels.' });
+  if (req.body.name !== undefined && req.body.name !== cat.name) {
+    const key = slugify(req.body.name);
+    if (!key || ['offers','services','custom-order'].includes(key) ||
+        store.categories.some(c => c !== cat && (c.slug === key || slugify(c.name) === key)))
+      return res.status(409).json({ success:false, message:'Choose a unique, non-reserved category name.' });
+    for (const product of store.products) {
+      if (product.categoryId === cat.id || product.categorySlug === cat.slug || product.category === cat.name)
+        product.category = req.body.name;
+    }
+    cat.name = req.body.name;
+  }
   if (req.body.tagline !== undefined) cat.tagline = String(req.body.tagline);
   if (req.body.description !== undefined) cat.description = String(req.body.description);
   if (Array.isArray(req.body.subcategories)) cat.subcategories = req.body.subcategories;
   if (req.body.isActive !== undefined) cat.isActive = Boolean(req.body.isActive);
-  saveDemoStore();
+  appendAuditLog(req.admin, 'CATEGORY_UPDATED', 'category', cat.id, 'Updated ' + cat.name);
   return res.json({ success: true, category: cat });
 });
+
+router.get('/categories/:id', requireRole(...PERMISSIONS.MANAGE_CATEGORIES), checkId(categoryId), categoryAction);
+router.post('/categories/:id/reassign', requireRole(...PERMISSIONS.MANAGE_CATEGORIES), checkId(categoryId), validate(reassignSchema), categoryAction);
+router.delete('/categories/:id', requireRole(...PERMISSIONS.MANAGE_CATEGORIES), checkId(categoryId), categoryAction);
 
 // =========================================================================
 // 4. OFFERS MANAGEMENT (Syncs live to Customer Homepage Offers Carousel)
@@ -396,8 +224,28 @@ router.get(
   }
 );
 
-router.post('/offers', requireRole(...PERMISSIONS.MANAGE_OFFERS), (req, res) => {
+function campaignError(offer, products) {
+  const { productIds, startDate, endDate, discountValue, discountType } = offer;
+  if (startDate && endDate && startDate > endDate) return 'End date must not precede start date.';
+  if (!productIds?.length) return null;
+  if (!startDate || !endDate) return 'Select both dates for product discounts.';
+  if (discountValue <= 0 || (discountType === 'percent' && discountValue > 100)) {
+    return 'Enter a positive discount of at most 100%.';
+  }
+  for (const id of productIds) {
+    const product = products.find(p => p.id === id);
+    if (!product || product.categorySlug === 'services' || product.type === 'service') return 'Select a valid product.';
+    if (product.price <= 0 || (discountType === 'fixed' && discountValue > product.price)) {
+      return 'Discount cannot exceed the original price.';
+    }
+  }
+  return null;
+}
+
+router.post('/offers', requireRole(...PERMISSIONS.MANAGE_OFFERS), validate(offerCreateSchema), adminCatalogue, (req, res) => {
   const store = getDemoStore();
+  const error = campaignError(req.body, req.catalogue.products);
+  if (error) return res.status(400).json({ success: false, message: error });
   const {
     badge = 'Special Offer',
     title,
@@ -416,6 +264,7 @@ router.post('/offers', requireRole(...PERMISSIONS.MANAGE_OFFERS), (req, res) => 
   }
   const offer = {
     id: `offer-${Date.now()}`,
+    productIds: req.body.productIds,
     badge,
     title: title.trim(),
     subtitle,
@@ -435,11 +284,16 @@ router.post('/offers', requireRole(...PERMISSIONS.MANAGE_OFFERS), (req, res) => 
   return res.status(201).json({ success: true, offer });
 });
 
-router.patch('/offers/:id', requireRole(...PERMISSIONS.MANAGE_OFFERS), (req, res) => {
+router.patch('/offers/:id', requireRole(...PERMISSIONS.MANAGE_OFFERS), validate(offerUpdateSchema), adminCatalogue, (req, res) => {
   const store = getDemoStore();
   const offer = store.offers.find((o) => o.id === req.params.id);
   if (!offer) return res.status(404).json({ success: false, message: 'Offer not found.' });
+  const error = campaignError({ ...offer, ...req.body }, req.catalogue.products);
+  if (error && !(req.body.isActive === false && Object.keys(req.body).length === 1)) {
+    return res.status(400).json({ success: false, message: error });
+  }
   Object.assign(offer, {
+    productIds: req.body.productIds ?? offer.productIds,
     badge: req.body.badge ?? offer.badge,
     title: req.body.title ?? offer.title,
     subtitle: req.body.subtitle ?? offer.subtitle,
@@ -477,6 +331,7 @@ router.get('/orders', requireRole(...PERMISSIONS.VIEW_ORDERS), (req, res) => {
 router.patch(
   '/orders/:id/fulfilment',
   requireRole(...PERMISSIONS.UPDATE_ORDER_FULFILMENT),
+  validate(fulfilmentUpdateSchema),
   (req, res) => {
     const store = getDemoStore();
     const order = store.orders.find((o) => o.id === req.params.id);
@@ -510,6 +365,7 @@ router.patch(
 router.patch(
   '/orders/:id/payment',
   requireRole(...PERMISSIONS.UPDATE_ORDER_PAYMENT),
+  validate(paymentUpdateSchema),
   (req, res) => {
     const store = getDemoStore();
     const order = store.orders.find((o) => o.id === req.params.id);
@@ -592,6 +448,7 @@ router.get('/custom-requests', requireRole(...PERMISSIONS.VIEW_CUSTOM_ADVANCES),
 router.patch(
   '/custom-requests/:id',
   requireRole('super_admin', 'cdft_admin', 'accounts_admin'),
+  validate(customRequestUpdateSchema),
   (req, res) => {
     const store = getDemoStore();
     const item = store.customRequests.find((r) => r.id === req.params.id);
@@ -638,7 +495,7 @@ router.get('/bookings', requireRole(...PERMISSIONS.MANAGE_BOOKINGS), (req, res) 
   });
 });
 
-router.patch('/bookings/:id', requireRole(...PERMISSIONS.MANAGE_BOOKINGS), (req, res) => {
+router.patch('/bookings/:id', requireRole(...PERMISSIONS.MANAGE_BOOKINGS), validate(bookingUpdateSchema), (req, res) => {
   const store = getDemoStore();
   const booking = store.serviceBookings.find((b) => b.id === req.params.id);
   if (!booking) return res.status(404).json({ success: false, message: 'Booking not found.' });
@@ -656,7 +513,71 @@ router.patch('/bookings/:id', requireRole(...PERMISSIONS.MANAGE_BOOKINGS), (req,
   return res.json({ success: true, booking });
 });
 
-router.patch('/services/:id/price', requireRole(...PERMISSIONS.MANAGE_SERVICE_PRICING), (req, res) => {
+async function saveService(req, res, next) {
+  const created = [];
+  try {
+    const store = getDemoStore();
+    const previous = store.services.find(s => s.id === req.params.id);
+    if (req.params.id && !previous) return res.status(404).json({ success:false, message:'Service not found.' });
+    const { name, description, startingPrice = null, isActive = false } = { ...previous, ...req.body };
+    const fields = ['image', 'banner'];
+    const uploads = fields.filter(field => req.body[field] === 'upload');
+    const photos = await gallery(uploads.map(field => ({ alt:name + ' ' + field })), [], req.files || [], created);
+    if (store !== getDemoStore() || (previous && !store.services.includes(previous)) ||
+        store.services.some(s => s !== previous && s.name.toLowerCase() === name.toLowerCase())) {
+      await cleanup(created);
+      return res.status(409).json({ success:false, message:'Service already exists or changed. Reload before saving.' });
+    }
+    const service = {
+      ...(previous || { id:randomUUID(), slug:slugify(name) || randomUUID() }),
+      name, description, startingPrice, isActive,
+      pricePlaceholder:previous && req.body.startingPrice === undefined ? previous.pricePlaceholder :
+        startingPrice === null ? 'Price pending confirmation' : 'Starting from ₹' + startingPrice,
+    };
+    for (const field of fields) {
+      if (req.body[field] === 'upload') service[field] = photos[uploads.indexOf(field)].url;
+      if (req.body[field] === 'remove') service[field] = '';
+    }
+    // Older bookings only hold the display name. Keep their historical text
+    // and bind them to the original service before a rename.
+    if (previous && name !== previous.name) {
+      for (const booking of store.serviceBookings) {
+        if (!booking.serviceId && booking.serviceName === previous.name) booking.serviceId = previous.id;
+      }
+    }
+    if (previous) store.services[store.services.indexOf(previous)] = service;
+    else store.services.push(service);
+    appendAuditLog(req.admin, previous ? 'SERVICE_UPDATED' : 'SERVICE_CREATED', 'service', service.id, name);
+    return res.status(previous ? 200 : 201).json({ success:true, service });
+  } catch (error) {
+    await cleanup(created);
+    next(error);
+  }
+}
+
+const manageService = requireRole(...PERMISSIONS.MANAGE_BOOKINGS);
+router.get('/services', manageService, (req,res) => {
+  res.json({ success:true, services:getDemoStore().services });
+});
+router.get('/services/:id', manageService, checkId(serviceId), (req,res) => {
+  const service = getDemoStore().services.find(s => s.id === req.params.id);
+  if (!service) return res.status(404).json({ success:false, message:'Service not found.' });
+  res.json({ success:true, service });
+});
+router.post('/services', manageService, upload, validate(serviceSchema), saveService);
+router.patch('/services/:id', manageService, checkId(serviceId), upload, validate(serviceUpdateSchema), saveService);
+router.delete('/services/:id', manageService, checkId(serviceId), (req,res) => {
+  const store = getDemoStore();
+  const service = store.services.find(s => s.id === req.params.id);
+  if (!service) return res.status(404).json({ success:false, message:'Service not found.' });
+  if (store.serviceBookings.some(b => b.serviceId ? b.serviceId === service.id : b.serviceName === service.name))
+    return res.status(409).json({ success:false, message:'This service has bookings. Unpublish it instead.' });
+  store.services = store.services.filter(s => s !== service);
+  appendAuditLog(req.admin, 'SERVICE_DELETED', 'service', service.id, service.name);
+  res.json({ success:true });
+});
+
+router.patch('/services/:id/price', requireRole(...PERMISSIONS.MANAGE_SERVICE_PRICING), checkId(serviceId), validate(servicePriceUpdateSchema), (req, res) => {
   const store = getDemoStore();
   const srv = store.services.find((s) => s.id === req.params.id);
   if (!srv) return res.status(404).json({ success: false, message: 'Service not found.' });
@@ -670,7 +591,7 @@ router.patch('/services/:id/price', requireRole(...PERMISSIONS.MANAGE_SERVICE_PR
   return res.json({ success: true, service: srv });
 });
 
-router.post('/blocked-dates', requireRole(...PERMISSIONS.MANAGE_BLOCKED_DATES), (req, res) => {
+router.post('/blocked-dates', requireRole(...PERMISSIONS.MANAGE_BLOCKED_DATES), validate(blockedDateCreateSchema), (req, res) => {
   const store = getDemoStore();
   const { date, reason } = req.body;
   if (!date || !reason?.trim()) {
@@ -697,12 +618,12 @@ router.delete('/blocked-dates/:id', requireRole(...PERMISSIONS.MANAGE_BLOCKED_DA
 // =========================================================================
 // 8. MAKERS, BANNERS, COUPONS, REVIEWS, CUSTOMERS, REPORTS
 // =========================================================================
-router.get('/makers', requireRole(...PERMISSIONS.VIEW_PRODUCTS), (req, res) => {
+router.get('/makers', requireRole(...PERMISSIONS.VIEW_PRODUCTS), referenceData('makers'), (req, res) => {
   const store = getDemoStore();
   res.json({ success: true, makers: store.makers });
 });
 
-router.post('/makers', requireRole('super_admin', 'cdft_admin'), (req, res) => {
+router.post('/makers', requireRole('super_admin', 'cdft_admin'), validate(makerCreateSchema), referenceData('makers'), (req, res) => {
   const store = getDemoStore();
   const { name, department = 'CDFT', year = 'III B.Sc. CDFT', bio = '', specialty = '' } = req.body;
   if (!name?.trim()) return res.status(400).json({ success: false, message: 'Maker name is required.' });
@@ -723,7 +644,7 @@ router.post('/makers', requireRole('super_admin', 'cdft_admin'), (req, res) => {
   return res.status(201).json({ success: true, maker });
 });
 
-router.patch('/makers/:id', requireRole(...PERMISSIONS.MANAGE_MAKERS), (req, res) => {
+router.patch('/makers/:id', requireRole(...PERMISSIONS.MANAGE_MAKERS), validate(makerUpdateSchema), referenceData('makers'), (req, res) => {
   const store = getDemoStore();
   const maker = store.makers.find((m) => m.id === req.params.id);
   if (!maker) return res.status(404).json({ success: false, message: 'Maker not found.' });
@@ -746,7 +667,7 @@ router.get('/banners', requireRole('super_admin', 'marketing_admin', 'viscom_adm
   res.json({ success: true, banners: store.banners });
 });
 
-router.post('/banners', requireRole(...PERMISSIONS.MANAGE_BANNERS), (req, res) => {
+router.post('/banners', requireRole(...PERMISSIONS.MANAGE_BANNERS), validate(bannerCreateSchema), (req, res) => {
   const store = getDemoStore();
   const { title, subtitle = '', imageUrl = '/images/hero-craft.svg', altText = '', placement = 'promo' } = req.body;
   if (!title?.trim()) return res.status(400).json({ success: false, message: 'Banner title required.' });
@@ -764,7 +685,7 @@ router.post('/banners', requireRole(...PERMISSIONS.MANAGE_BANNERS), (req, res) =
   return res.status(201).json({ success: true, banner });
 });
 
-router.patch('/banners/:id', requireRole(...PERMISSIONS.MANAGE_BANNERS), (req, res) => {
+router.patch('/banners/:id', requireRole(...PERMISSIONS.MANAGE_BANNERS), validate(bannerUpdateSchema), (req, res) => {
   const store = getDemoStore();
   const banner = store.banners.find((b) => b.id === req.params.id);
   if (!banner) return res.status(404).json({ success: false, message: 'Banner not found.' });
@@ -784,7 +705,7 @@ router.get('/coupons', requireRole(...PERMISSIONS.VIEW_COUPON_STATS), (req, res)
   res.json({ success: true, coupons: store.coupons });
 });
 
-router.post('/coupons', requireRole(...PERMISSIONS.MANAGE_COUPONS), (req, res) => {
+router.post('/coupons', requireRole(...PERMISSIONS.MANAGE_COUPONS), validate(couponCreateSchema), (req, res) => {
   const store = getDemoStore();
   const { code, discountType = 'percent', value, minOrderAmount = 0, maxUses = 100 } = req.body;
   if (!code?.trim() || Number(value) <= 0) {
@@ -805,7 +726,7 @@ router.post('/coupons', requireRole(...PERMISSIONS.MANAGE_COUPONS), (req, res) =
   return res.status(201).json({ success: true, coupon });
 });
 
-router.patch('/coupons/:id', requireRole(...PERMISSIONS.MANAGE_COUPONS), (req, res) => {
+router.patch('/coupons/:id', requireRole(...PERMISSIONS.MANAGE_COUPONS), validate(couponUpdateSchema), (req, res) => {
   const store = getDemoStore();
   const cpn = store.coupons.find((c) => c.id === req.params.id);
   if (!cpn) return res.status(404).json({ success: false, message: 'Coupon not found.' });
@@ -819,7 +740,7 @@ router.get('/reviews', requireRole(...PERMISSIONS.MODERATE_REVIEWS), (req, res) 
   res.json({ success: true, reviews: store.reviews });
 });
 
-router.patch('/reviews/:id', requireRole(...PERMISSIONS.MODERATE_REVIEWS), (req, res) => {
+router.patch('/reviews/:id', requireRole(...PERMISSIONS.MODERATE_REVIEWS), validate(reviewUpdateSchema), (req, res) => {
   const store = getDemoStore();
   const rev = store.reviews.find((r) => r.id === req.params.id);
   if (!rev) return res.status(404).json({ success: false, message: 'Review not found.' });
@@ -885,8 +806,8 @@ router.get(
   }
 );
 
-router.get('/reports', requireRole(...PERMISSIONS.VIEW_REPORTS), (req, res) => {
-  const store = getDemoStore();
+router.get('/reports', requireRole(...PERMISSIONS.VIEW_REPORTS), adminCatalogue, (req, res) => {
+  const store = req.catalogue;
   const canSeeFinancials = PERMISSIONS.VIEW_REVENUE.includes(req.admin.role);
 
   const byCategory = store.categories.map((cat) => {
@@ -950,7 +871,7 @@ router.get('/users', requireRole(...PERMISSIONS.MANAGE_USERS), (req, res) => {
   res.json({ success: true, users, roleMeta: ROLE_META });
 });
 
-router.post('/users', requireRole(...PERMISSIONS.MANAGE_USERS), (req, res) => {
+router.post('/users', requireRole(...PERMISSIONS.MANAGE_USERS), validate(userCreateSchema), (req, res) => {
   const store = getDemoStore();
   const { fullName, email, password, department, role } = req.body;
   if (!fullName?.trim() || !email?.trim() || !password || password.length < 6) {
@@ -991,7 +912,7 @@ router.post('/users', requireRole(...PERMISSIONS.MANAGE_USERS), (req, res) => {
   return res.status(201).json({ success: true, user: safe });
 });
 
-router.patch('/users/:id', requireRole(...PERMISSIONS.MANAGE_USERS), (req, res) => {
+router.patch('/users/:id', requireRole(...PERMISSIONS.MANAGE_USERS), validate(userUpdateSchema), (req, res) => {
   const store = getDemoStore();
   const user = store.adminUsers.find((u) => u.id === req.params.id);
   if (!user) return res.status(404).json({ success: false, message: 'Admin user not found.' });
@@ -1026,7 +947,7 @@ router.get('/settings', requireRole(...PERMISSIONS.MANAGE_SETTINGS), (req, res) 
   res.json({ success: true, settings: store.settings });
 });
 
-router.patch('/settings', requireRole(...PERMISSIONS.MANAGE_SETTINGS), (req, res) => {
+router.patch('/settings', requireRole(...PERMISSIONS.MANAGE_SETTINGS), validate(settingsUpdateSchema), (req, res) => {
   const store = getDemoStore();
   Object.assign(store.settings, {
     storeName: req.body.storeName ?? store.settings.storeName,
@@ -1047,10 +968,10 @@ router.get('/audit-logs', requireRole(...PERMISSIONS.VIEW_AUDIT_LOGS), (req, res
 });
 
 router.post('/demo-reset', requireRole('super_admin'), (req, res) => {
-  if (env.isSupabaseConfigured) {
+  if (!env.allowDemo || env.isSupabaseConfigured) {
     return res.status(400).json({
       success: false,
-      message: 'Demo reset is disabled when running against live Supabase.',
+      message: 'Demo reset is disabled in this environment.',
     });
   }
   const fresh = resetDemoStore();

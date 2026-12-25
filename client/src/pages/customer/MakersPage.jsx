@@ -1,37 +1,36 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, Award, BookOpen, Building2, Sparkles, Users } from 'lucide-react';
+import { ArrowRight, Award, BookOpen, Building2, Sparkles } from 'lucide-react';
 import { DEPARTMENTS } from '../../data/seedData';
 import { useStore } from '../../context/StoreContext';
 import SmartImage from '../../components/common/SmartImage';
 
 export default function MakersPage() {
   const { makers, products } = useStore();
-  const consentedMakers = makers.filter((m) => m.consentGiven !== false);
+  const consentedMakers = makers.filter((m) => m.consentGiven === true);
 
   return (
     <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-14">
       {/* Page Title */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         <div className="lg:col-span-6 space-y-4">
-          <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-navy-800 bg-navy-50 px-3 py-1 rounded-full border border-navy-100">
-            <Users className="h-3.5 w-3.5" /> About MRCAS Bazaar
-          </span>
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-navy-950 leading-tight">
+          <p className="eyebrow">About MRCAS Bazaar</p>
+          <h1 className="text-3xl sm:text-4xl font-semibold text-midnight leading-tight">
             Made by students. Run by students.
           </h1>
-          <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+          <p className="text-sm sm:text-base text-charcoal leading-relaxed">
             MRCAS Bazaar is the official student-run online marketplace of Manikam Ramaswami College
             of Arts &amp; Science, Madurai—connecting student craftsmanship, photography, software
             engineering, and digital marketing with real customers.
           </p>
+          <p className="max-w-xl leading-relaxed">Our purpose is to give student makers a place to share their work, meet customers and learn how to turn a creative idea into a small enterprise.</p>
         </div>
 
         <div className="lg:col-span-6">
-          <div className="rounded-3xl overflow-hidden border border-slate-200 bg-white shadow-sm">
+          <div className="rounded-3xl overflow-hidden border border-sand bg-porcelain shadow-sm">
             <SmartImage
-              src="/images/hero-craft.svg"
-              alt="MRCAS Bazaar student craft collection"
-              className="w-full h-60 sm:h-72 object-cover"
+              src="/images/hero/pearl-waist-chain.jpg"
+              alt="Hand-strung pearl waist chain displayed on a dress form"
+              className="w-full aspect-[3/2] object-contain"
             />
           </div>
         </div>
@@ -41,10 +40,10 @@ export default function MakersPage() {
       <section aria-labelledby="meet-makers-heading" className="space-y-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 id="meet-makers-heading" className="text-2xl sm:text-3xl font-bold text-navy-950">
+            <h2 id="meet-makers-heading" className="text-2xl sm:text-3xl font-semibold text-midnight">
               Meet the Makers
             </h2>
-            <p className="text-sm text-slate-600 mt-1">
+            <p className="text-sm text-charcoal mt-1">
               Four academic departments collaborate end-to-end to run MRCAS Bazaar as a live campus
               enterprise.
             </p>
@@ -59,72 +58,77 @@ export default function MakersPage() {
           {DEPARTMENTS.map((dept) => (
             <div
               key={dept.code}
-              className="bg-white border border-slate-200 rounded-2xl p-5 space-y-2 shadow-xs"
+              className="border-t border-gold py-5 space-y-2"
             >
-              <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-navy-800 bg-navy-50 px-2.5 py-0.5 rounded-full">
+              <span className="inline-block text-[11px] font-semibold uppercase tracking-wider text-midnight bg-ivory px-2.5 py-0.5 rounded-full">
                 {dept.role}
               </span>
-              <h3 className="font-bold text-base text-navy-950">{dept.title}</h3>
-              <p className="text-sm text-slate-600 leading-relaxed">{dept.description}</p>
+              <h3 className="font-semibold text-base text-midnight">{dept.title}</h3>
+              <p className="text-sm text-charcoal leading-relaxed">{dept.description}</p>
             </div>
           ))}
         </div>
 
         {/* Student Maker Profile Cards */}
         <div className="space-y-4">
-          <h3 className="text-lg sm:text-xl font-bold text-navy-950">Student Makers &amp; Leads</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+          <h3 className="text-lg sm:text-xl font-semibold text-midnight">Student Makers &amp; Leads</h3>
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-5">
             {consentedMakers.map((maker) => {
               const initials = maker.name
                 .split(' ')
                 .map((w) => w[0])
                 .slice(0, 2)
                 .join('');
-              const createdItems = products.filter((p) => p.makerName === maker.name);
+              const createdItems = products.filter((p) => p.makerId === maker.id && p.status === 'active' && p.categorySlug !== 'services');
 
               return (
                 <div
                   key={maker.id}
-                  className="bg-white border border-slate-200 rounded-2xl p-5 text-center flex flex-col justify-between gap-4 hover:shadow-md transition-shadow"
+                  className="bg-porcelain border border-sand rounded-2xl p-5 text-center flex flex-col justify-between gap-4 hover:shadow-md transition-shadow"
                 >
                   <div className="space-y-3">
                     {maker.photoUrl ? (
                       <img
                         src={maker.photoUrl}
                         alt={maker.name}
-                        className="h-20 w-20 rounded-full mx-auto object-cover border border-slate-200"
+                        className="h-20 w-20 rounded-full mx-auto object-cover border border-sand"
                       />
                     ) : (
                       <div
-                        className={`h-20 w-20 rounded-full mx-auto text-white flex items-center justify-center text-xl font-bold shadow-xs ${maker.avatarBg || 'bg-navy-800'}`}
+                        className={`h-20 w-20 rounded-full mx-auto text-white flex items-center justify-center text-xl font-semibold shadow-xs bg-midnight`}
                         aria-label={`${maker.name} profile avatar`}
                       >
                         {initials}
                       </div>
                     )}
                     <div>
-                      <h4 className="font-bold text-base text-navy-950">{maker.name}</h4>
-                      <p className="text-xs font-semibold text-navy-800 mt-0.5">
+                      <h4 className="font-semibold text-2xl text-midnight">{maker.name}</h4>
+                      <p className="text-xs font-semibold text-midnight mt-0.5">
                         {maker.department} &bull; {maker.year}
                       </p>
                     </div>
-                    <p className="text-xs text-slate-600 leading-relaxed">{maker.bio}</p>
+                    <p className="text-sm text-charcoal leading-relaxed">{maker.bio}</p>
                     {createdItems.length > 0 && (
-                      <p className="text-[11px] text-slate-500">
-                        Creations: {createdItems.map((c) => c.name).slice(0, 2).join(', ')}
-                      </p>
+                      <div className="flex flex-wrap justify-center gap-3">
+                        {createdItems.slice(0, 3).map(item => (
+                          <Link key={item.id} to={`/product/${item.slug}`} title={item.name} aria-label={item.name}
+                            className="size-16 rounded-lg border border-sand bg-ivory hover:border-gold">
+                            <SmartImage src={item.image} alt={item.name} className="size-full object-contain" />
+                          </Link>
+                        ))}
+                      </div>
                     )}
                   </div>
 
-                  {maker.department === 'CDFT' ? (
+                  {createdItems.length > 0 ? (
                     <Link
                       to={`/shop?maker=${maker.id}`}
-                      className="inline-flex items-center justify-center gap-1 text-xs font-semibold text-navy-800 hover:underline pt-2 border-t border-slate-100"
+                      className="inline-flex items-center justify-center gap-1 text-xs font-semibold text-midnight hover:underline pt-2 border-t border-sand"
                     >
                       View their work ({createdItems.length}) <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
                   ) : (
-                    <span className="text-xs font-medium text-slate-500 pt-2 border-t border-slate-100">
+                    <span className="text-xs font-medium text-charcoal pt-2 border-t border-sand">
                       {maker.specialty}
                     </span>
                   )}
@@ -138,16 +142,16 @@ export default function MakersPage() {
       {/* B. ABOUT OUR INSTITUTION */}
       <section
         aria-labelledby="institution-heading"
-        className="bg-navy-900 text-white rounded-3xl p-6 sm:p-10 space-y-8 shadow-sm"
+        className="bg-midnight text-white rounded-3xl p-6 sm:p-10 space-y-8 shadow-sm"
       >
         <div className="max-w-3xl space-y-3">
-          <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-300">
+          <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-gold">
             <Building2 className="h-4 w-4" /> About Our Institution
           </div>
-          <h2 id="institution-heading" className="text-2xl sm:text-3xl font-bold">
+          <h2 id="institution-heading" className="text-2xl sm:text-3xl font-semibold">
             Manikam Ramaswami College of Arts &amp; Science, Madurai
           </h2>
-          <p className="text-sm sm:text-base text-slate-200 leading-relaxed">
+          <p className="text-sm sm:text-base text-sand leading-relaxed">
             Located at Pamban Swamy Nagar, Thiruparankundram, Madurai (affiliated to Madurai Kamaraj
             University), Manikam Ramaswami College of Arts &amp; Science champions experiential,
             industry-ready education under its motto &ldquo;Inspire &bull; Lead &bull; Excel&rdquo;.
@@ -155,30 +159,30 @@ export default function MakersPage() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
-          <div className="bg-white/10 border border-white/15 rounded-2xl p-5 space-y-2">
-            <Sparkles className="h-5 w-5 text-amber-300" />
-            <h3 className="font-bold text-base">Student Creativity &amp; Entrepreneurship</h3>
-            <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+          <div className="bg-porcelain/10 border border-white/15 rounded-2xl p-5 space-y-2">
+            <Sparkles className="h-5 w-5 text-gold" />
+            <h3 className="font-semibold text-base">Student Creativity &amp; Entrepreneurship</h3>
+            <p className="text-xs sm:text-sm text-sand leading-relaxed">
               Students transform studio skills into real handmade products and earn directly from
               their craft—building confidence, pricing awareness, and entrepreneurial independence
               before graduation.
             </p>
           </div>
 
-          <div className="bg-white/10 border border-white/15 rounded-2xl p-5 space-y-2">
+          <div className="bg-porcelain/10 border border-white/15 rounded-2xl p-5 space-y-2">
             <BookOpen className="h-5 w-5 text-sky-300" />
-            <h3 className="font-bold text-base">Practical Business Learning</h3>
-            <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+            <h3 className="font-semibold text-base">Practical Business Learning</h3>
+            <p className="text-xs sm:text-sm text-sand leading-relaxed">
               Every order, custom design brief, and event booking gives students hands-on practice
               in quality assurance, client communication, fulfilment timelines, and portfolio
               building.
             </p>
           </div>
 
-          <div className="bg-white/10 border border-white/15 rounded-2xl p-5 space-y-2">
+          <div className="bg-porcelain/10 border border-white/15 rounded-2xl p-5 space-y-2">
             <Award className="h-5 w-5 text-emerald-300" />
-            <h3 className="font-bold text-base">Collaboration Between Departments</h3>
-            <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+            <h3 className="font-semibold text-base">Collaboration Between Departments</h3>
+            <p className="text-xs sm:text-sm text-sand leading-relaxed">
               By uniting Costume Designing &amp; Fashion Technology, Visual Communication, Computer
               Science, and BBA Digital Marketing, MRCAS Bazaar models real-world multidisciplinary
               teamwork.

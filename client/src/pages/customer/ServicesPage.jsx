@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Calendar, CheckCircle2 } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ArrowRight, Calendar, CheckCircle2 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { useToast } from '../../context/ToastContext';
 import SmartImage from '../../components/common/SmartImage';
@@ -12,14 +12,13 @@ export default function ServicesPage() {
   const { services, blockedDates, submitServiceBooking } = useStore();
   const { showToast } = useToast();
 
-  const initialService = searchParams.get('service') || 'Mehandi';
-  const matched = services.find(
-    (s) => s.name.toLowerCase() === initialService.toLowerCase()
-  );
+  const [choice, setSelectedService] = useState('');
+  const requested = choice || searchParams.get('service') || '';
+  const matched = services.find(s => s.name.toLowerCase() === requested.toLowerCase()) || services[0];
+  const selectedService = matched?.name || '';
 
   const formRef = useRef(null);
 
-  const [selectedService, setSelectedService] = useState(matched?.name || 'Mehandi');
   const [eventDate, setEventDate] = useState('');
   const [timeSlot, setTimeSlot] = useState(TIME_SLOTS[0]);
   const [peopleCount, setPeopleCount] = useState(1);
@@ -93,38 +92,39 @@ export default function ServicesPage() {
 
   return (
     <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-8 space-y-8">
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-navy-950">Student Styling Services</h1>
-        <p className="text-sm sm:text-base text-slate-600 mt-1.5">
-          Book Mehandi, Nail Art, Hair-do, and Saree Pre-pleating on the MRCAS campus or at your
-          venue in Madurai.
+      <div className="collection-intro">
+        <p className="eyebrow mb-3">On campus &amp; in Madurai</p>
+        <h1 className="text-2xl sm:text-3xl font-semibold text-midnight">Student Styling Services</h1>
+        <p className="text-sm sm:text-base text-charcoal mt-1.5">
+          {services.length ? 'Book a student service on the MRCAS campus or at your venue in Madurai.' : 'No services are currently available.'}
         </p>
       </div>
 
-      {/* 4 Service Cards */}
+      {matched?.banner && <SmartImage key={matched.banner} src={matched.banner} alt={matched.name + ' banner'}
+        className="w-full max-h-80 rounded-2xl object-contain" />}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
         {services.map((srv) => {
           const active = selectedService === srv.name;
           return (
             <div
               key={srv.id || srv.name}
-              className={`rounded-2xl overflow-hidden border bg-white flex flex-col justify-between transition-all ${
+              className={`rounded-2xl overflow-hidden border bg-porcelain flex flex-col justify-between transition-all ${
                 active
-                  ? 'border-navy-800 ring-2 ring-navy-800/20 shadow-sm'
-                  : 'border-slate-200 hover:border-navy-700/40'
+                  ? 'border-gold ring-2 ring-gold/30 shadow-sm'
+                  : 'border-sand hover:border-gold hover:shadow-panel'
               }`}
             >
               <div>
-                <div className="aspect-[4/3] bg-slate-100 overflow-hidden">
+                <div className="aspect-[4/3] bg-ivory overflow-hidden">
                   <SmartImage
                     src={srv.image}
                     alt={srv.name}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain"
                   />
                 </div>
                 <div className="p-4 space-y-2">
-                  <h2 className="font-bold text-lg text-navy-950">{srv.name}</h2>
-                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  <h2 className="font-semibold text-2xl text-midnight">{srv.name}</h2>
+                  <p className="text-xs sm:text-sm text-charcoal leading-relaxed">
                     {srv.description}
                   </p>
                   <p className="inline-block text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg">
@@ -139,8 +139,8 @@ export default function ServicesPage() {
                   onClick={() => handleBookNowClick(srv.name)}
                   className={`w-full py-2.5 rounded-xl text-sm font-semibold transition-colors ${
                     active
-                      ? 'bg-navy-800 text-white hover:bg-navy-700'
-                      : 'bg-navy-50 text-navy-900 hover:bg-navy-800 hover:text-white'
+                      ? 'bg-midnight text-white hover:bg-deep-navy'
+                      : 'bg-ivory text-midnight hover:bg-midnight hover:text-white'
                   }`}
                 >
                   Book Now
@@ -152,17 +152,17 @@ export default function ServicesPage() {
       </div>
 
       {/* Booking Form + Good to Know */}
-      <div ref={formRef} id="booking-form" className="grid grid-cols-1 lg:grid-cols-12 gap-8 pt-2">
+      <div ref={formRef} id="booking-form" className={services.length || booked ? 'grid grid-cols-1 lg:grid-cols-12 gap-8 pt-2' : 'hidden'}>
         <div className="lg:col-span-8">
           {booked ? (
-            <div className="bg-white border border-emerald-200 rounded-2xl p-6 sm:p-8 space-y-4">
+            <div className="bg-porcelain border border-emerald-200 rounded-2xl p-6 sm:p-8 space-y-4">
               <div className="flex items-center gap-3 text-emerald-700">
                 <CheckCircle2 className="h-7 w-7 shrink-0" />
-                <h2 className="text-xl font-bold">
+                <h2 className="text-xl font-semibold">
                   Booking Request {booked.bookingNumber} Submitted!
                 </h2>
               </div>
-              <p className="text-sm text-slate-600">
+              <p className="text-sm text-charcoal">
                 Service: <strong>{booked.serviceName}</strong> on{' '}
                 <strong>{booked.eventDate}</strong> ({booked.timeSlot}) for{' '}
                 <strong>{booked.peopleCount}</strong> person(s) at{' '}
@@ -173,7 +173,7 @@ export default function ServicesPage() {
                 <button
                   type="button"
                   onClick={() => setBooked(null)}
-                  className="px-5 py-2.5 rounded-xl bg-navy-800 text-white text-sm font-semibold"
+                  className="px-5 py-2.5 rounded-xl bg-midnight text-white text-sm font-semibold"
                 >
                   Book another slot
                 </button>
@@ -182,24 +182,24 @@ export default function ServicesPage() {
           ) : (
             <form
               onSubmit={handleBooking}
-              className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-8 space-y-5"
+              className="bg-porcelain border border-sand rounded-2xl p-5 sm:p-8 space-y-5"
             >
-              <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-                <Calendar className="h-5 w-5 text-navy-800" />
-                <h2 className="font-bold text-lg text-navy-950">
+              <div className="flex items-center gap-2 border-b border-sand pb-3">
+                <Calendar className="h-5 w-5 text-midnight" />
+                <h2 className="font-semibold text-lg text-midnight">
                   Book Service &bull; {selectedService}
                 </h2>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  <label className="block text-xs font-semibold text-charcoal mb-1.5">
                     Selected service *
                   </label>
                   <select
                     value={selectedService}
                     onChange={(e) => setSelectedService(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-navy-700"
+                    className="w-full px-3.5 py-2.5 text-sm border border-sand rounded-xl bg-porcelain focus:outline-none focus:border-charcoal"
                   >
                     {services.map((srv) => (
                       <option key={srv.id || srv.name} value={srv.name}>
@@ -210,7 +210,7 @@ export default function ServicesPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  <label className="block text-xs font-semibold text-charcoal mb-1.5">
                     Event date *
                   </label>
                   <input
@@ -218,7 +218,7 @@ export default function ServicesPage() {
                     required
                     value={eventDate}
                     onChange={(e) => setEventDate(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-navy-700"
+                    className="w-full px-3.5 py-2.5 text-sm border border-sand rounded-xl focus:outline-none focus:border-charcoal"
                   />
                   {blockedMatch && (
                     <p className="text-xs text-rose-600 mt-1">
@@ -228,13 +228,13 @@ export default function ServicesPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  <label className="block text-xs font-semibold text-charcoal mb-1.5">
                     Time slot *
                   </label>
                   <select
                     value={timeSlot}
                     onChange={(e) => setTimeSlot(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-navy-700"
+                    className="w-full px-3.5 py-2.5 text-sm border border-sand rounded-xl bg-porcelain focus:outline-none focus:border-charcoal"
                   >
                     {TIME_SLOTS.map((slot) => (
                       <option key={slot} value={slot}>
@@ -245,7 +245,7 @@ export default function ServicesPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  <label className="block text-xs font-semibold text-charcoal mb-1.5">
                     Number of people *
                   </label>
                   <input
@@ -255,12 +255,12 @@ export default function ServicesPage() {
                     max="30"
                     value={peopleCount}
                     onChange={(e) => setPeopleCount(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-navy-700"
+                    className="w-full px-3.5 py-2.5 text-sm border border-sand rounded-xl focus:outline-none focus:border-charcoal"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  <label className="block text-xs font-semibold text-charcoal mb-1.5">
                     Customer name *
                   </label>
                   <input
@@ -269,12 +269,12 @@ export default function ServicesPage() {
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     placeholder="Full name"
-                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-navy-700"
+                    className="w-full px-3.5 py-2.5 text-sm border border-sand rounded-xl focus:outline-none focus:border-charcoal"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  <label className="block text-xs font-semibold text-charcoal mb-1.5">
                     Mobile / WhatsApp number *
                   </label>
                   <input
@@ -283,18 +283,18 @@ export default function ServicesPage() {
                     value={whatsappNumber}
                     onChange={(e) => setWhatsappNumber(e.target.value)}
                     placeholder="10-digit WhatsApp number"
-                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-navy-700"
+                    className="w-full px-3.5 py-2.5 text-sm border border-sand rounded-xl focus:outline-none focus:border-charcoal"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  <label className="block text-xs font-semibold text-charcoal mb-1.5">
                     Venue type *
                   </label>
                   <select
                     value={venueType}
                     onChange={(e) => handleVenueTypeChange(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-navy-700"
+                    className="w-full px-3.5 py-2.5 text-sm border border-sand rounded-xl bg-porcelain focus:outline-none focus:border-charcoal"
                   >
                     <option value="MRCAS campus">MRCAS campus</option>
                     <option value="External venue">External venue</option>
@@ -302,7 +302,7 @@ export default function ServicesPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  <label className="block text-xs font-semibold text-charcoal mb-1.5">
                     Venue address {venueType === 'External venue' ? '*' : ''}
                   </label>
                   <input
@@ -311,13 +311,13 @@ export default function ServicesPage() {
                     value={venueAddress}
                     onChange={(e) => setVenueAddress(e.target.value)}
                     placeholder="Campus room or Madurai venue address"
-                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-navy-700"
+                    className="w-full px-3.5 py-2.5 text-sm border border-sand rounded-xl focus:outline-none focus:border-charcoal"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label className="block text-xs font-semibold text-charcoal mb-1.5">
                   Additional requirements
                 </label>
                 <textarea
@@ -325,14 +325,14 @@ export default function ServicesPage() {
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Design style, bridal or simple, saree count for pre-pleating..."
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-navy-700"
+                  className="w-full px-3.5 py-2.5 text-sm border border-sand rounded-xl focus:outline-none focus:border-charcoal"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-3.5 rounded-xl bg-navy-800 hover:bg-navy-700 disabled:opacity-60 text-white font-semibold text-sm transition-colors"
+                className="w-full py-3.5 rounded-xl bg-midnight hover:bg-deep-navy disabled:opacity-60 text-white font-semibold text-sm transition-colors"
               >
                 {submitting ? 'Submitting booking...' : 'Submit booking request'}
               </button>
@@ -341,14 +341,14 @@ export default function ServicesPage() {
         </div>
 
         <aside className="lg:col-span-4 space-y-4">
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-3">
-            <h3 className="font-bold text-base text-navy-950">Booking Guidelines</h3>
-            <p className="text-sm text-slate-600 leading-relaxed">
+          <div className="bg-porcelain border border-sand rounded-2xl p-6 space-y-3">
+            <h3 className="font-semibold text-base text-midnight">Booking Guidelines</h3>
+            <p className="text-sm text-charcoal leading-relaxed">
               Bookings are confirmed on WhatsApp after checking student availability. Final pricing
               is shared upon confirmation based on design complexity and group size.
             </p>
-            <div className="pt-2 border-t border-slate-100 text-xs text-slate-500">
-              <p className="font-semibold text-slate-700 mb-1">Blocked calendar dates:</p>
+            <div className="pt-2 border-t border-sand text-xs text-charcoal">
+              <p className="font-semibold text-charcoal mb-1">Blocked calendar dates:</p>
               <ul className="list-disc list-inside space-y-0.5">
                 {blockedDates.map((d) => (
                   <li key={d.id || d.date}>
@@ -357,6 +357,13 @@ export default function ServicesPage() {
                 ))}
               </ul>
             </div>
+          </div>
+          <div className="rounded-2xl bg-midnight p-6 text-ivory">
+            <h3 className="text-3xl font-semibold">A piece of your own</h3>
+            <p className="my-4 text-sm leading-relaxed">Looking for a handmade gift or accessory? Share your idea with a student maker.</p>
+            <Link to="/custom-order" className="inline-flex min-h-11 items-center gap-3 border-b border-gold text-sm font-medium">
+              Request a custom piece <ArrowRight size={16} />
+            </Link>
           </div>
         </aside>
       </div>

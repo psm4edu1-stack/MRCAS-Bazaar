@@ -1,3 +1,4 @@
+import { folder } from './store/productPhotos.js';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -12,6 +13,9 @@ const app = express();
 app.set('trust proxy', 1);
 
 app.use(helmet());
+if (env.dataMode === 'demo_store') app.use('/product-media', express.static(folder, {
+  immutable:true, maxAge:'1y', setHeaders:res => res.set('Cross-Origin-Resource-Policy','cross-origin'),
+}));
 app.use(
   cors({
     origin(origin, callback) {

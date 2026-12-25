@@ -64,33 +64,24 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-navy-950 via-navy-900 to-navy-800 flex items-center justify-center p-4">
-      <div className="max-w-5xl w-full grid grid-cols-1 lg:grid-cols-12 bg-white rounded-3xl overflow-hidden shadow-2xl border border-white/10">
+    <div className="min-h-screen admin-login flex items-center justify-center p-4">
+      <div className="max-w-5xl w-full grid grid-cols-1 lg:grid-cols-12 glass-surface rounded-3xl overflow-hidden border border-white/10">
         {/* Left VelvetAura-inspired Executive Panel */}
         <div className="lg:col-span-5 bg-navy-950 text-white p-7 sm:p-10 flex flex-col justify-between gap-6">
           <div className="space-y-4">
-            <div className="inline-flex items-center gap-2.5">
-              <div className="h-10 w-10 rounded-xl bg-gold-500 text-navy-950 font-extrabold text-sm flex items-center justify-center">
-                MB
-              </div>
-              <div>
-                <span className="font-bold text-lg block leading-tight">MRCAS Bazaar</span>
-                <span className="text-[11px] text-gold-100/80 uppercase tracking-wider">
-                  Administration Portal
-                </span>
-              </div>
-            </div>
+            <img src="/brand/mrcas-bazaar-logo-full.png" alt="MRCAS Bazaar" className="h-20 max-w-full rounded-lg bg-ivory p-2 object-contain" />
+            <p className="text-xs uppercase tracking-widest text-gold">Administration Portal</p>
 
-            <h1 className="text-2xl sm:text-3xl font-extrabold leading-tight pt-2">
-              MRCAS Bazaar – Administration Portal
+            <h1 className="text-4xl sm:text-5xl font-semibold leading-tight pt-2">
+              Manage the Bazaar
             </h1>
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+            <p className="text-xs sm:text-sm text-ivory leading-relaxed">
               Role-based campus enterprise management for Manikam Ramaswami College of Arts &amp;
               Science, Madurai.
             </p>
           </div>
 
-          <div className="space-y-2.5 text-xs text-slate-300 border-t border-white/10 pt-5">
+          <div className="space-y-2.5 text-xs text-ivory border-t border-white/10 pt-5">
             <div className="flex items-center gap-2 text-white font-semibold">
               <ShieldCheck className="h-4 w-4 text-gold-500" />
               Authorised Personnel Only
@@ -105,7 +96,7 @@ export default function LoginPage() {
         {/* Right Login Form + Optional Presentation Demo Accounts */}
         <div className="lg:col-span-7 p-6 sm:p-10 space-y-6">
           <div>
-            <h2 className="text-xl sm:text-2xl font-bold text-navy-950">Sign in to your account</h2>
+            <h2 className="text-3xl sm:text-4xl font-semibold text-navy-950">Sign in to your account</h2>
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
               Your department role and permissions are verified automatically by the server.
             </p>

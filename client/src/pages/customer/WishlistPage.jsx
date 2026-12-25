@@ -9,27 +9,29 @@ export default function WishlistPage() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-navy-950">My Wishlist</h1>
-          <p className="text-sm text-slate-600 mt-1">
+          <p className="eyebrow mb-3">Saved creations</p>
+          <h1 className="text-2xl sm:text-3xl font-semibold text-midnight">My Wishlist</h1>
+          <p className="text-sm text-charcoal mt-1">
             Handmade items you saved for later ({savedProducts.length})
           </p>
         </div>
+        {savedProducts.length > 0 && <Link to="/shop" className="shrink-0 py-3 text-sm text-midnight underline decoration-gold underline-offset-8">Continue shopping</Link>}
       </div>
 
       {savedProducts.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center space-y-4">
+        <div className="bg-porcelain border border-sand rounded-2xl p-12 text-center space-y-4">
           <div className="h-14 w-14 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
             <Heart className="h-7 w-7" />
           </div>
-          <h2 className="text-lg font-bold text-navy-950">Your wishlist is empty</h2>
-          <p className="text-sm text-slate-600 max-w-md mx-auto">
+          <h2 className="text-lg font-semibold text-midnight">Your wishlist is empty</h2>
+          <p className="text-sm text-charcoal max-w-md mx-auto">
             Tap the heart icon on any craft or accessory to save your favourites here.
           </p>
           <Link
             to="/shop"
-            className="inline-block px-6 py-3 rounded-xl bg-navy-800 hover:bg-navy-700 text-white text-sm font-semibold"
+            className="inline-block px-6 py-3 rounded-xl bg-midnight hover:bg-deep-navy text-white text-sm font-semibold"
           >
             Explore products
           </Link>

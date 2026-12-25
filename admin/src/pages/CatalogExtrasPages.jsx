@@ -1,34 +1,118 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { adminRequest } from '../services/apiClient';
 import { useToast } from '../context/ToastContext';
 import { formatINR } from '../utils/formatters';
+import ManagementDialog from '../components/ManagementDialog';
 
 export function CategoriesPage() {
   const { showToast } = useToast();
   const [categories, setCategories] = useState([]);
   const [name, setName] = useState('');
   const [tagline, setTagline] = useState('');
+  const [editing, setEditing] = useState(null);
+  const nameInput = useRef(null);
+  const [saving, setSaving] = useState(false);
 
+  function edit(cat) {
+    setEditing(cat);
+    setName(cat?.name || '');
+    setTagline(cat?.tagline || '');
+    setLabels(cat?.subcategories?.join(', ') || '');
+  }
+
+  const [review, setReview] = useState(null);
+  const [target, setTarget] = useState('');
+  const [error, setError] = useState('');
+  const [labels, setLabels] = useState('');
+  const destinations = categories.filter(c => c.id !== review?.category.id && c.isActive && c.slug !== 'services' && !c.parentId);
+
+  async function refresh() {
+    const result = await adminRequest('/admin/categories');
+    setCategories(result.categories);
+  }
   useEffect(() => {
-    adminRequest('/admin/categories')
-      .then((res) => setCategories(res.categories || []))
-      .catch((err) => showToast(err.message, 'error'));
+    refresh().catch(err => showToast(err.message, 'error'));
   }, []);
 
-  const handleAdd = async (e) => {
-    e.preventDefault();
+  async function inspect(cat) {
+    setSaving(true);
+    setError('');
+    setTarget('');
     try {
-      const res = await adminRequest('/admin/categories', {
-        method: 'POST',
-        body: JSON.stringify({ name, tagline }),
-      });
-      setCategories((prev) => [...prev, res.category]);
-      setName('');
-      setTagline('');
-      showToast(`Category "${res.category.name}" created`);
+      const data = await adminRequest('/admin/categories/' + cat.id);
+      if (!data.dependencies || !data.category) throw new Error('Cannot verify category usage. Check the API version.');
+      setReview(data);
     } catch (err) {
       showToast(err.message, 'error');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function confirmAction() {
+    const { category, dependencies } = review;
+    const deleting = dependencies.canDelete;
+    if (!deleting && !target) return;
+    setSaving(true);
+    setError('');
+    try {
+      const path = '/admin/categories/' + category.id;
+      const result = deleting
+        ? await adminRequest(path, { method:'DELETE' })
+        : await adminRequest(path + '/reassign', { method:'POST', body:JSON.stringify({ targetId:target }) });
+      if (!result.success) throw new Error(result.message || 'Change not confirmed.');
+      setReview(null);
+      if (editing?.id === category.id) edit(null);
+      if (deleting) setCategories(prev => prev.filter(c => c.id !== category.id));
+      showToast(deleting ? 'Category deleted' : result.reassigned + ' products reassigned. Category retained.');
+      await refresh().catch(err => showToast('Refresh failed: ' + err.message, 'error'));
+    } catch (err) {
+      setError(err.message);
+      if (err.status === 409) {
+        try {
+          const latest = await adminRequest('/admin/categories/' + category.id);
+          if (latest.dependencies) setReview(latest);
+        } catch (refreshError) {
+          setError(err.message + ' ' + refreshError.message);
+        }
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function toggle(cat) {
+    setSaving(true);
+    try {
+      await adminRequest('/admin/categories/' + cat.id, {
+        method:'PATCH', body:JSON.stringify({ isActive:!cat.isActive }),
+      });
+      await refresh();
+      showToast(cat.isActive ? 'Category deactivated' : 'Category activated');
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const saveCategory = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const res = await adminRequest('/admin/categories' + (editing ? '/' + editing.id : ''), {
+        method: editing ? 'PATCH' : 'POST',
+        body: JSON.stringify({ name, tagline, ...(editing && labels !== editing.subcategories?.join(', ') ?
+          { subcategories:[...new Set(labels.split(',').map(s => s.trim()).filter(Boolean))] } : {}) }),
+      });
+      setCategories(prev => editing ? prev.map(c => c.id === editing.id ? res.category : c) : [...prev, res.category]);
+      edit(null);
+      showToast(editing ? 'Category updated' : 'Category created');
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -42,30 +126,35 @@ export function CategoriesPage() {
       </div>
 
       <form
-        onSubmit={handleAdd}
-        className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row gap-3"
+        onSubmit={saveCategory}
+        className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:flex-wrap gap-3"
       >
         <input
           type="text"
           required
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="New category name"
+          ref={nameInput} aria-label="Category name" placeholder="Category name" minLength={2} maxLength={120}
           className="flex-1 px-3.5 py-2 text-sm border border-slate-200 rounded-xl"
         />
         <input
           type="text"
           value={tagline}
           onChange={(e) => setTagline(e.target.value)}
-          placeholder="Short tagline"
+          aria-label="Short tagline" placeholder="Short tagline" maxLength={200}
           className="flex-1 px-3.5 py-2 text-sm border border-slate-200 rounded-xl"
         />
+        {editing && <label className="basis-full text-xs">Subcategory labels (comma-separated)
+          <input className="mt-1 w-full border border-slate-200 rounded-xl p-2" value={labels}
+            onChange={e => setLabels(e.target.value)} />
+        </label>}
         <button
-          type="submit"
+          type="submit" disabled={saving}
           className="px-5 py-2 rounded-xl bg-navy-800 text-white text-sm font-semibold"
         >
-          Add Category
+          {editing ? 'Save changes' : 'Add Category'}
         </button>
+        {editing && <button type="button" disabled={saving} onClick={() => edit(null)}>Cancel</button>}
       </form>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -76,6 +165,16 @@ export function CategoriesPage() {
               <span className="text-xs font-mono text-slate-400">/{cat.slug}</span>
             </div>
             <p className="text-xs text-slate-600">{cat.tagline}</p>
+            <div className="flex flex-wrap gap-4 text-sm font-semibold">
+              <button disabled={saving} onClick={() => {
+                edit(cat);
+                nameInput.current.focus();
+              }}>Edit</button>
+              {cat.slug !== 'services' && <>
+                <button disabled={saving} onClick={() => toggle(cat)}>{cat.isActive ? 'Deactivate' : 'Activate'}</button>
+                <button disabled={saving} className="text-rose-700" onClick={() => inspect(cat)}>Delete</button>
+              </>}
+            </div>
             {cat.subcategories?.length > 0 && (
               <div className="flex flex-wrap gap-1.5 pt-2">
                 {cat.subcategories.map((sub) => (
@@ -91,6 +190,26 @@ export function CategoriesPage() {
           </div>
         ))}
       </div>
+      {review && <ManagementDialog
+        title={review.dependencies.canDelete ? 'Delete ' + review.category.name + '?' : review.category.name + ' is in use'}
+        action={review.dependencies.canDelete ? 'Delete category' : target ? 'Reassign products' : null}
+        danger={review.dependencies.canDelete} busy={saving} onAction={confirmAction} onCancel={() => setReview(null)}>
+        {review.dependencies.canDelete ? <p>This category is empty. Deletion cannot be undone.</p> : <>
+          {review.dependencies.reasons.map(reason => <p key={reason}>{reason}</p>)}
+          {review.dependencies.productCount > 0 && (destinations.length ? <>
+            <label className="block">Move all linked products to
+              <select value={target} disabled={saving} onChange={e => setTarget(e.target.value)}
+                className="block w-full rounded-xl bg-white p-2 mt-1">
+                <option value="">Choose an active category</option>
+                {destinations.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </label>
+            <p>Moving products clears their previous subcategory assignments. It does not delete the category.</p>
+          </> : <p>Create or activate another product category before moving products.</p>)}
+          {review.dependencies.subcategoryCount > 0 && <p>Remove unused labels in Edit and resolve child categories before deletion.</p>}
+        </>}
+        {error && <p role="alert" className="text-rose-800">{error}</p>}
+      </ManagementDialog>}
     </div>
   );
 }

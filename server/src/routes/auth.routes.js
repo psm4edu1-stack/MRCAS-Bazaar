@@ -31,17 +31,18 @@ const DEMO_PASSWORDS_FOR_DISPLAY = {
 router.get('/mode', (req, res) => {
   res.json({
     success: true,
-    authMode: env.isSupabaseConfigured ? 'supabase' : 'demo',
-    dataMode: env.isSupabaseConfigured ? 'supabase' : 'demo_store',
-    isDemoOnly: !env.isSupabaseConfigured,
+    authMode: env.authMode,
+    dataMode: env.dataMode,
+    allowDemo: env.allowDemo,
+    isDemoOnly: !env.isSupabaseConfigured && env.allowDemo,
   });
 });
 
 router.get('/demo-accounts', (req, res) => {
-  if (env.isSupabaseConfigured) {
+  if (!env.allowDemo || env.isSupabaseConfigured) {
     return res.status(404).json({
       success: false,
-      message: 'Demo accounts are disabled when live Supabase Auth is configured.',
+      message: 'Demo accounts are disabled in this environment.',
     });
   }
 
@@ -113,7 +114,14 @@ router.post('/login', validate(loginSchema), async (req, res, next) => {
       });
     }
 
-    // Demo Store Authentication
+    // Demo Store Authentication (development/test only — never in production)
+    if (!env.allowDemo) {
+      return res.status(503).json({
+        success: false,
+        message: 'Demo authentication is disabled. Use Supabase Auth credentials.',
+      });
+    }
+
     const store = getDemoStore();
     const admin = store.adminUsers.find((u) => u.email.toLowerCase() === normalizedEmail);
     if (!admin || !verifyDemoPassword(password, admin.passwordHash)) {
@@ -173,9 +181,10 @@ router.post('/forgot-password', validate(forgotSchema), async (req, res, next) =
 
     return res.json({
       success: true,
-      isDemoOnly: true,
-      message:
-        'Demo mode does not send reset emails. Contact the CS Super Admin or use the clearly labelled demo credentials on the login screen.',
+      isDemoOnly: env.allowDemo,
+      message: env.allowDemo
+        ? 'Demo mode does not send reset emails. Contact the CS Super Admin or use the clearly labelled demo credentials on the login screen.'
+        : 'If an administrator account exists for that email, a password reset request has been recorded.',
     });
   } catch (err) {
     return next(err);
@@ -186,7 +195,7 @@ router.get('/me', authenticateAdmin, (req, res) => {
   res.json({
     success: true,
     authMode: req.authMode,
-    dataMode: env.isSupabaseConfigured ? 'supabase' : 'demo_store',
+    dataMode: env.dataMode,
     admin: {
       ...req.admin,
       roleLabel: ROLE_META[req.admin.role]?.label || req.admin.role,
@@ -196,7 +205,7 @@ router.get('/me', authenticateAdmin, (req, res) => {
 });
 
 router.post('/logout', authenticateAdmin, (req, res) => {
-  if (!env.isSupabaseConfigured) {
+  if (env.allowDemo && !env.isSupabaseConfigured) {
     appendAuditLog(
       req.admin,
       'ADMIN_LOGOUT',

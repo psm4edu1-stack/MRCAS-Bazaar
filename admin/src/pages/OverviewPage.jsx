@@ -105,13 +105,13 @@ export default function OverviewPage() {
           return (
             <div
               key={card.label}
-              className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-2 shadow-2xs"
+              className="bg-white border border-slate-200 border-t-2 border-t-gold rounded-xl p-4 sm:p-5 space-y-3 shadow-2xs"
             >
               <div className="flex items-center justify-between text-xs font-medium text-slate-500">
                 <span className="truncate pr-1">{card.label}</span>
                 <Icon className="h-4 w-4 text-navy-800 shrink-0" />
               </div>
-              <p className={`text-xl sm:text-2xl font-extrabold text-navy-950 ${card.accent || ''}`}>
+              <p className={`text-xl sm:text-2xl font-semibold tabular-nums text-navy-950 ${card.accent || ''}`}>
                 {card.value}
               </p>
             </div>
