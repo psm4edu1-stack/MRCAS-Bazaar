@@ -1,5 +1,9 @@
-export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
-export const CUSTOMER_URL = import.meta.env.VITE_CUSTOMER_URL || 'http://localhost:5173';
+const isProd = import.meta.env.PROD;
+
+export const API_URL =
+  import.meta.env.VITE_API_URL || (isProd ? '' : 'http://localhost:5000/api/v1');
+export const CUSTOMER_URL =
+  import.meta.env.VITE_CUSTOMER_URL || (isProd ? '' : 'http://localhost:5173');
 
 export const ROLE_BADGES = {
   super_admin: { label: 'Super Admin', dept: 'Computer Science', color: 'bg-navy-900 text-white' },

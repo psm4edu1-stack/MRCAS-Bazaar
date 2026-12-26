@@ -3,22 +3,25 @@ import { Grid, Heart, Home, ShoppingBag, User } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 
 export default function MobileBottomNav({ activePath }) {
-  const { cartCount, wishlistCount } = useStore();
+  const { cartCount, wishlistCount, purchasesDisabled, stagingPreview } = useStore();
 
   const items = [
     { label: 'Home', to: '/', icon: Home },
     { label: 'Categories', to: '/shop', icon: Grid },
-    { label: 'Wishlist', to: '/wishlist', icon: Heart, badge: wishlistCount },
-    { label: 'Cart', to: '/cart', icon: ShoppingBag, badge: cartCount },
+    ...(!stagingPreview ? [{ label: 'Wishlist', to: '/wishlist', icon: Heart, badge: wishlistCount }] : []),
+    ...(!purchasesDisabled ? [{ label: 'Cart', to: '/cart', icon: ShoppingBag, badge: cartCount }] : []),
     { label: 'Account', to: '/account', icon: User },
   ];
+
+  const gridCols =
+    items.length === 3 ? 'grid-cols-3' : items.length === 4 ? 'grid-cols-4' : 'grid-cols-5';
 
   return (
     <nav
       aria-label="Mobile bottom navigation"
       className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-porcelain/95 backdrop-blur border-t border-sand pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="grid grid-cols-5 h-16">
+      <div className={`grid ${gridCols} h-16`}>
         {items.map((item) => {
           const Icon = item.icon;
           return (

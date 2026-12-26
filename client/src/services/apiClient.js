@@ -3,9 +3,12 @@ import { supabase } from './supabaseClient';
 
 /**
  * Normalizes API requests to the Express backend and automatically attaches
- * the active admin Supabase JWT when available.
+ * the current customer Supabase access token when available.
  */
 export async function apiRequest(path, options = {}) {
+  if (!API_URL) {
+    throw new Error('VITE_API_URL is not configured for this build.');
+  }
   const headers = new Headers(options.headers || {});
 
   if (!(options.body instanceof FormData) && !headers.has('Content-Type')) {

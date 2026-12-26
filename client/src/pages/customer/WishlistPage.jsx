@@ -4,14 +4,16 @@ import { useStore } from '../../context/StoreContext';
 import ProductCard from '../../components/shop/ProductCard';
 
 export default function WishlistPage() {
-  const { products, wishlist } = useStore();
+  const { products, wishlist, shoppingLoading, shoppingError, retryShopping } = useStore();
   const savedProducts = products.filter((p) => wishlist.includes(p.id));
+
+  if (shoppingLoading) return <p role="status" className="p-8">Loading your shopping lists...</p>;
+  if (shoppingError) return <div role="alert" className="p-8">{shoppingError} <button onClick={retryShopping}>Retry</button></div>;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="eyebrow mb-3">Saved creations</p>
           <h1 className="text-2xl sm:text-3xl font-semibold text-midnight">My Wishlist</h1>
           <p className="text-sm text-charcoal mt-1">
             Handmade items you saved for later ({savedProducts.length})

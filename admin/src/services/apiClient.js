@@ -18,6 +18,9 @@ export function setStoredToken(token, rememberMe = true) {
 }
 
 export async function adminRequest(path, options = {}) {
+  if (!API_URL) {
+    throw new Error('VITE_API_URL is not configured for this admin build.');
+  }
   const headers = new Headers(options.headers || {});
   if (!(options.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');

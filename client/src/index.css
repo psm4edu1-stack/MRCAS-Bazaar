@@ -3,8 +3,8 @@
 
 /* Use the shared brand palette, retaining existing utility names for the catalogue. */
 @theme {
-  --color-page-ice: #EAF0F7;
-  --color-sidebar-ice: #D9E5F1;
+  --color-page-ice: #FFFFFF;
+  --color-sidebar-ice: #FFFFFF;
   --color-cobalt: var(--color-midnight);
   --color-crimson: var(--color-midnight);
   --color-crimson-tint: var(--color-ivory);
@@ -22,7 +22,8 @@
   --color-soft-sand: var(--color-sand);
 }
 
-#root > div.bg-porcelain { background: var(--color-ivory); }
+#root > div.bg-porcelain { background: #FFFFFF; }
+main .store-home > section.bg-ice { background: #FFFFFF; }
 .internal-page,
 .internal-page .store-home > section.bg-ice {
   background-color: var(--color-page-ice);
@@ -156,11 +157,6 @@ body:has(dialog[open]) { overflow: hidden; }
   position: relative;
   background-color: var(--shop-ice);
 }
-/* The embedded collection on Home and Contact retains its original surfaces. */
-main:not(.internal-page) .shop-page {
-  --shop-ice: #EAF0F6;
-  --shop-soft: #DCE5EF;
-}
 /* Continue the surface past the max-width container without clipping the filter drawer. */
 .shop-page::before, .shop-page::after {
   content: "";
@@ -228,8 +224,8 @@ main:not(.internal-page) .shop-page {
   --blend: clamp(5rem, 17svh, 10rem);
   background:
     linear-gradient(to bottom, transparent calc(100% - var(--blend)),
-      rgb(247 243 234 / .15) calc(100% - var(--blend) * .7),
-      rgb(247 243 234 / .82) calc(100% - var(--blend) * .24), var(--color-ivory) calc(100% - 3px)),
+      rgb(255 255 255 / .15) calc(100% - var(--blend) * .7),
+      rgb(255 255 255 / .82) calc(100% - var(--blend) * .24), #fff calc(100% - 3px)),
     linear-gradient(transparent 48%, rgb(23 43 73 / .12) 72%, rgb(23 43 73 / .54));
 }
 /* Keep the yarn and spools together as the wide flat-lay crops on portrait screens. */

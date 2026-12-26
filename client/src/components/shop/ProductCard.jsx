@@ -3,18 +3,15 @@ import { Heart, ShoppingCart } from 'lucide-react';
 import SmartImage from '../common/SmartImage';
 import { formatINR } from '../../utils/formatters';
 import { useStore } from '../../context/StoreContext';
-import { useToast } from '../../context/ToastContext';
 
 export function WishlistButton({ product }) {
   const { toggleWishlist, isWishlisted } = useStore();
-  const { showToast } = useToast();
   const wishlisted = isWishlisted(product.id);
 
   const handleWishlist = (e) => {
     e.preventDefault();
     e.stopPropagation();
     toggleWishlist(product.id);
-    showToast(wishlisted ? `Removed from wishlist` : `Saved "${product.name}" to wishlist`);
   };
 
   return (
@@ -31,8 +28,7 @@ export function WishlistButton({ product }) {
 }
 
 export default function ProductCard({ product }) {
-  const { addToCart, makers } = useStore();
-  const { showToast } = useToast();
+  const { addToCart, makers, purchasesDisabled, submissionsDisabled, stagingPreview } = useStore();
 
   const maker = makers.find((m) => m.id === product.makerId && m.consentGiven === true);
   const isService = product.type === 'service';
@@ -55,7 +51,6 @@ export default function ProductCard({ product }) {
     e.preventDefault();
     e.stopPropagation();
     addToCart(product, { qty: 1 });
-    showToast(`Added "${product.name}" to cart`);
   };
 
   return (
@@ -76,7 +71,7 @@ export default function ProductCard({ product }) {
       ) : <span className={`hidden sm:block pointer-events-none absolute top-2.5 left-2.5 max-w-[calc(100%-3.75rem)] truncate px-2.5 py-1 rounded-sm text-[9px] sm:text-[10px] font-semibold border ${badgeClass}`}>
           {badgeLabel}
         </span>}
-      <WishlistButton product={product} />
+      {!stagingPreview && <WishlistButton product={product} />}
 
       <div className="tile-caption">
         <div>
@@ -102,7 +97,14 @@ export default function ProductCard({ product }) {
               to={`/services?service=${encodeURIComponent(product.subcategory || product.name)}`}
               className="px-3 py-2 rounded-sm bg-ivory text-midnight hover:bg-midnight hover:text-white text-[10px] sm:text-xs font-semibold transition-colors whitespace-nowrap"
             >
-              Book
+              {submissionsDisabled ? 'View' : 'Book'}
+            </Link>
+          ) : purchasesDisabled ? (
+            <Link
+              to={`/product/${product.slug}`}
+              className="inline-flex items-center px-2.5 sm:px-3 min-h-10 rounded-md bg-ivory text-midnight border border-sand hover:border-gold text-[10px] sm:text-xs font-semibold transition-colors whitespace-nowrap"
+            >
+              View
             </Link>
           ) : (
             <button

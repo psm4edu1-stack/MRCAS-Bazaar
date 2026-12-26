@@ -1,15 +1,16 @@
+import { useCustomerAuth } from '../../context/CustomerAuth';
 import { useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Calendar, CheckCircle2 } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { Calendar, CheckCircle2 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { useToast } from '../../context/ToastContext';
 import SmartImage from '../../components/common/SmartImage';
 
 const TIME_SLOTS = ['Morning (9 AM – 12 PM)', 'Afternoon (1 PM – 4 PM)', 'Evening (4 PM – 7 PM)'];
 
-export default function ServicesPage() {
+export default function ServicesSection({ embedded = false }) {
   const [searchParams] = useSearchParams();
-  const { services, blockedDates, submitServiceBooking } = useStore();
+  const { services, blockedDates, submitServiceBooking, submissionsDisabled } = useStore();
   const { showToast } = useToast();
 
   const [choice, setSelectedService] = useState('');
@@ -18,6 +19,8 @@ export default function ServicesPage() {
   const selectedService = matched?.name || '';
 
   const formRef = useRef(null);
+  const bookingScroll = useRef(null);
+  const { requireLogin } = useCustomerAuth();
 
   const [eventDate, setEventDate] = useState('');
   const [timeSlot, setTimeSlot] = useState(TIME_SLOTS[0]);
@@ -33,9 +36,14 @@ export default function ServicesPage() {
   const blockedMatch = blockedDates.find((b) => b.date === eventDate);
 
   const handleBookNowClick = (serviceName) => {
+    if (submissionsDisabled) {
+      showToast('Service bookings are unavailable during this preview.', 'error');
+      return;
+    }
     setSelectedService(serviceName);
     setBooked(null);
-    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    bookingScroll.current = window.scrollY;
+    formRef.current?.showModal();
   };
 
   const handleVenueTypeChange = (nextVenueType) => {
@@ -49,7 +57,11 @@ export default function ServicesPage() {
 
   const handleBooking = async (e) => {
     e.preventDefault();
-    if (submitting) return;
+    if (submissionsDisabled) {
+      showToast('Service bookings are unavailable during this preview.', 'error');
+      return;
+    }
+    if (submitting || !requireLogin()) return;
     if (!eventDate) {
       showToast('Please select an event date.', 'error');
       return;
@@ -91,12 +103,16 @@ export default function ServicesPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-8 space-y-8">
+    <section id="creative-services" data-nav-section="/services" aria-label="Student Styling Services" className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-8 space-y-8">
       <div className="collection-intro">
         <p className="eyebrow mb-3">On campus &amp; in Madurai</p>
         <h1 className="text-2xl sm:text-3xl font-semibold text-midnight">Student Styling Services</h1>
         <p className="text-sm sm:text-base text-charcoal mt-1.5">
-          {services.length ? 'Book a student service on the MRCAS campus or at your venue in Madurai.' : 'No services are currently available.'}
+          {services.length
+            ? submissionsDisabled
+              ? 'Explore student services in read-only preview mode. Bookings are temporarily unavailable.'
+              : 'Book a student service on the MRCAS campus or at your venue in Madurai.'
+            : 'No services are currently available.'}
         </p>
       </div>
 
@@ -136,14 +152,17 @@ export default function ServicesPage() {
               <div className="px-4 pb-4 pt-1">
                 <button
                   type="button"
+                  disabled={submissionsDisabled}
                   onClick={() => handleBookNowClick(srv.name)}
                   className={`w-full py-2.5 rounded-xl text-sm font-semibold transition-colors ${
-                    active
-                      ? 'bg-midnight text-white hover:bg-deep-navy'
-                      : 'bg-ivory text-midnight hover:bg-midnight hover:text-white'
+                    submissionsDisabled
+                      ? 'bg-sand/60 text-midnight/60 cursor-not-allowed'
+                      : active
+                        ? 'bg-midnight text-white hover:bg-deep-navy'
+                        : 'bg-ivory text-midnight hover:bg-midnight hover:text-white'
                   }`}
                 >
-                  Book Now
+                  {submissionsDisabled ? 'Booking unavailable in preview' : 'Book Now'}
                 </button>
               </div>
             </div>
@@ -152,7 +171,17 @@ export default function ServicesPage() {
       </div>
 
       {/* Booking Form + Good to Know */}
-      <div ref={formRef} id="booking-form" className={services.length || booked ? 'grid grid-cols-1 lg:grid-cols-12 gap-8 pt-2' : 'hidden'}>
+      <dialog ref={formRef} aria-label="Book a student service" onKeyDown={event => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        event.currentTarget.close();
+      }} onClose={() => {
+        if (bookingScroll.current === null) return;
+        window.scrollTo({ top:bookingScroll.current, behavior:'instant' });
+        bookingScroll.current = null;
+      }} className="m-auto max-h-[90dvh] w-[min(94vw,72rem)] overflow-auto rounded-2xl border border-gold bg-white p-5 backdrop:bg-midnight/60">
+        <button type="button" onClick={() => formRef.current.close()} className="mb-3 underline">Close booking</button>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="lg:col-span-8">
           {booked ? (
             <div className="bg-porcelain border border-emerald-200 rounded-2xl p-6 sm:p-8 space-y-4">
@@ -358,15 +387,10 @@ export default function ServicesPage() {
               </ul>
             </div>
           </div>
-          <div className="rounded-2xl bg-midnight p-6 text-ivory">
-            <h3 className="text-3xl font-semibold">A piece of your own</h3>
-            <p className="my-4 text-sm leading-relaxed">Looking for a handmade gift or accessory? Share your idea with a student maker.</p>
-            <Link to="/custom-order" className="inline-flex min-h-11 items-center gap-3 border-b border-gold text-sm font-medium">
-              Request a custom piece <ArrowRight size={16} />
-            </Link>
-          </div>
+
         </aside>
-      </div>
-    </div>
+        </div>
+      </dialog>
+    </section>
   );
 }

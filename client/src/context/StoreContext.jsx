@@ -1,6 +1,8 @@
+import useShopping from './useShopping';
+import { useCustomerAuth } from './CustomerAuth';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { apiRequest } from '../services/apiClient';
-import { API_URL } from '../config/constants';
+import { API_URL, STAGING_PREVIEW } from '../config/constants';
 import {
   DEMO_BLOCKED_DATES,
   INITIAL_CATEGORIES,
@@ -10,8 +12,6 @@ import {
 } from '../data/seedData';
 
 const STORAGE_KEYS = {
-  CART: 'mrcas_bazaar_v1_cart',
-  WISHLIST: 'mrcas_bazaar_v1_wishlist',
   LAST_ORDER: 'mrcas_bazaar_v1_last_order',
   MY_ORDERS: 'mrcas_bazaar_v1_my_orders',
 };
@@ -89,24 +89,30 @@ export function StoreProvider({ children }) {
   const [blockedDates, setBlockedDates] = useState(DEMO_BLOCKED_DATES);
   const [settings, setSettings] = useState({
     deliveryFee: 60,
-    upiId: 'mrcasbazaar@upi',
-    whatsappNumber: '919000000000',
+    upiId: '',
+    whatsappNumber: '',
+  });
+  const [previewFlags, setPreviewFlags] = useState({
+    purchasesDisabled: STAGING_PREVIEW,
+    submissionsDisabled: STAGING_PREVIEW,
   });
 
   // Customer-session local state (cart, wishlist, recent order numbers placed by this shopper)
-  const [cartLines, setCart] = useState(() => readStorage(STORAGE_KEYS.CART, []));
+  const { requireLogin, session } = useCustomerAuth();
+  const { cart:cartLines, wishlist:storedWishlist, shoppingLoading, shoppingError, retryShopping, update } = useShopping();
+  const setCart = change => update('cart', typeof change === 'function' ? change : () => change);
+  const setWishlist = change => update('wishlist', change);
   const cart = useMemo(() => {
     const prices = new Map(products.map(p => [p.id, p.price]));
-    return cartLines.map(line => ({ ...line, price: prices.get(line.productId) ?? line.price }));
+    return cartLines.filter(line => prices.has(line.productId)).map(line => ({ ...line, price: prices.get(line.productId) ?? line.price }));
   }, [cartLines, products]);
-  const [wishlist, setWishlist] = useState(() => readStorage(STORAGE_KEYS.WISHLIST, []));
-  const [myRecentOrders, setMyRecentOrders] = useState(() =>
-    readStorage(STORAGE_KEYS.MY_ORDERS, [])
-  );
-
-  useEffect(() => writeStorage(STORAGE_KEYS.CART, cart), [cart]);
-  useEffect(() => writeStorage(STORAGE_KEYS.WISHLIST, wishlist), [wishlist]);
-  useEffect(() => writeStorage(STORAGE_KEYS.MY_ORDERS, myRecentOrders), [myRecentOrders]);
+  const wishlist = [...new Set(storedWishlist)].filter(id => products.some(p => p.id === id && p.status === 'active'));
+  const customerId = session?.user.id;
+  const ordersKey = STORAGE_KEYS.MY_ORDERS + ':' + customerId;
+  const [recent, setRecent] = useState(null);
+  const myRecentOrders = customerId
+    ? recent?.id === customerId ? recent.orders : readStorage(ordersKey, [])
+    : [];
 
   const refreshStorefront = useCallback(async () => {
     try {
@@ -120,6 +126,12 @@ export function StoreProvider({ children }) {
       if (Array.isArray(data.makers)) setMakers(data.makers);
       if (Array.isArray(data.reviews)) setReviews(data.reviews);
       if (Array.isArray(data.blockedDates)) setBlockedDates(data.blockedDates);
+      if (data.previewFlags) {
+        setPreviewFlags({
+          purchasesDisabled: STAGING_PREVIEW || Boolean(data.previewFlags.purchasesDisabled),
+          submissionsDisabled: STAGING_PREVIEW || Boolean(data.previewFlags.submissionsDisabled),
+        });
+      }
       if (data.settings) setSettings(data.settings);
     } catch (err) {
       setBackendError(err.message);
@@ -132,7 +144,10 @@ export function StoreProvider({ children }) {
     const onFocus = () => refreshStorefront();
     window.addEventListener('focus', onFocus);
     const interval = setInterval(refreshStorefront, 10000);
-    const events = typeof EventSource !== 'undefined' ? new EventSource(`${API_URL}/pricing-events`) : null;
+    const events =
+      API_URL && typeof EventSource !== 'undefined'
+        ? new EventSource(`${API_URL}/pricing-events`)
+        : null;
     if (events) events.onmessage = refreshStorefront;
     return () => {
       events?.close();
@@ -158,6 +173,7 @@ export function StoreProvider({ children }) {
   // Cart Actions
   const addToCart = useCallback(
     (product, { qty = 1, selectedSize = '', selectedColour = '', personalisationNote = '' } = {}) => {
+      if (!requireLogin()) return;
       setCart((prev) => {
         const key = `${product.id}__${selectedSize}__${selectedColour}__${personalisationNote}`;
         const existingIndex = prev.findIndex((item) => item.cartKey === key);
@@ -187,7 +203,7 @@ export function StoreProvider({ children }) {
         ];
       });
     },
-    []
+    [requireLogin, update]
   );
 
   const updateCartQty = useCallback((cartKey, newQty) => {
@@ -195,20 +211,21 @@ export function StoreProvider({ children }) {
       if (newQty <= 0) return prev.filter((item) => item.cartKey !== cartKey);
       return prev.map((item) => (item.cartKey === cartKey ? { ...item, qty: newQty } : item));
     });
-  }, []);
+  }, [requireLogin, update]);
 
   const removeFromCart = useCallback((cartKey) => {
     setCart((prev) => prev.filter((item) => item.cartKey !== cartKey));
-  }, []);
+  }, [requireLogin, update]);
 
-  const clearCart = useCallback(() => setCart([]), []);
+  const clearCart = useCallback(() => setCart([]), [update]);
 
   // Wishlist Actions
   const toggleWishlist = useCallback((productId) => {
+    if (!requireLogin()) return;
     setWishlist((prev) =>
       prev.includes(productId) ? prev.filter((id) => id !== productId) : [...prev, productId]
     );
-  }, []);
+  }, [requireLogin, update]);
 
   const isWishlisted = useCallback((productId) => wishlist.includes(productId), [wishlist]);
 
@@ -254,8 +271,8 @@ export function StoreProvider({ children }) {
       });
 
       const createdOrder = res.order;
-      writeStorage(STORAGE_KEYS.LAST_ORDER, createdOrder);
-      setMyRecentOrders((prev) => [
+      writeStorage(STORAGE_KEYS.LAST_ORDER + ':' + customerId, createdOrder);
+      const orders = [
         {
           orderNumber: createdOrder.orderNumber,
           phone: createdOrder.phone,
@@ -263,13 +280,15 @@ export function StoreProvider({ children }) {
           orderStatus: createdOrder.orderStatus,
           createdAt: createdOrder.createdAt,
         },
-        ...prev.slice(0, 9),
-      ]);
+        ...readStorage(ordersKey, []).slice(0, 9),
+      ];
+      writeStorage(ordersKey, orders);
+      setRecent({ id:customerId, orders });
       setCart([]);
       refreshStorefront();
       return createdOrder;
     },
-    [cart, refreshStorefront]
+    [cart, refreshStorefront, update, customerId, ordersKey]
   );
 
   const trackOrder = useCallback(async (orderNumber, phone) => {
@@ -296,12 +315,15 @@ export function StoreProvider({ children }) {
     return res.booking;
   }, []);
 
-  const getLastOrder = useCallback(() => readStorage(STORAGE_KEYS.LAST_ORDER, null), []);
+  const getLastOrder = useCallback(() => customerId ? readStorage(STORAGE_KEYS.LAST_ORDER + ':' + customerId, null) : null, [customerId]);
 
   const value = useMemo(
     () => ({
       dataMode,
       backendError,
+      purchasesDisabled: previewFlags.purchasesDisabled,
+      submissionsDisabled: previewFlags.submissionsDisabled,
+      stagingPreview: STAGING_PREVIEW,
       categories,
       products,
       services,
@@ -315,6 +337,7 @@ export function StoreProvider({ children }) {
       cartSubtotal,
       wishlist,
       wishlistCount,
+      shoppingLoading, shoppingError, retryShopping,
       myRecentOrders,
       refreshStorefront,
       addToCart,
@@ -333,6 +356,7 @@ export function StoreProvider({ children }) {
     [
       dataMode,
       backendError,
+      previewFlags,
       categories,
       products,
       services,
@@ -346,6 +370,7 @@ export function StoreProvider({ children }) {
       cartSubtotal,
       wishlist,
       wishlistCount,
+      shoppingLoading, shoppingError, retryShopping,
       myRecentOrders,
       refreshStorefront,
       addToCart,

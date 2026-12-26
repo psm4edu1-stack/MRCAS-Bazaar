@@ -1,8 +1,15 @@
+import { requireCustomer } from '../middleware/requireCustomer.js';
 import { withCatalogue } from '../store/catalogue.js';
 import { supabaseAdmin } from '../config/supabase.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { env } from '../config/env.js';
+import {
+  blockPurchases,
+  blockSubmissions,
+  isPurchasesDisabled,
+  isSubmissionsDisabled,
+} from '../middleware/previewGuard.js';
 import { orderTrackLimiter, submissionLimiter } from '../middleware/rateLimiter.js';
 import { validate } from '../middleware/validate.js';
 import { appendAuditLog, getDemoStore, saveDemoStore } from '../store/demoStore.js';
@@ -66,6 +73,10 @@ const bookingSchema = z.object({
   whatsappNumber: z.string().trim().min(10).max(20),
   notes: z.string().trim().max(600).optional().default(''),
 });
+
+function publicReview({ customerAuthId, ...review }) {
+  return review;
+}
 
 const reviewSchema = z.object({
   productId: z.string().min(1),
@@ -149,23 +160,29 @@ router.get('/pricing-events', (req, res) => {
 
 router.get('/storefront', withCatalogue, (req, res, next) => {
   const store = req.catalogue;
+  const purchasesDisabled = isPurchasesDisabled();
+  const submissionsDisabled = isSubmissionsDisabled();
   res.json({
     success: true,
     dataMode: env.dataMode,
     isDemoOnly: !env.isSupabaseConfigured && env.allowDemo,
+    previewFlags: {
+      purchasesDisabled,
+      submissionsDisabled,
+    },
     categories: store.categories.filter((c) => c.isActive),
     products: store.products.filter((p) => p.status === 'active').map(p => sellingProduct(p, Date.now(), store.offers)),
     services: store.services.filter((s) => s.isActive),
     offers: store.offers.filter((o) => o.isActive),
     banners: store.banners.filter((b) => b.isActive),
     makers: store.makers.filter((m) => m.consentGiven && m.status !== 'archived'),
-    reviews: store.reviews.filter((r) => r.approved),
+    reviews: store.reviews.filter((r) => r.approved).map(publicReview),
     blockedDates: store.blockedDates,
     settings: {
       storeName: store.settings.storeName,
       collegeName: store.settings.collegeName,
       whatsappNumber: store.settings.whatsappNumber,
-      upiId: store.settings.upiId,
+      upiId: purchasesDisabled ? '' : store.settings.upiId,
       deliveryFee: store.settings.deliveryFee,
       campusPickupLabel: store.settings.campusPickupLabel,
     },
@@ -210,11 +227,11 @@ router.get('/products/:slug', withCatalogue, (req, res, next) => {
   if (!product) {
     return res.status(404).json({ success: false, message: 'Product not found.' });
   }
-  const reviews = store.reviews.filter((r) => r.productId === product.id && r.approved);
+  const reviews = store.reviews.filter((r) => r.productId === product.id && r.approved).map(publicReview);
   return res.json({ success: true, product: sellingProduct(product, Date.now(), store.offers), reviews });
 });
 
-router.post('/coupons/validate', validate(couponValidateSchema), (req, res) => {
+router.post('/coupons/validate', blockPurchases, validate(couponValidateSchema), (req, res) => {
   const store = getDemoStore();
   const { coupon, discountAmount, error } = resolveCoupon(
     store,
@@ -240,7 +257,7 @@ router.post('/coupons/validate', validate(couponValidateSchema), (req, res) => {
   });
 });
 
-router.post('/orders', submissionLimiter, validate(orderCreateSchema), withCatalogue, async (req, res, next) => {
+router.post('/orders', blockPurchases, submissionLimiter, requireCustomer, validate(orderCreateSchema), withCatalogue, async (req, res, next) => {
   const store = req.catalogue;
   const body = req.body;
   const cleanPhone = normalizePhone(body.phone);
@@ -302,6 +319,7 @@ router.post('/orders', submissionLimiter, validate(orderCreateSchema), withCatal
 
 
   const newOrder = {
+    customerAuthId: req.customer.id,
     id: `ord-${Date.now()}`,
     customerName: body.customerName,
     phone: cleanPhone,
@@ -354,7 +372,7 @@ router.post('/orders', submissionLimiter, validate(orderCreateSchema), withCatal
   });
 });
 
-router.post('/orders/track', orderTrackLimiter, validate(orderTrackSchema), (req, res) => {
+router.post('/orders/track', blockPurchases, orderTrackLimiter, validate(orderTrackSchema), (req, res) => {
   const store = getDemoStore();
   const cleanNum = req.body.orderNumber.toUpperCase();
   const cleanPhone = normalizePhone(req.body.phone);
@@ -389,7 +407,7 @@ router.post('/orders/track', orderTrackLimiter, validate(orderTrackSchema), (req
   });
 });
 
-router.post('/custom-requests', submissionLimiter, validate(customRequestSchema), (req, res) => {
+router.post('/custom-requests', blockSubmissions, submissionLimiter, requireCustomer, validate(customRequestSchema), (req, res) => {
   const store = getDemoStore();
   const body = req.body;
   const cleanPhone = normalizePhone(body.whatsappNumber);
@@ -400,6 +418,7 @@ router.post('/custom-requests', submissionLimiter, validate(customRequestSchema)
   const nextSeq = store.customRequests.length + 1;
   const requestNumber = `CR-2612-${String(nextSeq).padStart(2, '0')}`;
   const record = {
+    customerAuthId: req.customer.id,
     id: `cust-${Date.now()}`,
     requestNumber,
     categoryLabel: body.categoryLabel,
@@ -431,7 +450,7 @@ router.post('/custom-requests', submissionLimiter, validate(customRequestSchema)
   return res.status(201).json({ success: true, customRequest: record });
 });
 
-router.post('/bookings', submissionLimiter, validate(bookingSchema), (req, res) => {
+router.post('/bookings', blockSubmissions, submissionLimiter, requireCustomer, validate(bookingSchema), (req, res) => {
   const store = getDemoStore();
   const body = req.body;
   if (!store.services.some(s => s.isActive && s.name === body.serviceName))
@@ -459,6 +478,7 @@ router.post('/bookings', submissionLimiter, validate(bookingSchema), (req, res) 
   const nextSeq = store.serviceBookings.length + 1;
   const bookingNumber = `SB-2612-${String(nextSeq).padStart(2, '0')}`;
   const record = {
+    customerAuthId: req.customer.id,
     id: `book-${Date.now()}`,
     bookingNumber,
     serviceName: body.serviceName,
@@ -489,10 +509,11 @@ router.post('/bookings', submissionLimiter, validate(bookingSchema), (req, res) 
   return res.status(201).json({ success: true, booking: record });
 });
 
-router.post('/reviews', submissionLimiter, validate(reviewSchema), (req, res) => {
+router.post('/reviews', blockSubmissions, submissionLimiter, requireCustomer, validate(reviewSchema), (req, res) => {
   const store = getDemoStore();
   const { productId, reviewerName, rating, text } = req.body;
   const review = {
+    customerAuthId: req.customer.id,
     id: `rev-${Date.now()}`,
     productId,
     reviewerName,

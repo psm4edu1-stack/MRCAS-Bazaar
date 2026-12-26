@@ -8,6 +8,7 @@ import { env } from '../config/env.js';
 import { ALL_ADMIN_ROLES, PERMISSIONS, ROLE_META } from '../config/roles.js';
 import { authenticateAdmin } from '../middleware/authenticate.js';
 import { requireRole } from '../middleware/authorize.js';
+import { blockPurchases, blockSubmissions } from '../middleware/previewGuard.js';
 import { validate } from '../middleware/validate.js';
 import {
   bannerCreateSchema,
@@ -330,6 +331,7 @@ router.get('/orders', requireRole(...PERMISSIONS.VIEW_ORDERS), (req, res) => {
 
 router.patch(
   '/orders/:id/fulfilment',
+  blockPurchases,
   requireRole(...PERMISSIONS.UPDATE_ORDER_FULFILMENT),
   validate(fulfilmentUpdateSchema),
   (req, res) => {
@@ -364,6 +366,7 @@ router.patch(
 
 router.patch(
   '/orders/:id/payment',
+  blockPurchases,
   requireRole(...PERMISSIONS.UPDATE_ORDER_PAYMENT),
   validate(paymentUpdateSchema),
   (req, res) => {
@@ -447,6 +450,7 @@ router.get('/custom-requests', requireRole(...PERMISSIONS.VIEW_CUSTOM_ADVANCES),
 
 router.patch(
   '/custom-requests/:id',
+  blockSubmissions,
   requireRole('super_admin', 'cdft_admin', 'accounts_admin'),
   validate(customRequestUpdateSchema),
   (req, res) => {
@@ -495,7 +499,7 @@ router.get('/bookings', requireRole(...PERMISSIONS.MANAGE_BOOKINGS), (req, res) 
   });
 });
 
-router.patch('/bookings/:id', requireRole(...PERMISSIONS.MANAGE_BOOKINGS), validate(bookingUpdateSchema), (req, res) => {
+router.patch('/bookings/:id', blockSubmissions, requireRole(...PERMISSIONS.MANAGE_BOOKINGS), validate(bookingUpdateSchema), (req, res) => {
   const store = getDemoStore();
   const booking = store.serviceBookings.find((b) => b.id === req.params.id);
   if (!booking) return res.status(404).json({ success: false, message: 'Booking not found.' });

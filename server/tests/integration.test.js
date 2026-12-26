@@ -1,8 +1,13 @@
 import sharp from 'sharp';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { seedDemoFixture } from './demoFixture.js';
 import request from 'supertest';
 import app from '../src/app.js';
+
+// Business-flow regression tests; the authentication middleware is tested separately.
+vi.mock('../src/middleware/requireCustomer.js', () => ({
+  requireCustomer: (req, _res, next) => { req.customer = { id: 'integration-customer' }; next(); },
+}));
 
 async function loginAs(email, password) {
   const res = await request(app)

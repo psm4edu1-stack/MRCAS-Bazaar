@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { matchPath, useLocation, useNavigate } from 'react-router-dom';
+import { useStore } from '../../context/StoreContext';
 
 function routeFor({ pathname, hash }) {
   if (pathname === '/' && hash === '#contact') return '/contact';
@@ -13,6 +14,8 @@ export default function useActiveNavigation() {
   const headerRef = useRef(null);
   const location = useLocation();
   const navigate = useNavigate();
+  const { dataMode } = useStore();
+  const catalogueReady = dataMode !== 'connecting';
   const previous = useRef(null);
   const scrollTarget = useRef(null);
 
@@ -24,27 +27,30 @@ export default function useActiveNavigation() {
 
   useLayoutEffect(() => {
     const { pathname, hash } = location;
+    const shop = document.getElementById('categories-title');
+    // The initial catalogue changes the height above deep links. Anchor once
+    // those sections are populated rather than briefly observing the wrong one.
+    if (shop && !catalogueReady) return;
     const last = previous.current;
     previous.current = location;
     const fromScroll = scrollTarget.current === pathname;
     scrollTarget.current = null;
-    const shop = document.getElementById('categories-title');
     const header = headerRef.current;
     const inShop = Boolean(matchPath('/shop/:categorySlug?', pathname));
-    const shopOffset = () => shop.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
+    const destination = inShop ? shop :
+      pathname === '/services' ? document.getElementById('creative-services') :
+        pathname === '/about' ? document.getElementById('store-about') : null;
 
     setVisible(null);
     if (pathname === '/contact' || hash === '#contact') {
       document.getElementById('contact')?.scrollIntoView({ behavior: 'instant' });
     } else if (hash) {
       const target = document.getElementById(hash.slice(1));
-      if (hash === '#creative-services' && target && header) {
+      if (target && header) {
         window.scrollTo({
           top: window.scrollY + target.getBoundingClientRect().top - header.getBoundingClientRect().bottom,
           behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
         });
-      } else {
-        target?.scrollIntoView();
       }
     }
     // Keep filter edits and passive scrolling from snapping the document back.
@@ -52,7 +58,9 @@ export default function useActiveNavigation() {
     const keepPosition = samePage && (inShop ? location.state?.filterEdit : pathname !== '/');
     let travelling = false;
     if (!hash && pathname !== '/contact' && !fromScroll && !keepPosition) {
-      const top = inShop && shop ? window.scrollY + shopOffset() : 0;
+      const top = destination && header
+        ? window.scrollY + destination.getBoundingClientRect().top - header.getBoundingClientRect().bottom
+        : 0;
       travelling = pathname === '/shop' && last?.pathname === '/' && !last.hash && !location.search
         && Math.abs(window.scrollY - top) > 1 && 'onscrollend' in window
         && window.matchMedia('(prefers-reduced-motion: no-preference)').matches;
@@ -75,10 +83,11 @@ export default function useActiveNavigation() {
       if (!path) return;
       setVisible({ location, path });
 
-      // Preserve the existing Home ↔ Shop URL handoff without adding history
-      // entries. Services and About previews never navigate away from Shop.
+      // Preserve the Home/Shop handoff and let deep links hand back to the
+      // collection when scrolling up, without unmounting the document.
       if (pathname === '/' && !hash && path === '/shop') scrollTarget.current = '/shop';
-      if (inShop && path === '/') scrollTarget.current = '/';
+      if (pathname === '/services' && path === '/shop') scrollTarget.current = '/shop';
+      if ((inShop || pathname === '/services' || pathname === '/about') && path === '/') scrollTarget.current = '/';
       if (scrollTarget.current) navigate(scrollTarget.current, { replace: true });
     };
     const observe = () => {
@@ -119,7 +128,7 @@ export default function useActiveNavigation() {
       window.removeEventListener('resize', observe);
       window.removeEventListener('scrollend', finishTravel);
     };
-  }, [location, navigate]);
+  }, [location, navigate, catalogueReady]);
 
   return { headerRef, activePath: visible?.location === location ? visible.path : routeFor(location) };
 }

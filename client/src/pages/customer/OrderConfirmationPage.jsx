@@ -7,7 +7,7 @@ import { buildWhatsAppUrl, formatINR } from '../../utils/formatters';
 export default function OrderConfirmationPage() {
   const { orderNumber } = useParams();
   const location = useLocation();
-  const { getLastOrder, settings } = useStore();
+  const { getLastOrder, settings, purchasesDisabled } = useStore();
 
   const lastOrder = getLastOrder();
   const order =
@@ -66,7 +66,8 @@ export default function OrderConfirmationPage() {
           </div>
         </div>
 
-        {/* Demo UPI QR Panel */}
+        {/* Demo UPI QR Panel (hidden when purchases are disabled) */}
+        {!purchasesDisabled && (
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-6 bg-ivory border border-sand rounded-2xl p-5 items-center">
           <div className="sm:col-span-4 flex justify-center">
             <img
@@ -92,6 +93,7 @@ export default function OrderConfirmationPage() {
             </p>
           </div>
         </div>
+        )}
 
         {/* Summary */}
         <div className="border-t border-sand pt-5 space-y-3 text-sm">

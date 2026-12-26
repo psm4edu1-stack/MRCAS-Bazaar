@@ -13,21 +13,30 @@ const QUICK_PROMPTS = [
 ];
 
 export default function FloatingActions() {
-  const { products } = useStore();
+  const { products, purchasesDisabled, submissionsDisabled } = useStore();
   const [aiOpen, setAiOpen] = useState(false);
   const [input, setInput] = useState('');
+  const quickPrompts =
+    purchasesDisabled || submissionsDisabled
+      ? ['Gifts under ₹400', 'Browse services', 'Explore shop']
+      : QUICK_PROMPTS;
   const [messages, setMessages] = useState([
     {
       role: 'assistant',
-      text: 'Hi! I am the MRCAS Bazaar Assistant. Ask me to find handmade gifts, check prices, book styling services, or track an order.',
+      text:
+        purchasesDisabled || submissionsDisabled
+          ? 'Hi! I am the MRCAS Bazaar Assistant. Ask me to find handmade gifts or browse our student styling services (preview mode: ordering and bookings are disabled).'
+          : 'Hi! I am the MRCAS Bazaar Assistant. Ask me to find handmade gifts, check prices, book styling services, or track an order.',
       links: [],
     },
   ]);
 
-  const whatsappUrl = buildWhatsAppUrl(
-    WHATSAPP_NUMBER,
-    'Hello MRCAS Bazaar team! I would like to enquire about a handmade product or service.'
-  );
+  const whatsappUrl = WHATSAPP_NUMBER
+    ? buildWhatsAppUrl(
+        WHATSAPP_NUMBER,
+        'Hello MRCAS Bazaar team! I would like to enquire about a handmade product or service.'
+      )
+    : '';
 
   const handleQuery = (queryText) => {
     const q = queryText.trim();
@@ -38,12 +47,22 @@ export default function FloatingActions() {
     let links = [];
 
     if (lower.includes('track') || lower.includes('order')) {
-      replyText = 'You can track any order using your Order ID (e.g. MB-2612-0001) and mobile number.';
-      links = [{ label: 'Open Track Order', to: '/track-order' }];
+      if (purchasesDisabled) {
+        replyText = 'Order tracking and checkout are temporarily unavailable during this preview.';
+        links = [{ label: 'Browse All Products', to: '/shop' }];
+      } else {
+        replyText = 'You can track any order using your Order ID (e.g. MB-2612-0001) and mobile number.';
+        links = [{ label: 'Open Track Order', to: '/track-order' }];
+      }
     } else if (lower.includes('custom')) {
-      replyText =
-        'Want custom colours or motifs? Submit a Custom Order request and our CDFT students will reply with a sketch and quote.';
-      links = [{ label: 'Request Custom Piece', to: '/custom-order' }];
+      if (submissionsDisabled) {
+        replyText = 'Custom order submissions are temporarily unavailable during this preview.';
+        links = [{ label: 'Browse All Products', to: '/shop' }];
+      } else {
+        replyText =
+          'Want custom colours or motifs? Submit a Custom Order request and our CDFT students will reply with a sketch and quote.';
+        links = [{ label: 'Request Custom Piece', to: '/custom-order' }];
+      }
     } else if (
       lower.includes('mehandi') ||
       lower.includes('nail') ||
@@ -51,9 +70,15 @@ export default function FloatingActions() {
       lower.includes('pleat') ||
       lower.includes('service')
     ) {
-      replyText =
-        'You can book Mehandi, Nail Art, Hair-do, or Saree Pre-pleating on campus or at your venue in Madurai.';
-      links = [{ label: 'Book a Service Slot', to: '/services' }];
+      if (submissionsDisabled) {
+        replyText =
+          'You can browse our Mehandi, Nail Art, Hair-do, and Saree Pre-pleating services in read-only preview mode. Bookings are temporarily disabled.';
+        links = [{ label: 'View Services', to: '/services' }];
+      } else {
+        replyText =
+          'You can book Mehandi, Nail Art, Hair-do, or Saree Pre-pleating on campus or at your venue in Madurai.';
+        links = [{ label: 'Book a Service Slot', to: '/services' }];
+      }
     } else {
       const budgetMatch = lower.match(/under\s*₹?\s*(\d+)/);
       const maxPrice = budgetMatch ? Number(budgetMatch[1]) : null;
@@ -75,10 +100,12 @@ export default function FloatingActions() {
           to: `/product/${item.slug}`,
         }));
       } else {
-        replyText = `I couldn't find an exact match for "${q}". Browse our full catalog or request a custom piece!`;
+        replyText = submissionsDisabled
+          ? `I couldn't find an exact match for "${q}". Browse our full catalog!`
+          : `I couldn't find an exact match for "${q}". Browse our full catalog or request a custom piece!`;
         links = [
           { label: 'Browse All Products', to: '/shop' },
-          { label: 'Request Custom Order', to: '/custom-order' },
+          ...(!submissionsDisabled ? [{ label: 'Request Custom Order', to: '/custom-order' }] : []),
         ];
       }
     }
@@ -148,7 +175,7 @@ export default function FloatingActions() {
 
           {/* Quick Chips */}
           <div className="px-3 py-2 bg-porcelain border-t border-sand flex gap-1.5 overflow-x-auto no-scrollbar">
-            {QUICK_PROMPTS.map((prompt) => (
+            {quickPrompts.map((prompt) => (
               <button
                 key={prompt}
                 type="button"
@@ -198,16 +225,18 @@ export default function FloatingActions() {
           <Bot className="h-5 w-5" />
         </button>
 
-        <a
-          href={whatsappUrl}
-          target="_blank"
-          rel="noreferrer"
-          aria-label="Chat on WhatsApp"
-          title="Customer chat on WhatsApp"
-          className="h-11 w-11 md:h-12 md:w-12 rounded-full bg-cobalt hover:bg-midnight text-white shadow-sm flex items-center justify-center transition-transform hover:scale-105"
-        >
-          <MessageCircle className="h-5 w-5" />
-        </a>
+        {whatsappUrl && (
+          <a
+            href={whatsappUrl}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="Chat on WhatsApp"
+            title="Customer chat on WhatsApp"
+            className="h-11 w-11 md:h-12 md:w-12 rounded-full bg-cobalt hover:bg-midnight text-white shadow-sm flex items-center justify-center transition-transform hover:scale-105"
+          >
+            <MessageCircle className="h-5 w-5" />
+          </a>
+        )}
       </div>
     </>
   );

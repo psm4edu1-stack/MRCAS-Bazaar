@@ -14,7 +14,6 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
-import { useToast } from '../../context/ToastContext';
 import { WHATSAPP_NUMBER } from '../../config/constants';
 import { buildWhatsAppUrl, formatINR } from '../../utils/formatters';
 import SmartImage from '../../components/common/SmartImage';
@@ -79,7 +78,7 @@ function ProductGallery({ product }) {
     }}>
       <div className="relative aspect-square overflow-hidden rounded-xl border border-sand bg-white">
         {photos.length ? slides(main, false) : <SmartImage className="size-full" alt={product.name} />}
-        <WishlistButton product={product} />
+        {import.meta.env.VITE_STAGING_PREVIEW !== 'true' && <WishlistButton product={product} />}
       </div>
       {images.size > 1 && (
         <div className="mt-3 flex flex-wrap gap-3">
@@ -110,8 +109,16 @@ function ProductGallery({ product }) {
 export default function ProductDetailPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
-  const { products, dataMode, backendError, reviews, addToCart, makers } = useStore();
-  const { showToast } = useToast();
+  const {
+    products,
+    dataMode,
+    backendError,
+    reviews,
+    addToCart,
+    makers,
+    purchasesDisabled,
+    submissionsDisabled,
+  } = useStore();
 
   const product = products.find((p) => p.slug === slug);
 
@@ -180,7 +187,6 @@ export default function ProductDetailPage() {
       selectedColour,
       personalisationNote,
     });
-    showToast(`Added ${qty} Ã— "${product.name}" to your cart`);
   };
 
   return (
@@ -304,7 +310,7 @@ export default function ProductDetailPage() {
           )}
 
           {/* Optional Personalisation */}
-          {!isService && (
+          {!isService && !purchasesDisabled && (
             <div>
               <label
                 htmlFor="personalisation"
@@ -326,73 +332,94 @@ export default function ProductDetailPage() {
           {/* Quantity + CTAs */}
           {isService ? (
             <div className="pt-2 space-y-3">
-              <button
-                type="button"
-                onClick={() =>
-                  navigate(`/services?service=${encodeURIComponent(product.subcategory)}`)
-                }
-                className="w-full py-3.5 rounded-xl bg-midnight hover:bg-deep-navy text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
-              >
-                <Calendar className="h-4 w-4" /> Book this service slot
-              </button>
-              <a
-                href={whatsappHref}
-                target="_blank"
-                rel="noreferrer"
-                className="w-full py-3.5 rounded-xl bg-porcelain border border-sand hover:bg-sand text-midnight text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
-              >
-                <MessageCircle className="h-4 w-4" /> Enquire on WhatsApp
-              </a>
+              {submissionsDisabled ? (
+                <div className="rounded-xl bg-amber-50 border border-amber-200 p-4 text-xs sm:text-sm text-amber-900">
+                  Service booking is temporarily unavailable during this staging preview.
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate(`/services?service=${encodeURIComponent(product.subcategory)}`)
+                  }
+                  className="w-full py-3.5 rounded-xl bg-midnight hover:bg-deep-navy text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Calendar className="h-4 w-4" /> Book this service slot
+                </button>
+              )}
+              {!purchasesDisabled && WHATSAPP_NUMBER && (
+                <a
+                  href={whatsappHref}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-full py-3.5 rounded-xl bg-porcelain border border-sand hover:bg-sand text-midnight font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
+                >
+                  <MessageCircle className="h-4 w-4" /> Enquire on WhatsApp
+                </a>
+              )}
             </div>
           ) : (
             <div className="pt-2 space-y-3">
-              <div className="flex flex-col sm:flex-row gap-3">
-                {/* Quantity Stepper */}
-                <div className="inline-flex items-center justify-between border border-sand rounded-xl px-2 py-1.5 sm:w-36 bg-porcelain">
-                  <button
-                    type="button"
-                    onClick={() => setQty((q) => Math.max(1, q - 1))}
-                    className="p-1.5 rounded-lg hover:bg-ivory text-charcoal"
-                    aria-label="Decrease quantity"
-                  >
-                    <Minus className="h-4 w-4" />
-                  </button>
-                  <span className="font-semibold text-sm text-midnight">{qty}</span>
-                  <button
-                    type="button"
-                    onClick={() => setQty((q) => Math.min(20, q + 1))}
-                    className="p-1.5 rounded-lg hover:bg-ivory text-charcoal"
-                    aria-label="Increase quantity"
-                  >
-                    <Plus className="h-4 w-4" />
-                  </button>
+              {purchasesDisabled ? (
+                <div className="rounded-xl bg-amber-50 border border-amber-200 p-4 text-xs sm:text-sm text-amber-900">
+                  Purchasing, cart, checkout, and custom order requests are temporarily unavailable
+                  during this private staging preview.
                 </div>
+              ) : (
+                <>
+                  <div className="flex flex-col sm:flex-row gap-3">
+                    {/* Quantity Stepper */}
+                    <div className="inline-flex items-center justify-between border border-sand rounded-xl px-2 py-1.5 sm:w-36 bg-porcelain">
+                      <button
+                        type="button"
+                        onClick={() => setQty((q) => Math.max(1, q - 1))}
+                        className="p-1.5 rounded-lg hover:bg-ivory text-charcoal"
+                        aria-label="Decrease quantity"
+                      >
+                        <Minus className="h-4 w-4" />
+                      </button>
+                      <span className="font-semibold text-sm text-midnight">{qty}</span>
+                      <button
+                        type="button"
+                        onClick={() => setQty((q) => Math.min(20, q + 1))}
+                        className="p-1.5 rounded-lg hover:bg-ivory text-charcoal"
+                        aria-label="Increase quantity"
+                      >
+                        <Plus className="h-4 w-4" />
+                      </button>
+                    </div>
 
-                {/* Add to Cart */}
-                <button
-                  type="button"
-                  disabled={isOutOfStock} onClick={handleAddToCart}
-                  className="flex-1 py-3.5 px-6 rounded-xl bg-midnight hover:bg-deep-navy text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-sm transition-colors"
+                    {/* Add to Cart */}
+                    <button
+                      type="button"
+                      disabled={isOutOfStock} onClick={handleAddToCart}
+                      className="flex-1 py-3.5 px-6 rounded-xl bg-midnight hover:bg-deep-navy text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-sm transition-colors"
+                    >
+                      <ShoppingBag className="h-4 w-4" /> Add to cart
+                    </button>
+                  </div>
+
+                  {WHATSAPP_NUMBER && (
+                    <a
+                      href={whatsappHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="w-full py-3.5 rounded-xl bg-porcelain border border-sand hover:bg-sand text-midnight font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
+                    >
+                      <MessageCircle className="h-4 w-4" /> Order on WhatsApp
+                    </a>
+                  )}
+                </>
+              )}
+
+              {!submissionsDisabled && (
+                <Link
+                  to="/custom-order"
+                  className="inline-block text-sm font-semibold text-midnight hover:underline"
                 >
-                  <ShoppingBag className="h-4 w-4" /> Add to cart
-                </button>
-              </div>
-
-              <a
-                href={whatsappHref}
-                target="_blank"
-                rel="noreferrer"
-                className="w-full py-3.5 rounded-xl bg-porcelain border border-sand hover:bg-sand text-midnight text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
-              >
-                <MessageCircle className="h-4 w-4" /> Order on WhatsApp
-              </a>
-
-              <Link
-                to="/custom-order"
-                className="inline-block text-sm font-semibold text-midnight hover:underline"
-              >
-                Want a different design? Request a custom piece
-              </Link>
+                  Want a different design? Request a custom piece
+                </Link>
+              )}
             </div>
           )}
 
@@ -445,7 +472,7 @@ export default function ProductDetailPage() {
           {activeTab === 'shipping' && (
             <p>
               Free campus pick-up is available at the MRCAS CDFT Department Studio during working
-              hours (9:30 AM â€“ 4:00 PM). Local delivery across Madurai is charged at a flat â‚¹60
+              hours (9:30 AM – 4:00 PM). Local delivery across Madurai is charged at a flat ₹60
               courier fee. Because items are handcrafted, custom orders are non-returnable unless
               damaged on arrival.
             </p>

@@ -1,7 +1,9 @@
 ﻿import { Link } from 'react-router-dom';
 import { Mail, MapPin, Phone } from 'lucide-react';
+import { useStore } from '../../context/StoreContext';
 
 export default function Footer() {
+  const { purchasesDisabled, submissionsDisabled } = useStore();
   return (
     <footer id="contact" className="bg-deep-navy text-ivory pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10">
@@ -15,9 +17,6 @@ export default function Footer() {
               decoding="async"
             />
           </div>
-          <p className="text-sm leading-relaxed text-ivory max-w-xs">
-            A curated student marketplace celebrating handmade craft, creativity, and entrepreneurship from Madurai.
-          </p>
           <p className="text-xs text-ivory flex items-start gap-2">
             <MapPin className="h-4 w-4 shrink-0 mt-0.5 text-crimson-tint" />
             Pamban Swamy Nagar, Thiruparankundram, Madurai 625005
@@ -47,9 +46,13 @@ export default function Footer() {
             <li><Link to="/" className="hover:text-champagne transition-colors">Home</Link></li>
             <li><Link to="/shop" className="hover:text-champagne transition-colors">Shop Collection</Link></li>
             <li><Link to="/services" className="hover:text-champagne transition-colors">Services</Link></li>
-            <li><Link to="/custom-order" className="hover:text-champagne transition-colors">Custom Order</Link></li>
+            {!submissionsDisabled && (
+              <li><Link to="/custom-order" className="hover:text-champagne transition-colors">Custom Order</Link></li>
+            )}
             <li><Link to="/about" className="hover:text-champagne transition-colors">About &amp; Makers</Link></li>
-            <li><Link to="/track-order" className="hover:text-champagne transition-colors">Track Order</Link></li>
+            {!purchasesDisabled && (
+              <li><Link to="/track-order" className="hover:text-champagne transition-colors">Track Order</Link></li>
+            )}
           </ul>
         </div>
 

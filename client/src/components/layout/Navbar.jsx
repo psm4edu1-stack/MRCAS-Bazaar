@@ -12,7 +12,7 @@ const NAV_ITEMS = [
 ];
 
 export default function Navbar({ activePath, headerRef }) {
-  const { cartCount, wishlistCount } = useStore();
+  const { cartCount, wishlistCount, purchasesDisabled, stagingPreview } = useStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const navigate = useNavigate();
@@ -93,39 +93,43 @@ export default function Navbar({ activePath, headerRef }) {
         </form>
 
         <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
-          <Link
-            to="/wishlist"
-            className="relative p-2 rounded-md text-midnight/80 hover:text-midnight hover:bg-cocoa/5 transition-colors outline-none focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-antique"
-            aria-label="Wishlist"
-            title="Wishlist"
-          >
-            <Heart className="h-[18px] w-[18px] sm:h-[19px] sm:w-[19px]" strokeWidth={1.6} />
-            {wishlistCount > 0 && (
-              <span className="absolute top-0.5 right-0.5 min-w-[1rem] h-4 px-1 rounded-full bg-gold text-midnight text-[10px] font-semibold flex items-center justify-center ring-2 ring-porcelain">
-                {wishlistCount}
-              </span>
-            )}
-          </Link>
+          {!stagingPreview && (
+            <Link
+              to="/wishlist"
+              className="relative p-2 rounded-md text-midnight/80 hover:text-midnight hover:bg-cocoa/5 transition-colors outline-none focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-antique"
+              aria-label="Wishlist"
+              title="Wishlist"
+            >
+              <Heart className="h-[18px] w-[18px] sm:h-[19px] sm:w-[19px]" strokeWidth={1.6} />
+              {wishlistCount > 0 && (
+                <span className="absolute top-0.5 right-0.5 min-w-[1rem] h-4 px-1 rounded-full bg-gold text-midnight text-[10px] font-semibold flex items-center justify-center ring-2 ring-porcelain">
+                  {wishlistCount}
+                </span>
+              )}
+            </Link>
+          )}
 
-          <Link
-            to="/cart"
-            className="relative p-2 rounded-md text-midnight/80 hover:text-midnight hover:bg-cocoa/5 transition-colors outline-none focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-antique"
-            aria-label="Shopping cart"
-            title="Shopping cart"
-          >
-            <ShoppingBag className="h-[18px] w-[18px] sm:h-[19px] sm:w-[19px]" strokeWidth={1.6} />
-            {cartCount > 0 && (
-              <span className="absolute top-0.5 right-0.5 min-w-[1rem] h-4 px-1 rounded-full bg-gold text-midnight text-[10px] font-semibold flex items-center justify-center ring-2 ring-porcelain">
-                {cartCount}
-              </span>
-            )}
-          </Link>
+          {!purchasesDisabled && (
+            <Link
+              to="/cart"
+              className="relative p-2 rounded-md text-midnight/80 hover:text-midnight hover:bg-cocoa/5 transition-colors outline-none focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-antique"
+              aria-label="Shopping cart"
+              title="Shopping cart"
+            >
+              <ShoppingBag className="h-[18px] w-[18px] sm:h-[19px] sm:w-[19px]" strokeWidth={1.6} />
+              {cartCount > 0 && (
+                <span className="absolute top-0.5 right-0.5 min-w-[1rem] h-4 px-1 rounded-full bg-gold text-midnight text-[10px] font-semibold flex items-center justify-center ring-2 ring-porcelain">
+                  {cartCount}
+                </span>
+              )}
+            </Link>
+          )}
 
           <Link
             to="/account"
             className="p-2 rounded-md text-midnight/80 hover:text-midnight hover:bg-cocoa/5 transition-colors outline-none focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-antique"
             aria-label="User profile and account"
-            title="Account & orders"
+            title="Account"
           >
             <User className="h-[18px] w-[18px] sm:h-[19px] sm:w-[19px]" strokeWidth={1.6} />
           </Link>
@@ -184,13 +188,15 @@ export default function Navbar({ activePath, headerRef }) {
             </nav>
 
             <div className="pt-4 border-t border-white/15 space-y-1">
-              <Link
-                to="/track-order"
-                onClick={() => setDrawerOpen(false)}
-                className="block text-sm text-soft-sand hover:text-white px-3 py-2.5 rounded-md hover:bg-white/5"
-              >
-                Track Order
-              </Link>
+              {!purchasesDisabled && (
+                <Link
+                  to="/track-order"
+                  onClick={() => setDrawerOpen(false)}
+                  className="block text-sm text-soft-sand hover:text-white px-3 py-2.5 rounded-md hover:bg-white/5"
+                >
+                  Track Order
+                </Link>
+              )}
               <Link
                 to="/account"
                 onClick={() => setDrawerOpen(false)}

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { requireRole } from '../middleware/authorize.js';
+import { blockPurchases, isPurchasesDisabled } from '../middleware/previewGuard.js';
 import { PERMISSIONS as roles } from '../config/roles.js';
 import { env } from '../config/env.js';
 import { appendAuditLog } from '../store/demoStore.js';
@@ -85,6 +86,14 @@ function save(schema,action) {
       fail(issue.path.join('.') + ': ' + issue.message);
     }
     const { images, version, ...fields } = parsed.data;
+    if (
+      old &&
+      isPurchasesDisabled() &&
+      fields.stockQty !== undefined &&
+      fields.stockQty !== old.stockQty
+    ) {
+      fail('Inventory changes are temporarily unavailable during this preview.', 503);
+    }
     if (version && version !== old?.updatedAt) fail('Product changed. Reload before saving.',409);
     const now = new Date().toISOString();
     const p = { id:randomUUID(), createdAt:now, status:'draft', sizes:[], colours:[], images:[],
@@ -131,7 +140,7 @@ router.post('/',requireRole(...roles.CREATE_PRODUCT),upload,save(productUpdateSc
 router.patch('/:id',requireRole(...roles.EDIT_PRODUCT_CORE),upload,save(productUpdateSchema,'PRODUCT_UPDATED'));
 router.patch('/:id/media',requireRole(...roles.MANAGE_MEDIA),upload,save(productMediaUpdateSchema,'MEDIA_UPDATED'));
 router.patch('/:id/seo',requireRole(...roles.MANAGE_SEO_BESTSELLER),save(productSeoUpdateSchema,'SEO_UPDATED'));
-router.patch('/:id/stock',requireRole(...roles.MANAGE_INVENTORY),save(stockUpdateSchema,'STOCK_UPDATED'));
+router.patch('/:id/stock',blockPurchases,requireRole(...roles.MANAGE_INVENTORY),save(stockUpdateSchema,'STOCK_UPDATED'));
 router.patch('/:id/pricing',requireRole(...roles.MANAGE_PRICING),save(pricingUpdateSchema,'PRICE_UPDATED'));
 router.delete('/:id',requireRole(...roles.DELETE_PRODUCT),save(productUpdateSchema.pick({}),'PRODUCT_DELETED'));
 export default router;

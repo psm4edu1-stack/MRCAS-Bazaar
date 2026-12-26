@@ -1,3 +1,4 @@
+import { useCustomerAuth } from '../../context/CustomerAuth';
 import { useState } from 'react';
 import { CheckCircle2, Upload } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
@@ -10,6 +11,7 @@ const CUSTOM_OPTIONS = [
 ];
 
 export default function CustomOrderPage({ embedded = false }) {
+  const { requireLogin } = useCustomerAuth();
   const { submitCustomRequest } = useStore();
   const { showToast } = useToast();
 
@@ -45,7 +47,7 @@ export default function CustomOrderPage({ embedded = false }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (submitting) return;
+    if (submitting || !requireLogin()) return;
     if (!details.trim() || !customerName.trim() || whatsappNumber.replace(/\D/g, '').length < 10) {
       showToast('Please complete description, your name, and a 10-digit WhatsApp number.', 'error');
       return;

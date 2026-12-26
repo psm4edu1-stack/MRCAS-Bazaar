@@ -16,6 +16,8 @@ const envSchema = z.object({
   SUPABASE_ANON_KEY: z.string().optional().default(''),
   SUPABASE_SERVICE_ROLE_KEY: z.string().optional().default(''),
   PAYMENT_MODE: z.enum(['upi_manual', 'gateway']).default('upi_manual'),
+  DISABLE_PURCHASES: z.enum(['true', 'false']).default('false'),
+  DISABLE_SUBMISSIONS: z.enum(['true', 'false']).default('false'),
   // Presentation/demo store is strictly opt-out in development/test and is
   // NEVER allowed in production, regardless of this value.
   ALLOW_DEMO_MODE: z.enum(['true', 'false']).optional(),
@@ -61,6 +63,8 @@ export const env = {
   isProduction,
   allowDemo,
   isSupabaseConfigured,
+  purchasesDisabled: raw.DISABLE_PURCHASES === 'true',
+  submissionsDisabled: raw.DISABLE_SUBMISSIONS === 'true',
   dataMode,
   authMode,
   corsOrigins: raw.CORS_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean),

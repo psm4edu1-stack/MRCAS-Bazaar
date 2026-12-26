@@ -111,6 +111,7 @@ export default function TrackOrderPage() {
           <Search className="h-4 w-4" /> {loading ? 'Checking...' : 'Check status'}
         </button>
 
+        {!import.meta.env.PROD && (
         <div className="pt-2 border-t border-sand flex flex-wrap items-center gap-2 text-xs text-charcoal">
           <span>Sample demo orders:</span>
           {SAMPLE_ORDER_HINTS.map((ord) => (
@@ -128,6 +129,7 @@ export default function TrackOrderPage() {
             </button>
           ))}
         </div>
+        )}
       </form>
 
       {errorMsg && (

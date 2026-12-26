@@ -91,17 +91,6 @@ export default function ShopPage() {
       </div>
 
       <div>
-        <label htmlFor="maker-filter" className="mb-2 block text-sm font-semibold text-midnight">Seller</label>
-        <select id="maker-filter" value={selectedMaker} onChange={(event) => updateParam('maker', event.target.value)}
-          className="w-full rounded-xl border border-gold bg-white px-3 py-2.5 text-sm text-charcoal focus:ring-1 focus:ring-gold">
-          <option value="">All sellers</option>
-          {makers.filter((maker) => products.some((product) => product.makerId === maker.id && product.categorySlug !== 'services')).map((maker) => (
-            <option key={maker.id} value={maker.id}>{maker.name}</option>
-          ))}
-        </select>
-      </div>
-
-      <div>
         <h3 className="mb-3 text-sm font-semibold text-midnight">Availability</h3>
         <label className="flex cursor-pointer items-center gap-2.5 text-sm text-charcoal">
           <input type="checkbox" checked={readyOnly} onChange={(event) => updateParam('availability', event.target.checked ? 'ready' : '')} className="h-4 w-4 accent-gold" />

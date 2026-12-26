@@ -14,8 +14,7 @@ export default function CartCheckoutPage() {
     updateCartQty,
     removeFromCart,
     validateCoupon,
-    placeOrder,
-  } = useStore();
+    placeOrder, shoppingLoading, shoppingError, retryShopping } = useStore();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -93,6 +92,9 @@ export default function CartCheckoutPage() {
       setSubmitting(false);
     }
   };
+
+  if (shoppingLoading) return <p role="status" className="p-8">Loading your shopping lists...</p>;
+  if (shoppingError) return <div role="alert" className="p-8">{shoppingError} <button onClick={retryShopping}>Retry</button></div>;
 
   if (cart.length === 0) {
     return (
@@ -366,8 +368,8 @@ export default function CartCheckoutPage() {
               <div className="text-xs text-amber-900 space-y-1">
                 <p className="font-semibold">Demo Payment Confirmation Only</p>
                 <p>
-                  Orders are saved directly to the shared backend store and appear immediately in
-                  the Admin Portal (`http://localhost:5174`). No real payment is charged.
+                  Orders are saved to the configured backend store and appear in the Admin Portal.
+                  No real payment is charged.
                 </p>
               </div>
             </div>
