@@ -126,7 +126,9 @@ if 'if(el)resize.observe(el);' not in nav_text:
     nav_text = nav_text.replace('resize.observe(el);', 'if(el)resize.observe(el);')
     nav.write_text(nav_text, encoding='utf8')
 
-# Always regenerate optimized WebP image assets from the untouched backup / originals
+# UI verification can reuse the existing optimized images.
+if '--ui-only' in sys.argv:
+    sys.exit(0)
 res = subprocess.run(['node', str(base / 'optimize-images.mjs')], cwd=base)
 if res.returncode != 0:
     sys.exit(res.returncode)

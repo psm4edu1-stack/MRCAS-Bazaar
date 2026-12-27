@@ -15,6 +15,18 @@ export default function Navbar({ activePath, headerRef }) {
   const { dataMode,cartCount, wishlistCount } = useStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
+  useEffect(()=>{
+    if (!drawerOpen) return;
+    const trigger = document.activeElement;
+    const close = document.querySelector('[aria-label="Close navigation menu"]');
+    close?.focus();
+    const escape = e => { if(e.key==='Escape') setDrawerOpen(false); };
+    document.addEventListener('keydown', escape);
+    return ()=>{
+      document.removeEventListener('keydown', escape);
+      trigger?.focus({preventScroll:true});
+    };
+  },[drawerOpen]);
   const navigate = useNavigate();
   const {search}=useLocation();
   useEffect(()=>setSearchQuery(new URLSearchParams(search).get('q') || ''),[search]);
@@ -60,7 +72,7 @@ export default function Navbar({ activePath, headerRef }) {
             type="button"
             onClick={() => setDrawerOpen(true)}
             className="md:hidden p-2 -ml-1 rounded-md text-midnight hover:bg-cocoa/5 transition-colors shrink-0 outline-none focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-antique"
-            aria-label="Open navigation menu"
+            aria-expanded={drawerOpen} aria-label="Open navigation menu"
           >
             <Menu className="h-5 w-5" />
           </button>
@@ -91,7 +103,7 @@ export default function Navbar({ activePath, headerRef }) {
           <input type="search" enterKeyHint="search" aria-label="Search the collection"
             value={searchQuery} onChange={event => setSearchQuery(event.target.value)}
             placeholder="Search for Products, Brands and More"
-            className="h-10 w-full rounded-full border border-gold/50 bg-white pl-10 pr-3 text-base text-midnight placeholder:text-[13px] placeholder:text-midnight/65 focus:border-gold md:h-11 md:text-sm" />
+            className="h-11 w-full rounded-full border border-gold/50 bg-white pl-10 pr-3 text-base text-midnight placeholder:text-[13px] placeholder:text-midnight/65 focus:border-gold md:h-11 md:text-sm" />
         </form>
 
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 pr-0.5">

@@ -413,3 +413,24 @@ body { background:#fff; }
 .market-action:disabled {opacity:.6;cursor:wait}
 html:has(dialog[open]),body:has([aria-label="Mobile navigation"],[aria-label="Filter products"]) {overflow:hidden}
 @media(prefers-reduced-motion: reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Keyboard and touch affordances shared by customer routes and booking portals. */
+:where(main,footer) :is(a,button,input,textarea,select,summary) {
+  scroll-margin-block-start:calc(var(--nav-height,112px) + 12px);
+}
+:is(a,button,input,textarea,select,summary,[tabindex]):focus-visible {
+  outline:3px solid var(--color-midnight);outline-offset:3px;
+  box-shadow:0 0 0 3px white;
+}
+footer :is(a,button):focus-visible {outline-color:white;outline-offset:1px}
+:is(.market-action,.market-field) {min-height:44px;border-radius:6px}
+.market-label {line-height:1.45;min-width:0}
+dialog .market-field {font-size:1rem;min-width:0}
+dialog [role=alert] {font-weight:600;line-height:1.5}
+dialog button[aria-label], dialog button[type=button] {min-width:44px;min-height:44px}
+:is(button,.button,.market-action):disabled {cursor:not-allowed;opacity:.72}
+button[aria-busy=true] {cursor:progress}
+@media(hover:hover){
+  :is(.button,.market-action):not(:disabled):hover {text-decoration:underline;text-underline-offset:3px}
+}
+:is(.button,.market-action):not(:disabled):active {box-shadow:inset 0 0 0 2px currentColor}

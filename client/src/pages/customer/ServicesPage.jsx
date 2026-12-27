@@ -25,8 +25,10 @@ function Booking({service,close}) {
   useEffect(()=>{title.current.focus();dialog.current.scrollTop=0},[step]);
   function field(name,label,type='text',props={}) {
     return <label className="market-label">{label}
-      <input className="market-field" type={type} required value={form[name]} {...props}
+      <input className="market-field" type={type} required name={name}
+        aria-describedby={name==='phone'?'booking-phone-hint':undefined} value={form[name]} {...props}
         onChange={e=>setForm({...form,[name]:e.target.value})}/>
+      {name==='phone' && <span id="booking-phone-hint" className="block mt-1 text-sm font-normal">10 digits, with or without +91</span>}
     </label>;
   }
   async function submit(event) {
@@ -35,7 +37,7 @@ function Booking({service,close}) {
     setError('');
     if(!user) return navigate('/login',{state:{from:'/services?book='+service.id,message:'Sign in to request a campus appointment.'}});
     if(step===2){
-      if(form.customerName.trim().length<2)return setError('Please enter your full name.');
+      if(form.customerName.trim().length<2)return setError('Enter at least two letters for your full name.');
       if(blockedDates.some(d=>d.date===form.eventDate))return setError('This date is unavailable. Choose another day.');
       if(Date.parse(form.eventDate+'T'+form.timeSlot+':00+05:30')<=Date.now())return setError('Choose a future time in India.');
     }
@@ -70,6 +72,7 @@ function Booking({service,close}) {
           <p className="text-sm">Campus appointment. Final pricing and availability are confirmed by the styling team.</p>
         </>}
         {step===2 && <div className="grid gap-4 sm:grid-cols-2">
+          <p className="sm:col-span-2 text-sm">All fields are required except additional requirements.</p>
           {field('customerName','Full name','text',{autoComplete:'name',minLength:2,maxLength:100})}
           {field('phone','Contact number','tel',{autoComplete:'tel',pattern:'(\\+91)?[6-9][0-9]{9}',title:'Indian mobile number, 10 digits with optional +91'})}
           <div className="sm:col-span-2">{field('email','Email address','email',{autoComplete:'email',maxLength:254})}</div>

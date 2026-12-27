@@ -66,7 +66,7 @@ try {
   await p.waitForURL('**/about');
 
   // 2. Responsive checks across 1440, 1024, 768, 390, 360
-  for (const width of [1440, 1024, 768, 390, 360]) {
+  for (const width of [1920, 1440, 1280, 1024, 768, 430, 390, 360]) {
     await p.setViewportSize({ width, height: 850 });
     await p.waitForTimeout(150);
     const [scrollW, cols] = await p.evaluate(() => [
@@ -246,6 +246,11 @@ try {
   // Test mobile hamburger menu
   await click('.menu');
   await l('nav.open').waitFor();
+  await l('nav.open a').first().focus();
+  await p.keyboard.press('Escape');
+  await l('nav.open').waitFor({state:'hidden'});
+  assert(await l('.menu').evaluate(e=>e===document.activeElement));
+  await click('.menu');
   await click('.menu');
 
   // Check customer menu and clear isolated test data

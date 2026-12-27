@@ -85,10 +85,11 @@ export default function Creation({ product: p }) {
             <button
               type="button"
               className="button primary"
+              aria-busy={saving}
               disabled={!limit || saving}
               onClick={handleAdd}
             >
-              Add to Cart
+              {saving ? 'Adding...' : 'Add to Cart'}
             </button>
           )}
         </div>
