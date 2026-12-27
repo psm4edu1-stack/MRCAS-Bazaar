@@ -137,11 +137,13 @@ export const customRequestUpdateSchema = z.object({
 
 export const bookingUpdateSchema = z.object({
   status: z.enum(BOOKING_STATUSES).optional(),
-  eventDate: dateString.optional(),
+  eventDate: z.string().date().optional(),
   timeSlot: z.string().trim().min(2).max(80).optional(),
 });
 
 export const serviceSchema = z.object({
+  durationMinutes:z.number().int().min(1).max(1440).nullable().optional(),
+  demo: z.boolean().optional(),
   name: z.string().trim().min(2).max(80),
   description: z.string().trim().min(1).max(1200),
   startingPrice: z.number().finite().nonnegative().nullable().optional(),

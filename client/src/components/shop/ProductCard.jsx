@@ -1,20 +1,17 @@
 import { Link } from 'react-router-dom';
 import { Heart, ShoppingCart } from 'lucide-react';
-import SmartImage from '../common/SmartImage';
+import CardGallery from './CardGallery';
 import { formatINR } from '../../utils/formatters';
 import { useStore } from '../../context/StoreContext';
-import { useToast } from '../../context/ToastContext';
 
 export function WishlistButton({ product }) {
   const { toggleWishlist, isWishlisted } = useStore();
-  const { showToast } = useToast();
   const wishlisted = isWishlisted(product.id);
 
   const handleWishlist = (e) => {
     e.preventDefault();
     e.stopPropagation();
     toggleWishlist(product.id);
-    showToast(wishlisted ? `Removed from wishlist` : `Saved "${product.name}" to wishlist`);
   };
 
   return (
@@ -32,13 +29,12 @@ export function WishlistButton({ product }) {
 
 export default function ProductCard({ product }) {
   const { addToCart, makers } = useStore();
-  const { showToast } = useToast();
 
   const maker = makers.find((m) => m.id === product.makerId && m.consentGiven === true);
   const isService = product.type === 'service';
   const isOutOfStock = product.type === 'ready' && Number(product.stockQty) <= 0;
 
-  let badgeLabel = 'Ready to ship';
+  let badgeLabel = product.readOnly ? 'Preview' : 'Ready to ship';
   let badgeClass = 'bg-porcelain text-midnight border-sand';
   if (isService) {
     badgeLabel = 'Bookable Service';
@@ -55,20 +51,11 @@ export default function ProductCard({ product }) {
     e.preventDefault();
     e.stopPropagation();
     addToCart(product, { qty: 1 });
-    showToast(`Added "${product.name}" to cart`);
   };
 
   return (
-    <article className="product-tile group relative aspect-square w-full min-w-0 bg-porcelain border border-sand rounded-sm overflow-hidden hover:shadow-panel hover:border-cobalt/40 transition-shadow flex flex-col">
-      <Link to={`/product/${product.slug}`} className="relative block min-h-0 flex-1 overflow-hidden bg-ivory">
-        <SmartImage
-          src={product.image}
-          thumbnail={product.images?.[0]?.thumbnail}
-          alt={product.images?.[0]?.alt || product.name}
-          fallbackLabel={product.category}
-          className="w-full h-full object-contain transition-transform duration-300"
-        />
-      </Link>
+    <article className="product-tile group relative h-full w-full min-w-0 bg-porcelain border border-sand rounded-sm overflow-hidden hover:shadow-panel hover:border-cobalt/40 transition-shadow flex flex-col">
+      <CardGallery product={product} />
       {product.originalPrice > product.price ? (
         <span className="offer-badge pointer-events-none absolute top-2 left-1.5 rounded-sm border border-gold bg-ivory px-1.5 py-1 text-[9px] sm:text-xs font-semibold text-midnight">
           {product.discountPercent || '<0.01'}% OFF
@@ -76,7 +63,7 @@ export default function ProductCard({ product }) {
       ) : <span className={`hidden sm:block pointer-events-none absolute top-2.5 left-2.5 max-w-[calc(100%-3.75rem)] truncate px-2.5 py-1 rounded-sm text-[9px] sm:text-[10px] font-semibold border ${badgeClass}`}>
           {badgeLabel}
         </span>}
-      <WishlistButton product={product} />
+      {!product.readOnly && <WishlistButton product={product} />}
 
       <div className="tile-caption">
         <div>
@@ -97,7 +84,9 @@ export default function ProductCard({ product }) {
             {isService && <span className="hidden sm:inline text-[10px] text-charcoal ml-1">onwards</span>}
           </div>
 
-          {isService ? (
+          {product.readOnly ? (
+            <Link to={`/product/${product.slug}`} className="px-3 py-2 rounded-md bg-cobalt text-white text-xs font-semibold">View</Link>
+          ) : isService ? (
             <Link
               to={`/services?service=${encodeURIComponent(product.subcategory || product.name)}`}
               className="px-3 py-2 rounded-sm bg-ivory text-midnight hover:bg-midnight hover:text-white text-[10px] sm:text-xs font-semibold transition-colors whitespace-nowrap"

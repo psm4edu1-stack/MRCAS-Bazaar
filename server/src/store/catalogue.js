@@ -1,4 +1,5 @@
 import { supabaseAdmin as db } from '../config/supabase.js';
+import { services, blockedDates } from './market.js';
 import { env } from '../config/env.js';
 import { appendAuditLog, getDemoStore, saveDemoStore } from './demoStore.js';
 
@@ -25,6 +26,7 @@ async function rows(table, select, published, includeDeleted = false) {
       query = query.is('deleted_at', null);
       if (published) query = query.eq('status', 'active');
     }
+    if (query.abortSignal) query=query.abortSignal(AbortSignal.timeout(18000));
     const { data, error } = await query;
     if (error) fail('Catalogue unavailable. Check Supabase migrations and connectivity.', 503);
     result.push(...data);
@@ -42,7 +44,8 @@ export async function catalogue(published = false) {
     rows('products', '*,product_media(*)', published),
     rows('categories', '*'), rows('makers', '*'),
   ]);
-  const categories = cats.map(c => mapCategory(c,cats));
+  const visible = published ? cats.filter(c => c.is_active) : cats;
+  const categories = visible.map(c => mapCategory(c,visible));
   const makers = people.map(mapMaker);
   const products = records.map(row => {
     const p = Object.fromEntries(Object.entries(columns).map(([key,col]) => [key,row[col]]));
@@ -61,12 +64,21 @@ export async function catalogue(published = false) {
       startDate:row.offer_start_date, endDate:row.offer_end_date };
     return p;
   });
+  // The server client bypasses RLS. Match the publication rules even for direct slug reads.
+  if (published) {
+    const active = new Set(categories.map(c => c.id));
+    return { categories, makers:makers.filter(m => m.consentGiven && m.status === 'active')
+      .map(({id,name,department,year,bio,specialty,photoUrl,status,consentGiven})=>
+        ({id,name,department,year,bio,specialty,photoUrl,status,consentGiven})),
+      products:products.filter(p => active.has(p.categoryId)) };
+  }
   return { products, categories, makers };
 }
 
 export async function adminCatalogue(req,res,next) {
   try {
-    req.catalogue = { ...getDemoStore(), ...await catalogue() };
+    const data = await catalogue();
+    req.catalogue = db ? data : { ...getDemoStore(), ...data };
     next();
   } catch (err) { next(err); }
 }
@@ -75,7 +87,11 @@ export async function withCatalogue(req, res, next) {
   try {
     const data = await catalogue(true);
     const consent = new Set(data.makers.filter(m => m.consentGiven && m.status === 'active').map(m => m.id));
-    req.catalogue = { ...getDemoStore(), ...data, products:data.products.map(p => {
+    // No campaign, booking or payment configuration is sourced from the demo store in Supabase mode.
+    const extras = db ? {
+      services:services(), offers:[], banners:[], reviews:[], blockedDates:blockedDates().map(({date})=>({date})), settings:{},
+    } : getDemoStore();
+    req.catalogue = { ...extras, ...data, products:data.products.map(p => {
       const item = { ...p };
       if (!data.makers.some(m => m.name === item.photographerName && consent.has(m.id))) delete item.photographerName;
       if (!consent.has(item.makerId)) {
@@ -161,7 +177,7 @@ export function referenceData(table) {
 // Recheck on DELETE: another admin may have assigned a product since preview.
 export async function categoryAction(req, res, next) {
   try {
-    const store = getDemoStore();
+    const store = db ? null : getDemoStore();
     const records = db ? await rows('categories', '*') : null;
     const categories = db ? records.map(c => mapCategory(c, records)) : store.categories;
     const cat = categories.find(c => c.id === req.params.id);
@@ -173,7 +189,10 @@ export async function categoryAction(req, res, next) {
         .filter(p => p.category_id === cat.id || p.subcategory_id === cat.id)
       : store.products.filter(p => p.categoryId === cat.id || p.subcategoryId === cat.id ||
         p.categorySlug === cat.slug || p.category === cat.name);
-    const promotions = [...store.offers, ...store.banners].filter(b => b.to === '/shop/' + cat.slug);
+    const link = '/shop/' + cat.slug;
+    const promotions = db
+      ? (await rows('banners','id,cta_link')).filter(b => b.cta_link === link)
+      : [...store.offers, ...store.banners].filter(b => b.to === link);
     const reasons = [];
     if (cat.slug === 'services') reasons.push('Services is a protected category.');
     if (products.length) reasons.push(`${products.length} linked product(s), including archived records.`);

@@ -1,0 +1,128 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Minus, Plus, ShieldAlert, ShoppingBag, Tag, Trash2 } from 'lucide-react';
+import { useStore } from '../../context/StoreContext';
+import { useToast } from '../../context/ToastContext';
+import { formatINR } from '../../utils/formatters';
+import SmartImage from '../../components/common/SmartImage';
+
+export default function CartCheckoutPage() {
+  const {cart,cartSubtotal,updateCartQty,removeFromCart,clearCart}=useStore();
+  if (cart.length === 0) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-16 text-center space-y-4">
+        <div className="h-16 w-16 rounded-2xl bg-ivory text-midnight flex items-center justify-center mx-auto">
+          <ShoppingBag className="h-8 w-8" />
+        </div>
+        <h1 className="text-2xl font-semibold text-midnight">Your shopping cart is empty</h1>
+        <p className="text-sm text-charcoal">
+          Explore handmade crafts, bangles, sarees, and gifts made by MRCAS students.
+        </p>
+        <div className="pt-2 flex justify-center gap-3">
+          <Link
+            to="/shop"
+            className="px-6 py-3 rounded-xl bg-midnight hover:bg-deep-navy text-white font-semibold text-sm"
+          >
+            Browse products
+          </Link>
+          <Link
+            to="/services"
+            className="px-6 py-3 rounded-xl border border-sand text-midnight font-semibold text-sm hover:bg-ivory"
+          >
+            Book a service
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-8">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
+        <h1 className="text-2xl sm:text-3xl font-semibold text-midnight">Your cart</h1>
+        <button className="underline" onClick={clearCart}>Clear cart</button>
+            </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        {/* Left: Cart Items + Customer Form */}
+        <div className="lg:col-span-7 space-y-6">
+          <div className="bg-porcelain border border-sand rounded-2xl p-5 space-y-4">
+            <h2 className="font-semibold text-2xl text-midnight">Items in your cart</h2>
+            <div className="divide-y divide-sand">
+              {cart.map((item) => !item.slug ? <p key={item.cartKey}>Item unavailable. <button onClick={()=>removeFromCart(item.cartKey)}>Remove</button></p> : (
+                <div key={item.cartKey} className="py-6 first:pt-0 last:pb-0 flex gap-2 sm:gap-4">
+                  <Link
+                    to={`/product/${item.slug}`}
+                    className="size-16 sm:size-24 rounded-lg overflow-hidden bg-ivory border border-sand shrink-0"
+                  >
+                    <SmartImage
+                      src={item.image}
+                      alt={item.name}
+                      className="w-full h-full object-contain"
+                    />
+                  </Link>
+
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-start justify-between gap-2">
+                      <Link
+                        to={`/product/${item.slug}`}
+                        className="font-semibold text-sm sm:text-base text-midnight hover:underline"
+                      >
+                        {item.name}
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => removeFromCart(item.cartKey)}
+                        className="grid size-10 shrink-0 place-items-center rounded-full text-midnight hover:bg-ivory transition-colors"
+                        aria-label={`Remove ${item.name}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    <p className="text-xs text-charcoal mt-0.5">
+                      {[item.selectedSize, item.selectedColour].filter(Boolean).join(' • ')}
+                    </p>
+                    {item.personalisationNote && (
+                      <p className="text-xs text-midnight mt-0.5">
+                        Note: {item.personalisationNote}
+                      </p>
+                    )}
+
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                      <div className="inline-flex items-center border border-sand rounded-lg">
+                        <button
+                          type="button"
+                          onClick={() => updateCartQty(item.cartKey, item.qty - 1)}
+                          className="grid size-10 place-items-center text-midnight hover:bg-ivory"
+                          aria-label="Decrease quantity"
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </button>
+                        <span className="px-3 text-xs font-semibold text-midnight">{item.qty}</span>
+                        <button
+                          type="button"
+                          onClick={() => updateCartQty(item.cartKey, item.qty + 1)}
+                          className="grid size-10 place-items-center text-midnight hover:bg-ivory"
+                          disabled={item.qty>=item.stockQty} aria-label="Increase quantity"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+
+                      <span className="font-semibold text-sm text-midnight">
+                        {formatINR(item.price * item.qty)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+        </div>
+        <aside className="lg:col-span-5 p-6 border border-sand rounded-xl self-start"><h2 className="font-semibold text-xl">Subtotal {formatINR(cartSubtotal)}</h2><p>Total {formatINR(cartSubtotal)}. Cart and wishlist are saved only in this browser. Checkout is disabled for this demonstration.</p></aside>
+      </div>
+    </div>
+  );
+}

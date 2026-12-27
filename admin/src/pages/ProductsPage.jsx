@@ -5,6 +5,7 @@ import { useAdminAuth } from '../context/AdminAuthContext';
 import { useToast } from '../context/ToastContext';
 import { formatINR } from '../utils/formatters';
 
+import DocumentProducts from './DocumentProducts';
 import ProductPhotos, { submitProduct } from './ProductPhotos';
 
 const numeric = ['price','stockQty','compareAtPrice','leadTimeDays'];
@@ -91,7 +92,7 @@ export default function ProductsPage() {
       setProducts(data.products);
       setCategories(data.categories.filter(c => c.slug !== 'services' && !c.parentId));
       setMakers(data.makers);
-      setConfig({mode:data.mode,maxBytes:data.maxBytes});
+      setConfig({mode:data.mode,maxBytes:data.maxBytes,documentReview:data.documentReview});
       setLoad('');
     } catch (err) {
       setLoad(err.message);
@@ -133,6 +134,21 @@ export default function ProductsPage() {
     if (duplicate) Object.assign(values,{name:p.name+' copy',stockQty:'',featured:false});
     setCoreForm(values);
     setModalMode('core');
+  }
+
+  function reviewDocumentProduct(item, images) {
+    const normalize = name => name.replace(/^\[Demo\]\s*/i,'').normalize('NFD')
+      .replace(/[\u0300-\u036f]/g,'').toLowerCase();
+    const matches = categories.filter(c => c.isActive && normalize(c.name) === normalize(item.category));
+    const category = matches.find(c => !/^\[Demo\]/i.test(c.name)) || matches[0];
+    openCoreModal(null);
+    setCoreForm(formValues({
+      name:item.name, category:category?.name, longDescription:item.longDescription,
+      material:item.material, careInstructions:item.careInstructions,
+      colours:item.colour ? [item.colour] : [],
+    }));
+    setPhotos(images);
+    setDirty(true);
   }
 
   function existingPhotos(p) {
@@ -210,7 +226,8 @@ export default function ProductsPage() {
       const p = await submitProduct(editing ? '/'+editing.id+(media ? '/media' : '') : '',
         editing ? 'PATCH' : 'POST',payload,changedPhotos ? photos : undefined,setProgress);
       setProducts(prev => editing ? prev.map(x => x.id === p.id ? p : x) : [p,...prev]);
-      showToast(p.name+': '+labels[p.status]);
+      showToast(p.name+': '+labels[p.status] + (config.documentReview && p.status==='active'
+        ? '. Refresh the shop or wait up to 10 seconds.' : ''));
       setModalMode(null);
     } catch (err) { setErrors({server:err.message}); showToast(err.message,'error'); }
     finally { setBusy(false); }
@@ -284,6 +301,9 @@ export default function ProductsPage() {
           </button>
         )}
       </div>
+
+      {config.documentReview && canCreateEditCore && !load &&
+        <DocumentProducts products={products} onReview={reviewDocumentProduct} />}
 
       <div className="bg-white border border-slate-200 rounded-2xl p-4">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">

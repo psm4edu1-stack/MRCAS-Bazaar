@@ -1,0 +1,78 @@
+﻿import {mkdtempSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createRequire} from 'node:module';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
+process.argv.push('--marketplace');
+process.env.MARKET_DATA_DIR=mkdtempSync(join(tmpdir(),'bazaar-test-'));
+const {env}=await import('../server/src/config/env.js');
+const app=(await import('../server/src/app.js')).default;
+const server=app.listen(0,'127.0.0.1');
+await new Promise(resolve=>server.once('listening',resolve));
+const url='http://127.0.0.1:'+server.address().port;
+env.corsOrigins.push(url);
+const browser=await chromium.launch({channel:'msedge',headless:true});
+try{
+  const page=await browser.newPage();
+  const errors=[];
+  page.on('response',r=>{if(r.status()>=400 && r.url().startsWith(url)) console.log('HTTP',r.status(),new URL(r.url()).pathname)});page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(35000);
+  await page.goto(url,{waitUntil:'domcontentloaded'});
+  await page.waitForSelector('.product');
+  for(const width of [1440,1024,768,390,320]){
+    await page.setViewportSize({width,height:850});
+    const info=await page.evaluate(()=>[document.documentElement.scrollWidth,getComputedStyle(document.querySelector('header')).position,getComputedStyle(document.querySelector('.hero-inner')).display,document.querySelectorAll('.product').length]);
+    console.log('layout',width,info);
+    assert.equal(info[0],width);assert.equal(info[1],'sticky');assert.equal(info[2],'grid');
+  }
+  const click=async selector=>page.locator(selector).first().click();
+  await click('.menu');await click('nav a[href="/shop"]');
+  await page.setViewportSize({width:1250,height:850});
+  const search=page.locator('input[type=search]');
+  await search.fill('crystal beaded');
+  await page.waitForFunction(()=>document.querySelectorAll('.product').length===1);
+  await page.selectOption('[aria-label="Availability"]','ready');
+  await page.selectOption('[aria-label="Sort products"]','price-desc');
+  await click('.card-actions .secondary');
+  await click('dialog[open] [aria-label="Next photo"]');
+  await page.waitForSelector('dialog[open] [aria-label="Show photo 2"][aria-pressed=true]');
+  await page.keyboard.press('Escape');
+  await click('.save');
+  await click('a[href="/register"]');
+  await page.fill('[name=email]',randomUUID()+'@example.invalid');
+  await page.fill('[name=password]',randomUUID());
+  await click('form button:not([type])');
+  await page.waitForSelector('[aria-label="Wishlist 1"]');
+  await click('[aria-label="Wishlist 1"]');
+  await page.getByText('Move to cart',{exact:true}).first().click();
+  await page.waitForFunction(()=>document.body.innerText.includes('Moved to cart'));
+  await page.goto(url+'/cart',{waitUntil:'domcontentloaded'});
+  await page.getByText(/Crystal Beaded/i).first().waitFor();
+  await page.goto(url+'/services',{waitUntil:'domcontentloaded'});
+  await click('.service-card button');
+  await click('dialog[open] button[type=submit]');
+  await page.fill('input[autocomplete=name]','QA Customer');
+  await page.fill('input[type=tel]','9000000000');
+  await page.fill('input[type=date]','2099-02-04');
+  await page.fill('input[type=time]','11:00');
+  await click('dialog[open] button[type=submit]');
+  await click('dialog[open] button[type=submit]');
+  await page.getByText(/Reference: MB-/).waitFor();
+  await page.goto(url+'/account',{waitUntil:'domcontentloaded'});
+  await page.getByText(/Pending/).first().waitFor();
+  await page.fill('input[name=name]','QA Profile');
+  await page.fill('input[name=phone]','9000000000');
+  await page.getByText('Save profile',{exact:true}).click();
+  await page.getByText('Profile updated',{exact:true}).first().waitFor();
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.waitForSelector('input[name=name]');
+  assert.equal(await page.inputValue('input[name=name]'),'QA Profile');
+  await page.getByText('Sign out',{exact:true}).first().click();
+  await page.waitForSelector('[aria-label="Cart 0"]');
+  assert.deepEqual(errors,[]);
+  console.log('Storefront browser checks passed');
+}finally{await browser.close();server.closeAllConnections();server.close()}
+
+

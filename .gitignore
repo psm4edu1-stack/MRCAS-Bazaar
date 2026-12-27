@@ -8,6 +8,8 @@ server/node_modules/
 .env
 .env.local
 .env.*.local
+.env.*
+!.env.example
 client/.env
 client/.env.local
 admin/.env
@@ -20,9 +22,24 @@ client/dist/
 admin/dist/
 server/dist/
 server/data/
+interactive-demo/dist/
+interactive-demo/publish/
+interactive-demo/previous-output-*/
+interactive-demo/node_modules/
+.vercel/
 
 # Logs & OS files
 *.log
 npm-debug.log*
 .DS_Store
 Thumbs.db
+
+# Stage 9 private exports
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.dump
+private-stage.json
+reviewed-map.json
+reviewed-staging.sql
+identity-template.json

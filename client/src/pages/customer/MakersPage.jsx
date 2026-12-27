@@ -5,7 +5,7 @@ import { useStore } from '../../context/StoreContext';
 import SmartImage from '../../components/common/SmartImage';
 
 export default function MakersPage() {
-  const { makers, products } = useStore();
+  const { makers, products, dataMode } = useStore();
   const consentedMakers = makers.filter((m) => m.consentGiven === true);
 
   return (
@@ -14,9 +14,9 @@ export default function MakersPage() {
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         <div className="lg:col-span-6 space-y-4">
           <p className="eyebrow">About MRCAS Bazaar</p>
-          <h1 className="text-3xl sm:text-4xl font-semibold text-midnight leading-tight">
+          <h2 className="text-3xl sm:text-4xl font-semibold text-midnight leading-tight">
             Made by students. Run by students.
-          </h1>
+          </h2>
           <p className="text-sm sm:text-base text-charcoal leading-relaxed">
             MRCAS Bazaar is the official student-run online marketplace of Manikam Ramaswami College
             of Arts &amp; Science, Madurai—connecting student craftsmanship, photography, software
@@ -48,9 +48,9 @@ export default function MakersPage() {
               enterprise.
             </p>
           </div>
-          <span className="text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-900 border border-amber-200">
+          {dataMode === 'demo_store' && <span className="text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-900 border border-amber-200">
             Sample Student Profiles (Demonstration Content)
-          </span>
+          </span>}
         </div>
 
         {/* Four Participating Departments */}
@@ -70,7 +70,7 @@ export default function MakersPage() {
         </div>
 
         {/* Student Maker Profile Cards */}
-        <div className="space-y-4">
+        {consentedMakers.length > 0 && <div className="space-y-4">
           <h3 className="text-lg sm:text-xl font-semibold text-midnight">Student Makers &amp; Leads</h3>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-5">
             {consentedMakers.map((maker) => {
@@ -122,7 +122,7 @@ export default function MakersPage() {
 
                   {createdItems.length > 0 ? (
                     <Link
-                      to={`/shop?maker=${maker.id}`}
+                      to={`/shop?q=${encodeURIComponent(maker.name)}`}
                       className="inline-flex items-center justify-center gap-1 text-xs font-semibold text-midnight hover:underline pt-2 border-t border-sand"
                     >
                       View their work ({createdItems.length}) <ArrowRight className="h-3.5 w-3.5" />
@@ -136,7 +136,7 @@ export default function MakersPage() {
               );
             })}
           </div>
-        </div>
+        </div>}
       </section>
 
       {/* B. ABOUT OUR INSTITUTION */}

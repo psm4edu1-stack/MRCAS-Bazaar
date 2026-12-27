@@ -1,8 +1,11 @@
+import { readFile } from 'node:fs/promises';
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { requireRole } from '../middleware/authorize.js';
+import { blockPurchases, isPurchasesDisabled } from '../middleware/previewGuard.js';
 import { PERMISSIONS as roles } from '../config/roles.js';
 import { env } from '../config/env.js';
+import { supabaseAdmin } from '../config/supabase.js';
 import { appendAuditLog } from '../store/demoStore.js';
 import { catalogue, fail, persist } from '../store/catalogue.js';
 import { cleanup, gallery, limit, upload } from '../store/productPhotos.js';
@@ -13,8 +16,23 @@ const router = Router();
 const run = fn => (req,res,next) => fn(req,res).catch(next);
 
 router.get('/',requireRole(...roles.VIEW_PRODUCTS),run(async (req,res) => {
-  res.json({ success:true, ...await catalogue(), maxBytes:limit, mode:env.dataMode });
+  res.json({ success:true, ...await catalogue(), maxBytes:limit, mode:env.dataMode,
+    ...(env.stagingAdmin && roles.CREATE_PRODUCT.includes(req.admin.role) ? {documentReview:true} : {}) });
 }));
+
+// Private local document data is never bundled into either frontend.
+if (env.stagingAdmin) {
+  const source = new URL('../../data/document-review/', import.meta.url);
+  router.get('/document', requireRole(...roles.CREATE_PRODUCT), run(async (req,res) => {
+    const entries = JSON.parse(await readFile(new URL('products.json',source),'utf8'));
+    res.set('Cache-Control','no-store').json({ entries });
+  }));
+  router.get('/document/:photo', requireRole(...roles.CREATE_PRODUCT), run(async (req,res) => {
+    if (!/^(?:[1-9]|1[0-4])$/.test(req.params.photo)) return res.sendStatus(404);
+    const bytes = await readFile(new URL(req.params.photo + '.jpeg',source));
+    res.set('Cache-Control','no-store').type('jpeg').send(bytes);
+  }));
+}
 
 function preview(text = '') {
   const clean = (text || '').replace(/^product description:\s*/i,'').replace(/\s+/g,' ').trim();
@@ -85,6 +103,14 @@ function save(schema,action) {
       fail(issue.path.join('.') + ': ' + issue.message);
     }
     const { images, version, ...fields } = parsed.data;
+    if (
+      old &&
+      isPurchasesDisabled() &&
+      fields.stockQty !== undefined &&
+      fields.stockQty !== old.stockQty
+    ) {
+      fail('Inventory changes are temporarily unavailable during this preview.', 503);
+    }
     if (version && version !== old?.updatedAt) fail('Product changed. Reload before saving.',409);
     const now = new Date().toISOString();
     const p = { id:randomUUID(), createdAt:now, status:'draft', sizes:[], colours:[], images:[],
@@ -122,7 +148,23 @@ function save(schema,action) {
       throw err;
     }
     if (changeImages) await cleanup(existing.filter(x => !p.images.some(y => x.url === y.url)).map(x => x.path));
-    appendAuditLog(req.admin,action,'product',p.id,action + ': ' + p.name);
+    const summary = action + ': ' + p.name;
+    if (supabaseAdmin) {
+      // The product RPC has committed. Never tell the caller to retry a successful mutation.
+      try {
+        const { error } = await supabaseAdmin.from('audit_logs').insert({
+          admin_id:req.admin.id, action, entity_type:'product', entity_id:p.id, metadata:{ summary },
+        });
+        if (error) throw error;
+      } catch {
+        console.error('Product saved but audit insert failed', action, p.id);
+        return res.status(old ? 200 : 201).json({
+          success:true, product:p, warning:'Product saved but audit logging failed.',
+        });
+      }
+    } else {
+      appendAuditLog(req.admin,action,'product',p.id,summary);
+    }
     res.status(old ? 200 : 201).json({ success:true, product:p });
   });
 }
@@ -131,7 +173,7 @@ router.post('/',requireRole(...roles.CREATE_PRODUCT),upload,save(productUpdateSc
 router.patch('/:id',requireRole(...roles.EDIT_PRODUCT_CORE),upload,save(productUpdateSchema,'PRODUCT_UPDATED'));
 router.patch('/:id/media',requireRole(...roles.MANAGE_MEDIA),upload,save(productMediaUpdateSchema,'MEDIA_UPDATED'));
 router.patch('/:id/seo',requireRole(...roles.MANAGE_SEO_BESTSELLER),save(productSeoUpdateSchema,'SEO_UPDATED'));
-router.patch('/:id/stock',requireRole(...roles.MANAGE_INVENTORY),save(stockUpdateSchema,'STOCK_UPDATED'));
+router.patch('/:id/stock',blockPurchases,requireRole(...roles.MANAGE_INVENTORY),save(stockUpdateSchema,'STOCK_UPDATED'));
 router.patch('/:id/pricing',requireRole(...roles.MANAGE_PRICING),save(pricingUpdateSchema,'PRICE_UPDATED'));
 router.delete('/:id',requireRole(...roles.DELETE_PRODUCT),save(productUpdateSchema.pick({}),'PRODUCT_DELETED'));
 export default router;

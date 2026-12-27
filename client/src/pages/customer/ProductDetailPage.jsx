@@ -1,117 +1,262 @@
-﻿import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+﻿import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
+  ArrowLeft,
   Calendar,
-  Expand,
   ChevronLeft,
   ChevronRight,
-  X,
-  MessageCircle,
+  Expand,
+  Heart,
   Minus,
   Plus,
   ShoppingBag,
-  Star,
-  UserCheck,
+  X,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
-import { useToast } from '../../context/ToastContext';
-import { WHATSAPP_NUMBER } from '../../config/constants';
-import { buildWhatsAppUrl, formatINR } from '../../utils/formatters';
+import { formatINR } from '../../utils/formatters';
 import SmartImage from '../../components/common/SmartImage';
-import ProductCard, { WishlistButton } from '../../components/shop/ProductCard';
+
+function normalizePhotos(product) {
+  const seen = new Set();
+  const list = [];
+  const push = (item) => {
+    const url = typeof item === 'string' ? item : item?.url;
+    if (!url || seen.has(url)) return;
+    seen.add(url);
+    list.push({
+      url,
+      thumbnail: item?.thumbnail || url,
+      thumb: item?.thumb || item?.thumbnail || url,
+      width: item?.width,
+      height: item?.height,
+      alt: item?.alt || product.name,
+    });
+  };
+  for (const photo of product.images || []) push(photo);
+  if (product.image) push({ url: product.image, alt: product.name });
+  return list;
+}
 
 function ProductGallery({ product }) {
-  const viewer = useRef(null);
-  const main = useRef(null);
-  const enlarged = useRef(null);
+  const photos = useMemo(() => normalizePhotos(product), [product]);
   const [index, setIndex] = useState(0);
-  const images = new Map();
-  if (product.image) images.set(product.image, product.name);
-  for (const photo of product.images || []) {
-    if (photo.url) images.set(photo.url, photo.alt || product.name);
-  }
-  const photos = Array.from(images);
-  const current = photos[index]?.[0];
-  const move = (ref, i) => {
-    const track = ref.current;
-    const target = Math.max(0, Math.min(i, photos.length - 1));
-    track.scrollLeft = target * track.clientWidth;
-    setIndex(target);
+  const viewer = useRef(null);
+  const touchStart = useRef(null);
+
+  useEffect(() => {
+    setIndex(0);
+  }, [product.id]);
+
+  const current = photos[index] || null;
+  const go = (next) => {
+    if (!photos.length) return;
+    setIndex((next + photos.length) % photos.length);
   };
-  function slides(ref, zoom) {
-    return <>
-      <div ref={ref} className="flex size-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none]"
-        onScroll={({ currentTarget: track }) => {
-          if (track.clientWidth && viewer.current?.open === zoom)
-            setIndex(Math.round(track.scrollLeft / track.clientWidth));
-        }}>
-        {photos.map(([url, alt], i) => (
-          <div key={url} className="relative size-full shrink-0 snap-center">
-            <SmartImage src={url} alt={alt} className="size-full object-contain" />
-            {!zoom && <button type="button" aria-label="Enlarge product image" tabIndex={i === index ? 0 : -1}
-              className="absolute inset-0 cursor-zoom-in" onClick={() => {
-                viewer.current.showModal();
-                move(enlarged, i);
-              }}>
-              <Expand className="absolute bottom-4 right-4 size-9 rounded-full bg-white/90 p-2 text-midnight" />
-            </button>}
-          </div>
-        ))}
-      </div>
-      {photos.length > 1 && <>
-        {[-1, 1].map(step => (
-          <button key={step} type="button" aria-label={step < 0 ? 'Previous photo' : 'Next photo'}
-            disabled={!photos[index + step]} onClick={() => move(ref, index + step)}
-            className={`absolute top-1/2 -translate-y-1/2 grid size-11 place-items-center rounded-full bg-white/90 text-midnight shadow disabled:opacity-40 ${step < 0 ? 'left-2' : 'right-2'}`}>
-            {step < 0 ? <ChevronLeft /> : <ChevronRight />}
-          </button>
-        ))}
-        <span aria-live="polite" className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-white/90 px-3 py-1 text-xs text-midnight">{index+1} / {photos.length}</span>
-      </>}
-    </>;
+
+  function handleTouchEnd(e) {
+    if (!touchStart.current || photos.length < 2) return;
+    const dx = e.changedTouches[0].clientX - touchStart.current.clientX;
+    const dy = e.changedTouches[0].clientY - touchStart.current.clientY;
+    touchStart.current = null;
+    if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy)) {
+      go(index + (dx < 0 ? 1 : -1));
+    }
   }
 
   return (
-    <div className="min-w-0 lg:sticky lg:top-28" onKeyDown={e => {
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      e.preventDefault();
-      move(viewer.current.open ? enlarged : main, index + (e.key === 'ArrowLeft' ? -1 : 1));
-    }}>
-      <div className="relative aspect-square overflow-hidden rounded-xl border border-sand bg-white">
-        {photos.length ? slides(main, false) : <SmartImage className="size-full" alt={product.name} />}
-        <WishlistButton product={product} />
+    <div
+      className="pdp-gallery"
+      tabIndex={0}
+      aria-label="Product image gallery"
+      onKeyDown={(e) => {
+        if (photos.length < 2) return;
+        if (e.key === 'ArrowLeft') { e.preventDefault(); go(index - 1); }
+        if (e.key === 'ArrowRight') { e.preventDefault(); go(index + 1); }
+      }}
+    >
+      <div
+        className="pdp-main-frame"
+        onTouchStart={(e) => { touchStart.current = e.touches[0]; }}
+        onTouchEnd={handleTouchEnd}
+      >
+        {current ? (
+          <SmartImage
+            key={current.url}
+            src={current.url}
+            thumbnail={current.thumbnail}
+            srcSet={current.thumbnail !== current.url ? `${current.thumbnail} 600w, ${current.url} 1200w` : undefined}
+            sizes="(max-width: 1023px) 94vw, 48vw"
+            alt={`${current.alt} — photo ${index + 1}`}
+            width={current.width}
+            height={current.height}
+            loading={index === 0 ? 'eager' : 'lazy'}
+            decoding={index === 0 ? 'sync' : 'async'}
+            fetchPriority={index === 0 ? 'high' : 'auto'}
+            className="pdp-main-img"
+          />
+        ) : (
+          <SmartImage alt={product.name} className="pdp-main-img" />
+        )}
+
+        {current && (
+          <button
+            type="button"
+            className="pdp-zoom-btn"
+            aria-label="Enlarge product image"
+            onClick={() => viewer.current?.showModal()}
+          >
+            <Expand size={18} />
+          </button>
+        )}
+
+        {photos.length > 1 && (
+          <>
+            <button
+              type="button"
+              className="pdp-nav-btn prev"
+              aria-label="Previous photo"
+              onClick={() => go(index - 1)}
+            >
+              <ChevronLeft size={20} />
+            </button>
+            <button
+              type="button"
+              className="pdp-nav-btn next"
+              aria-label="Next photo"
+              onClick={() => go(index + 1)}
+            >
+              <ChevronRight size={20} />
+            </button>
+            <span className="pdp-counter" aria-live="polite">
+              {index + 1} / {photos.length}
+            </span>
+          </>
+        )}
       </div>
-      {images.size > 1 && (
-        <div className="mt-3 flex flex-wrap gap-3">
-          {photos.map(([url, alt], i) => (
-            <button type="button" key={url} aria-pressed={url === current} onClick={() => move(main, i)}
-              className="size-16 rounded-lg border border-sand bg-white p-1 aria-pressed:border-midnight">
-              <SmartImage src={url} alt={alt} className="size-full object-contain" />
+
+      {photos.length > 1 && (
+        <div className="pdp-thumbs" role="group" aria-label="Product photo thumbnails">
+          {photos.map((photo, i) => (
+            <button
+              key={photo.url}
+              type="button"
+              className="pdp-thumb"
+              aria-label={`Show photo ${i + 1}`}
+              aria-pressed={i === index}
+              onClick={() => setIndex(i)}
+            >
+              <SmartImage
+                src={photo.thumb}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                className="size-full object-contain"
+              />
             </button>
           ))}
         </div>
       )}
-      <dialog ref={viewer} aria-label={product.name} onClose={() => move(main, index)}
-        onKeyDown={event => {
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            event.currentTarget.close();
-          }
-        }}
-        className="m-auto rounded-xl bg-white p-3 backdrop:bg-midnight/70">
-        <div className="relative size-[min(86vw,80svh)]">{slides(enlarged, true)}</div>
-        <button type="button" aria-label="Close product image" onClick={() => viewer.current.close()}
-          className="absolute right-3 top-3 grid size-11 place-items-center rounded-full bg-midnight text-white"><X size={20} /></button>
+
+      <dialog
+        ref={viewer}
+        className="pdp-lightbox"
+        aria-label={product.name}
+        onClick={(e) => { if (e.target === e.currentTarget) viewer.current?.close(); }}
+      >
+        {current && (
+          <div className="pdp-lightbox-body">
+            <button
+              type="button"
+              className="pdp-lightbox-close"
+              aria-label="Close enlarged photo"
+              onClick={() => viewer.current?.close()}
+            >
+              <X size={20} />
+            </button>
+            <img src={current.url} alt={current.alt} className="pdp-lightbox-img" />
+            {photos.length > 1 && (
+              <div className="pdp-lightbox-controls">
+                <button type="button" aria-label="Previous photo" onClick={() => go(index - 1)}>
+                  <ChevronLeft size={20} />
+                </button>
+                <span>{index + 1} / {photos.length}</span>
+                <button type="button" aria-label="Next photo" onClick={() => go(index + 1)}>
+                  <ChevronRight size={20} />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </dialog>
     </div>
+  );
+}
+
+function SimilarCard({ product }) {
+  const { isWishlisted, toggleWishlist } = useStore();
+  const saved = isWishlisted(product.id);
+  const photo = product.images?.[0];
+  const imgSrc = photo?.thumbnail || photo?.url || product.image;
+  const isOut = product.type === 'ready' && Number(product.stockQty) <= 0;
+  const status = product.type === 'custom'
+    ? 'Made to order'
+    : isOut ? 'Out of stock' : 'In stock';
+
+  return (
+    <article className="product pdp-similar-card">
+      <div className="photo-wrap">
+        <Link to={'/product/' + product.slug} className="pdp-similar-media" aria-label={`View ${product.name}`}>
+          <SmartImage
+            src={imgSrc}
+            alt={photo?.alt || product.name}
+            loading="lazy"
+            decoding="async"
+            className="w-full h-full object-contain"
+          />
+        </Link>
+        {!product.readOnly && (
+          <button
+            type="button"
+            className="save"
+            aria-label={'Wishlist ' + product.name}
+            aria-pressed={saved}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              toggleWishlist(product.id);
+            }}
+          >
+            {saved ? '♥' : '♡'}
+          </button>
+        )}
+      </div>
+      <div className="product-info">
+        <h3 title={product.name}>
+          <Link to={'/product/' + product.slug} className="product-title-link">
+            {product.name}
+          </Link>
+        </h3>
+        <div className="pdp-similar-meta">
+          <span className="price">{formatINR(product.price)}</span>
+          <span className={`pdp-similar-stock${isOut ? ' is-out' : ''}`}>{status}</span>
+        </div>
+      </div>
+    </article>
   );
 }
 
 export default function ProductDetailPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
-  const { products, dataMode, backendError, reviews, addToCart, makers } = useStore();
-  const { showToast } = useToast();
+  const location = useLocation();
+  const {
+    products,
+    dataMode,
+    backendError,
+    addToCart,
+    isWishlisted,
+    toggleWishlist,
+  } = useStore();
 
   const product = products.find((p) => p.slug === slug);
 
@@ -119,157 +264,215 @@ export default function ProductDetailPage() {
   const [selectedColour, setSelectedColour] = useState('');
   const [personalisationNote, setPersonalisationNote] = useState('');
   const [qty, setQty] = useState(1);
-  const [activeTab, setActiveTab] = useState('details');
+  const [selectionError, setSelectionError] = useState('');
+
+  function handleBackToShop() {
+    let target = '/shop';
+    let returnY = null;
+    try {
+      const raw = sessionStorage.getItem('mrcas:last-shop');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.path && String(parsed.path).startsWith('/shop')) {
+          target = parsed.path;
+          if (typeof parsed.returnY === 'number') returnY = parsed.returnY;
+        }
+      }
+    } catch {}
+    if (location.state?.fromShop && String(location.state.fromShop).startsWith('/shop')) {
+      target = location.state.fromShop;
+      if (typeof location.state.returnY === 'number') returnY = location.state.returnY;
+    }
+    navigate(target, returnY != null ? { state: { returnY } } : undefined);
+  }
 
   useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
     if (product) {
       setSelectedSize(product.sizes?.[0] || '');
       setSelectedColour(product.colours?.[0] || '');
       setPersonalisationNote('');
       setQty(1);
+      setSelectionError('');
     }
   }, [product?.id]);
 
-  if (!product && dataMode === 'connecting') return <p role="status" className="p-8">Loading product...</p>;
-  if (!product && backendError) return <p role="alert" className="p-8">Catalogue unavailable. Retrying...</p>;
+  const similarProducts = useMemo(() => {
+    if (!product) return [];
+    const active = products.filter(
+      (p) => p.id !== product.id && p.status === 'active' && p.categorySlug !== 'services' && p.type !== 'service'
+    );
+    const sameCat = active.filter((p) => p.categorySlug === product.categorySlug);
+    const others = active.filter((p) => p.categorySlug !== product.categorySlug);
+    const seen = new Set();
+    const out = [];
+    for (const item of [...sameCat, ...others]) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      out.push(item);
+      if (out.length === 4) break;
+    }
+    return out;
+  }, [products, product]);
+
+  if (!product && dataMode === 'connecting') {
+    return <p role="status" className="wrap py-16">Loading product…</p>;
+  }
+  if (!product && backendError) {
+    return <p role="alert" className="wrap py-16">Catalogue unavailable. Retrying…</p>;
+  }
   if (!product) {
     return (
-      <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-4">
-        <h1 className="text-2xl font-semibold text-midnight">Product not found</h1>
-        <p className="text-sm text-charcoal">
-          This item may have been removed or renamed in the admin catalogue.
-        </p>
-        <Link
-          to="/shop"
-          className="inline-block px-5 py-2.5 rounded-xl bg-midnight text-white text-sm font-semibold"
-        >
-          Back to shop
-        </Link>
+      <div className="wrap py-20 text-center space-y-4">
+        <h1>Product not found</h1>
+        <p className="muted">This item may have been removed or renamed in the catalogue.</p>
+        <Link to="/shop" className="button primary">Back to shop</Link>
       </div>
     );
   }
 
-  const maker = makers.find((m) => m.consentGiven === true && m.id === product.makerId);
-  const photographer = makers.find((m) => m.consentGiven === true && m.name === product.photographerName);
-  const productReviews = reviews.filter((r) => r.productId === product.id && r.approved);
-  const related = products
-    .filter((p) => p.id !== product.id && p.categorySlug === product.categorySlug)
-    .slice(0, 4);
-
   const isService = product.type === 'service';
+  const maxQty = product.type === 'ready' ? Math.max(0, Math.min(20, Number(product.stockQty) || 0)) : 20;
   const isOutOfStock = product.type === 'ready' && Number(product.stockQty) <= 0;
+  const saved = isWishlisted(product.id);
 
-  const whatsappMessage = [
-    `Hello MRCAS Bazaar! I would like to order:`,
-    `Product: ${product.name}`,
-    selectedSize ? `Option/Size: ${selectedSize}` : null,
-    selectedColour ? `Colour: ${selectedColour}` : null,
-    `Quantity: ${qty}`,
-    personalisationNote ? `Note: ${personalisationNote}` : null,
-    `Price: ${formatINR(product.price * qty)}`,
-  ]
-    .filter(Boolean)
-    .join('\n');
+  const availabilityLabel = product.readOnly
+    ? 'Preview only'
+    : isOutOfStock
+      ? 'Out of stock'
+      : product.type === 'custom'
+        ? `Made to order${product.leadTimeDays == null ? '' : ` (${product.leadTimeDays} days)`}`
+        : isService
+          ? 'Campus appointment'
+          : `In stock (${product.stockQty} available)`;
 
-  const whatsappHref = buildWhatsAppUrl(WHATSAPP_NUMBER, whatsappMessage);
+  const specifications = [
+    ['Category', product.category],
+    ['Subcategory', product.subcategory],
+    ['Material', product.material],
+    ['Dimensions', product.dimensions],
+    ['Weight', product.weight],
+    ['Delivery', product.deliveryInfo],
+    ['Lead time', product.leadTimeDays == null ? null : `${product.leadTimeDays} days`],
+    ['Available quantity', product.type === 'ready' && product.stockQty != null ? String(product.stockQty) : null],
+  ].filter(([, val]) => val != null && String(val).trim() !== '');
 
-  const handleAddToCart = () => {
+  const breadcrumbs = [
+    { label: 'Home', to: '/' },
+    { label: 'Shop', to: '/shop' },
+    product.category ? { label: product.category, to: product.categorySlug === 'services' ? '/services' : `/shop/${product.categorySlug}` } : null,
+    product.subcategory ? { label: product.subcategory, to: null } : null,
+    { label: product.name, to: null },
+  ].filter(Boolean);
+
+  function handleAddToCart() {
+    if (product.sizes?.length > 0 && !selectedSize) {
+      setSelectionError('Please select a size / option before adding to cart.');
+      return;
+    }
+    if (product.colours?.length > 0 && !selectedColour) {
+      setSelectionError('Please select a colour / variant before adding to cart.');
+      return;
+    }
+    setSelectionError('');
     addToCart(product, {
       qty,
-      selectedSize,
-      selectedColour,
-      personalisationNote,
+      selectedSize: selectedSize || undefined,
+      selectedColour: selectedColour || undefined,
+      personalisationNote: personalisationNote.trim() || undefined,
     });
-    showToast(`Added ${qty} Ã— "${product.name}" to your cart`);
-  };
+  }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      {/* Breadcrumb */}
-      <nav className="text-xs text-charcoal mb-6 flex flex-wrap items-center gap-1.5">
-        <Link to="/" className="hover:text-midnight">
-          Home
-        </Link>
-        <span>/</span>
-        <Link
-          to={product.categorySlug === 'services' ? '/services' : `/shop/${product.categorySlug}`}
-          className="hover:text-midnight"
-        >
-          {product.category}
-        </Link>
-        <span>/</span>
-        <span>{product.subcategory}</span>
-        <span>/</span>
-        <span className="text-midnight font-medium">{product.name}</span>
+    <div className="pdp-page wrap">
+      <div className="pdp-back-wrap">
+        <button type="button" className="button secondary pdp-back-btn" onClick={handleBackToShop}>
+          <ArrowLeft size={16} aria-hidden="true" />
+          <span>Back to Shop</span>
+        </button>
+      </div>
+
+      <nav className="pdp-breadcrumb" aria-label="Breadcrumb">
+        {breadcrumbs.map((crumb, i) => (
+          <span key={crumb.label + i} className="pdp-crumb">
+            {i > 0 && <span aria-hidden="true">/</span>}
+            {crumb.to && i < breadcrumbs.length - 1 ? (
+              <Link to={crumb.to}>{crumb.label}</Link>
+            ) : (
+              <span aria-current={i === breadcrumbs.length - 1 ? 'page' : undefined}>{crumb.label}</span>
+            )}
+          </span>
+        ))}
       </nav>
 
-      {/* Main Product Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
-        {/* Image Column */}
-        <div className="lg:col-span-6">
+      <section className="pdp-main" aria-labelledby="pdp-title">
+        <div className="pdp-gallery-col">
+          <p className="eyebrow">SELECTED PRODUCT</p>
           <ProductGallery key={product.id} product={product} />
         </div>
 
-        {/* Purchase Details Column */}
-        <div className="lg:col-span-6 space-y-6 lg:pl-6">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-semibold text-midnight">{product.name}</h1>
-            <div hidden={product.rating == null} className="flex items-center gap-2 mt-2 text-sm text-charcoal">
-              <div className="flex items-center text-amber-500">
-                <Star className="h-4 w-4 fill-amber-400" />
-                <span className="ml-1 font-semibold text-midnight">{product.rating}</span>
-              </div>
-              <span>&bull;</span>
-              <span>{product.reviewCount} reviews</span>
-            </div>
-          </div>
+        <div className="pdp-info-col">
+          <p className="eyebrow">PRODUCT INFORMATION</p>
+          <h1 id="pdp-title" className="pdp-title">{product.name}</h1>
+          {product.category && (
+            <Link className="pdp-category" to={`/shop/${product.categorySlug}`}>
+              {product.category}
+            </Link>
+          )}
 
-          <div className="text-3xl font-semibold text-midnight">
-            {(product.originalPrice ?? product.compareAtPrice) > product.price && <del className="mr-2 text-base">{formatINR(product.originalPrice ?? product.compareAtPrice)}</del>}
-            {formatINR(product.price)}
-            {isService && <span className="text-sm font-normal text-charcoal ml-2">per person / unit</span>}
-          </div>
-
-          {/* Badges */}
-          <div className="flex flex-wrap gap-2">
-            <span className="px-3 py-1 rounded-full text-xs font-semibold bg-porcelain text-midnight border border-sand">
-              Handmade at MRCAS
-            </span>
-            {product.customisable && (
-              <span className="px-3 py-1 rounded-full text-xs font-semibold bg-porcelain text-charcoal border border-sand">
-                Customisable
-              </span>
+          <div className="pdp-price-row">
+            <span className="pdp-price">{formatINR(product.price)}</span>
+            {(product.originalPrice ?? product.compareAtPrice) > product.price && (
+              <del className="pdp-original-price">
+                {formatINR(product.originalPrice ?? product.compareAtPrice)}
+              </del>
             )}
-            <span className="px-3 py-1 rounded-full text-xs font-semibold bg-ivory text-charcoal border border-sand">
-              {isOutOfStock ? 'Out of stock' : product.type === 'custom'
-                ? `Made to order${product.leadTimeDays == null ? '' : ' ('+product.leadTimeDays+' days)'}`
-                : isService
-                  ? 'Campus & Madurai Venue'
-                  : `In stock (${product.stockQty} available)`}
+            <span className={`pdp-stock-pill${isOutOfStock ? ' is-out' : ''}`}>
+              {availabilityLabel}
             </span>
           </div>
 
-          <p className="text-sm sm:text-base text-charcoal leading-relaxed">
-            {product.shortDescription}
-          </p>
+          {(product.longDescription || product.shortDescription) && (
+            <div className="pdp-section">
+              <h2>Description</h2>
+              <p className="pdp-description">
+                {product.longDescription || product.shortDescription}
+              </p>
+            </div>
+          )}
 
-          {/* Size Selector */}
+          {specifications.length > 0 && (
+            <div className="pdp-section">
+              <h2>Specifications</h2>
+              <dl className="pdp-specs">
+                {specifications.map(([label, value]) => (
+                  <div key={label} className="pdp-spec-row">
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          )}
+
+          {product.careInstructions && (
+            <div className="pdp-section">
+              <h2>Care Instructions</h2>
+              <p className="pdp-description">{product.careInstructions}</p>
+            </div>
+          )}
+
           {product.sizes?.length > 0 && (
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-charcoal mb-2">
-                Size / Option
-              </label>
-              <div className="flex flex-wrap gap-2">
+            <div className="pdp-section">
+              <span className="pdp-label">Size / Option</span>
+              <div className="pdp-options" role="group" aria-label="Size or option">
                 {product.sizes.map((size) => (
                   <button
                     key={size}
                     type="button"
-                    onClick={() => setSelectedSize(size)}
-                    className={`px-3.5 py-2 rounded-lg text-sm font-medium border transition-colors ${
-                      selectedSize === size
-                        ? 'bg-midnight text-white border-midnight'
-                        : 'bg-porcelain text-charcoal border-sand hover:border-gold'
-                    }`}
+                    aria-pressed={selectedSize === size}
+                    className={`pdp-option${selectedSize === size ? ' is-selected' : ''}`}
+                    onClick={() => { setSelectedSize(size); setSelectionError(''); }}
                   >
                     {size}
                   </button>
@@ -278,23 +481,17 @@ export default function ProductDetailPage() {
             </div>
           )}
 
-          {/* Colour Selector */}
           {product.colours?.length > 0 && (
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-charcoal mb-2">
-                Colour / Variant
-              </label>
-              <div className="flex flex-wrap gap-2">
+            <div className="pdp-section">
+              <span className="pdp-label">Colour / Variant</span>
+              <div className="pdp-options" role="group" aria-label="Colour or variant">
                 {product.colours.map((colour) => (
                   <button
                     key={colour}
                     type="button"
-                    onClick={() => setSelectedColour(colour)}
-                    className={`px-3.5 py-2 rounded-lg text-sm font-medium border transition-colors ${
-                      selectedColour === colour
-                        ? 'bg-midnight text-white border-midnight'
-                        : 'bg-porcelain text-charcoal border-sand hover:border-gold'
-                    }`}
+                    aria-pressed={selectedColour === colour}
+                    className={`pdp-option${selectedColour === colour ? ' is-selected' : ''}`}
+                    onClick={() => { setSelectedColour(colour); setSelectionError(''); }}
                   >
                     {colour}
                   </button>
@@ -303,177 +500,101 @@ export default function ProductDetailPage() {
             </div>
           )}
 
-          {/* Optional Personalisation */}
-          {!isService && (
-            <div>
-              <label
-                htmlFor="personalisation"
-                className="block text-xs font-semibold uppercase tracking-wider text-charcoal mb-1.5"
-              >
+          {!product.readOnly && !isService && product.customisable && (
+            <div className="pdp-section">
+              <label htmlFor="pdp-note" className="pdp-label">
                 Personalisation note (optional)
               </label>
               <input
-                id="personalisation"
+                id="pdp-note"
                 type="text"
+                maxLength={240}
                 value={personalisationNote}
                 onChange={(e) => setPersonalisationNote(e.target.value)}
-                placeholder="e.g. Match my maroon saree or add initials"
-                className="w-full px-3.5 py-2.5 text-sm border border-sand rounded-xl focus:outline-none focus:border-gold"
+                placeholder="e.g. Colour preference or initials"
+                className="pdp-input"
               />
             </div>
           )}
 
-          {/* Quantity + CTAs */}
-          {isService ? (
-            <div className="pt-2 space-y-3">
-              <button
-                type="button"
-                onClick={() =>
-                  navigate(`/services?service=${encodeURIComponent(product.subcategory)}`)
-                }
-                className="w-full py-3.5 rounded-xl bg-midnight hover:bg-deep-navy text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
-              >
-                <Calendar className="h-4 w-4" /> Book this service slot
-              </button>
-              <a
-                href={whatsappHref}
-                target="_blank"
-                rel="noreferrer"
-                className="w-full py-3.5 rounded-xl bg-porcelain border border-sand hover:bg-sand text-midnight text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
-              >
-                <MessageCircle className="h-4 w-4" /> Enquire on WhatsApp
-              </a>
-            </div>
-          ) : (
-            <div className="pt-2 space-y-3">
-              <div className="flex flex-col sm:flex-row gap-3">
-                {/* Quantity Stepper */}
-                <div className="inline-flex items-center justify-between border border-sand rounded-xl px-2 py-1.5 sm:w-36 bg-porcelain">
-                  <button
-                    type="button"
-                    onClick={() => setQty((q) => Math.max(1, q - 1))}
-                    className="p-1.5 rounded-lg hover:bg-ivory text-charcoal"
-                    aria-label="Decrease quantity"
-                  >
-                    <Minus className="h-4 w-4" />
-                  </button>
-                  <span className="font-semibold text-sm text-midnight">{qty}</span>
-                  <button
-                    type="button"
-                    onClick={() => setQty((q) => Math.min(20, q + 1))}
-                    className="p-1.5 rounded-lg hover:bg-ivory text-charcoal"
-                    aria-label="Increase quantity"
-                  >
-                    <Plus className="h-4 w-4" />
-                  </button>
-                </div>
-
-                {/* Add to Cart */}
+          {!product.readOnly && !isService && (
+            <div className="pdp-section">
+              <span className="pdp-label">Quantity</span>
+              <div className="pdp-qty" role="group" aria-label="Quantity selector">
                 <button
                   type="button"
-                  disabled={isOutOfStock} onClick={handleAddToCart}
-                  className="flex-1 py-3.5 px-6 rounded-xl bg-midnight hover:bg-deep-navy text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-sm transition-colors"
+                  aria-label="Decrease quantity"
+                  disabled={qty <= 1 || isOutOfStock}
+                  onClick={() => setQty((q) => Math.max(1, q - 1))}
                 >
-                  <ShoppingBag className="h-4 w-4" /> Add to cart
+                  <Minus size={16} />
+                </button>
+                <span aria-live="polite">{qty}</span>
+                <button
+                  type="button"
+                  aria-label="Increase quantity"
+                  disabled={qty >= maxQty || isOutOfStock}
+                  onClick={() => setQty((q) => Math.min(maxQty, q + 1))}
+                >
+                  <Plus size={16} />
                 </button>
               </div>
-
-              <a
-                href={whatsappHref}
-                target="_blank"
-                rel="noreferrer"
-                className="w-full py-3.5 rounded-xl bg-porcelain border border-sand hover:bg-sand text-midnight text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
-              >
-                <MessageCircle className="h-4 w-4" /> Order on WhatsApp
-              </a>
-
-              <Link
-                to="/custom-order"
-                className="inline-block text-sm font-semibold text-midnight hover:underline"
-              >
-                Want a different design? Request a custom piece
-              </Link>
             </div>
           )}
 
-          {/* Maker & Photographer Credits */}
-          <div className="border border-sand rounded-2xl p-4 bg-porcelain flex items-center gap-3">
-            <div className="h-11 w-11 rounded-full bg-midnight text-white flex items-center justify-center shrink-0">
-              <UserCheck className="h-5 w-5" />
-            </div>
-            <div className="text-sm">
-              <p className="font-semibold text-midnight">
-                {maker ? <Link className="underline decoration-gold underline-offset-4" to={`/shop?maker=${encodeURIComponent(maker.id)}`}>Made by {maker.name}</Link> : 'MRCAS Bazaar'}
-              </p>
-              {photographer && <p className="text-xs text-charcoal">Photographed by {photographer.name}</p>}
-            </div>
+          {selectionError && (
+            <p role="alert" className="pdp-error">{selectionError}</p>
+          )}
+
+          <div className="pdp-actions">
+            {isService ? (
+              <button
+                type="button"
+                className="button primary pdp-btn-full"
+                onClick={() => navigate(`/services?service=${encodeURIComponent(product.subcategory || product.name)}`)}
+              >
+                <Calendar size={17} /> Book this service
+              </button>
+            ) : (
+              !product.readOnly && (
+                <div className="pdp-action-row">
+                  <button
+                    type="button"
+                    aria-pressed={saved}
+                    className={`button secondary pdp-wishlist-btn${saved ? ' is-saved' : ''}`}
+                    onClick={() => toggleWishlist(product.id)}
+                  >
+                    <Heart size={17} fill={saved ? 'currentColor' : 'none'} />
+                    {saved ? 'Wishlisted' : 'Add to Wishlist'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isOutOfStock}
+                    className="button primary pdp-cart-btn"
+                    onClick={handleAddToCart}
+                  >
+                    <ShoppingBag size={17} />
+                    {isOutOfStock ? 'Out of Stock' : 'Add to Cart'}
+                  </button>
+                </div>
+              )
+            )}
+            <Link to="/shop" className="button secondary pdp-continue-btn">
+              <ArrowLeft size={16} /> Continue Shopping
+            </Link>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* Info Tabs */}
-      <div className="mt-12 border-t border-sand pt-8">
-        <div className="flex flex-wrap gap-6 border-b border-sand pb-3">
-          {[
-            { id: 'details', label: 'Details' },
-            { id: 'care', label: 'Care' },
-            { id: 'shipping', label: 'Shipping & returns' },
-            { id: 'reviews', label: `Reviews (${productReviews.length})` },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`text-sm font-semibold pb-3 -mb-3.5 border-b-2 transition-colors ${
-                activeTab === tab.id
-                  ? 'border-midnight text-midnight'
-                  : 'border-transparent text-charcoal hover:text-midnight'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="py-6 text-sm sm:text-base text-charcoal leading-relaxed max-w-3xl">
-          {activeTab === 'details' && <div className="space-y-2 whitespace-pre-line">
-            <p>{product.longDescription}</p>
-            {Object.entries({Material:product.material,Dimensions:product.dimensions,Weight:product.weight,Delivery:product.deliveryInfo})
-              .map(([label,value])=>value && <p key={label}>{label}: {value}</p>)}
-          </div>}
-          {activeTab === 'care' && <p>{product.careInstructions}</p>}
-          {activeTab === 'shipping' && (
-            <p>
-              Free campus pick-up is available at the MRCAS CDFT Department Studio during working
-              hours (9:30 AM â€“ 4:00 PM). Local delivery across Madurai is charged at a flat â‚¹60
-              courier fee. Because items are handcrafted, custom orders are non-returnable unless
-              damaged on arrival.
-            </p>
-          )}
-          {activeTab === 'reviews' && (
-            <div className="space-y-4">
-              {productReviews.length === 0 ? (
-                <p className="text-charcoal">No verified reviews yet for this piece.</p>
-              ) : (
-                productReviews.map((rev) => (
-                  <div key={rev.id} className="bg-porcelain border border-sand rounded-xl p-4">
-                    <p className="font-semibold text-midnight text-sm">{rev.reviewerName}</p>
-                    <p className="text-charcoal text-sm mt-1">{rev.text}</p>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Related Products */}
-      {related.length > 0 && (
-        <section className="mt-10 pt-8 border-t border-sand">
-          <h2 className="text-xl font-semibold text-midnight mb-5">You may also like</h2>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-            {related.map((item) => (
-              <ProductCard key={item.id} product={item} />
+      {similarProducts.length > 0 && (
+        <section className="pdp-similar" aria-labelledby="similar-heading">
+          <div className="pdp-similar-head">
+            <p className="eyebrow">MORE FROM THE MARKETPLACE</p>
+            <h2 id="similar-heading">Similar Products</h2>
+          </div>
+          <div className="pdp-similar-grid">
+            {similarProducts.map((item) => (
+              <SimilarCard key={item.id} product={item} />
             ))}
           </div>
         </section>

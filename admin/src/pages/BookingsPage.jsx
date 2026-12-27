@@ -9,6 +9,8 @@ const BOOKING_STATUSES = ['Pending', 'Confirmed', 'Completed', 'Cancelled'];
 
 export default function BookingsPage() {
   const { showToast } = useToast();
+  const [search,setSearch]=useState('');
+  const [statusFilter,setStatusFilter]=useState('');
   const [bookings, setBookings] = useState([]);
   const [services, setServices] = useState([]);
   const [removing, setRemoving] = useState(null);
@@ -45,14 +47,22 @@ export default function BookingsPage() {
   const [newBlockedReason, setNewBlockedReason] = useState('');
 
   useEffect(() => {
-    adminRequest('/admin/bookings')
+    let active=true;
+    function refresh(){
+      adminRequest('/admin/bookings')
       .then((res) => {
+        if(!active)return;
         setBookings(res.bookings || []);
         setServices(res.services || []);
         setBlockedDates(res.blockedDates || []);
       })
-      .catch((err) => showToast(err.message, 'error'));
-  }, []);
+      .catch((err) => {if(active)showToast(err.message, 'error')});
+    }
+    refresh();
+    window.addEventListener('focus',refresh);
+    const timer=setInterval(()=>{if(!document.hidden)refresh()},30000);
+    return ()=>{active=false;window.removeEventListener('focus',refresh);clearInterval(timer)};
+  }, [showToast]);
 
   const updateBookingStatus = async (booking, status) => {
     try {
@@ -104,6 +114,12 @@ export default function BookingsPage() {
         </p>
       </div>
 
+      <div className="flex flex-wrap gap-3">
+        <input className="border rounded p-2" type="search" aria-label="Search bookings" placeholder="Reference, name or service" value={search} onChange={e=>setSearch(e.target.value)}/>
+        <select aria-label="Booking status" className="border rounded p-2" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}>
+          <option value="">All statuses</option>{BOOKING_STATUSES.map(s=><option key={s}>{s}</option>)}
+        </select>
+      </div>
       {/* Appointments Table */}
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
@@ -118,7 +134,8 @@ export default function BookingsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {bookings.map((b) => (
+              {bookings.filter(b=>(!statusFilter||b.status===statusFilter) &&
+                [b.bookingNumber,b.customerName,b.serviceName,b.eventDate].join(' ').toLowerCase().includes(search.trim().toLowerCase())).map((b) => (
                 <tr key={b.id} className="align-top hover:bg-slate-50/70">
                   <td className="px-5 py-3.5 font-mono font-semibold text-navy-950">
                     {b.bookingNumber}
@@ -139,6 +156,7 @@ export default function BookingsPage() {
                   <td className="px-5 py-3.5">
                     <p className="font-medium text-slate-900">{b.customerName}</p>
                     <p className="text-xs text-slate-500">{b.whatsappNumber}</p>
+                    {b.email && <p className="text-xs break-all">{b.email}</p>}
                   </td>
                   <td className="px-5 py-3.5 space-y-1.5">
                     <StatusBadge label={b.status} />
@@ -253,8 +271,10 @@ function ServiceEditor({ service, cancel, saved }) {
     const body = new FormData();
     const data = {
       name: values.get('name'), description: values.get('description'),
+      durationMinutes: values.get('duration') === '' ? null : Number(values.get('duration')),
       startingPrice: values.get('price') === '' ? null : Number(values.get('price')),
       isActive: values.has('active'),
+      ...(service.demo ? {demo:values.has('demo')} : {}),
     };
     for (const field of ['image', 'banner']) {
       const file = values.get(field);
@@ -286,6 +306,7 @@ function ServiceEditor({ service, cancel, saved }) {
     <fieldset disabled={busy} className="min-w-0 space-y-4">
       <label className="block">Service name<input name="name" className={input} required minLength={2} maxLength={80} defaultValue={service.name} /></label>
       <label className="block">Description<textarea name="description" className={input} required maxLength={1200} defaultValue={service.description} /></label>
+      <label className="block">Duration in minutes<input name="duration" className={input} type="number" min="1" max="1440" defaultValue={service.durationMinutes ?? ''} /></label>
       <label className="block">Starting price (₹, optional)<input name="price" className={input} type="number" min="0" step="0.01" defaultValue={service.startingPrice ?? ''} /></label>
       {['image', 'banner'].map(field => <div key={field}>
         <label className="block">{field === 'image' ? 'Service card image' : 'Booking page banner'}
@@ -296,6 +317,7 @@ function ServiceEditor({ service, cancel, saved }) {
           <label><input type="checkbox" name={'remove-' + field} /> Remove current {field}</label>
         </div>}
       </div>)}
+      {service.demo && <label className="block"><input type="checkbox" name="demo" defaultChecked /> Demo service (clear after verifying details)</label>}
       <label className="block"><input type="checkbox" name="active" defaultChecked={service.isActive} /> Visible and bookable</label>
       <button className="bg-navy-800 text-white rounded-xl px-4 py-2">{busy ? 'Saving…' : 'Save service'}</button>
       <button type="button" onClick={cancel} className="ml-4">Cancel</button>

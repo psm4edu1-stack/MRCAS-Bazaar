@@ -199,8 +199,13 @@ describe('MRCAS Bazaar Cross-Portal Sync & 5-Role RBAC Integration', () => {
       });
     expect(customRes.status).toBe(201);
 
-    const blockedRes = await request(app)
-      .post('/api/v1/bookings')
+    const shopper=request.agent(app);
+    await shopper.post('/api/v1/bookings').set('X-MRCAS','shop').send({}).expect(401);
+    await shopper.post('/api/v1/customer/register').set('X-MRCAS','shop').send({
+      email:'integration@example.invalid',password:crypto.randomUUID()
+    }).expect(200);
+    const blockedRes = await shopper
+      .post('/api/v1/bookings').set('X-MRCAS','shop')
       .send({
         serviceName: 'Mehandi',
         eventDate: '2026-12-25',
@@ -212,8 +217,8 @@ describe('MRCAS Bazaar Cross-Portal Sync & 5-Role RBAC Integration', () => {
       });
     expect(blockedRes.status).toBe(400);
 
-    const bookingRes = await request(app)
-      .post('/api/v1/bookings')
+    const bookingRes = await shopper
+      .post('/api/v1/bookings').set('X-MRCAS','shop')
       .send({
         serviceName: 'Hair-do',
         eventDate: '2026-12-20',

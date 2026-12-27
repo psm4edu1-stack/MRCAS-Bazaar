@@ -1,0 +1,16 @@
+# Security verification
+
+The app continues to use the original cookie and admin checks. Customer passwords use salted scrypt. Session tokens are stored as SHA-256 digests, with expiry, HttpOnly, SameSite Lax and production Secure cookies. The customer router requires JSON plus X-MRCAS on writes. Existing validation, CORS allowlist, CSP and throttling remain. The new identity helper is unmounted and tested with injected mock Auth responses. No invitations or recovery emails were sent.
+
+The proposed private bazaar schema is not an exposed API. No public access to legacy mapping, raw requests or blocked-date reasons. Owner policies cover profile reads and edits, cart, saved items and history. Guests can read active service rows only in the proposal. Restrict service JSON to allowlisted fields or use a projection before granting any exposed access. Existing catalogue policies in migrations 002 and Storage rules in 003 require independent live verification. The earlier security proposal is not evidence of installation.
+
+Two simulated Auth subjects, anonymous SQL role and a simulated active super administrator exercised local PostgreSQL RLS. Verified read separation for four tables, profile update isolation, denied owner reassignment, direct saved-item writes and role escalation, anonymous denial, confirmed-email link checks and invalid product references. Cart mutation locks the member, checks available inventory and atomically moves a saved item. Booking status permission requires active super_admin or cdft_admin. Separate connections competed for intersecting slots. Only one confirmed.
+
+Use the authenticated JWT on customer operations. Never trust IDs from the request body. The service role bypasses RLS, so validate the user and active admin role on every privileged route and recheck business permissions. Keep privileged keys out of Vite and logs. See [Supabase RLS](https://supabase.com/docs/guides/database/postgres/row-level-security) and [password recovery](https://supabase.com/docs/guides/auth/passwords).
+
+## Open controls
+
+- Production dependency audit reported React Router and react-router-dom in each UI (one high and one moderate per app) and Zod (one high) on the server. No automatic updates. Review fixed versions and rerun tests before release.
+- No live role, storage-write, managed Auth, recovery email, MFA, redirect or live policy tests. Test denial for anonymous, customer A/B, inactive administrators and non-authorized roles on a disposable Supabase project. Test negative object paths, media ownership, absent and expired JWTs, malicious JSON and browser XSS. Test trusted proxy headers, CSRF and HTTPS on the eventual host.
+- Do not expose the whole service JSON, untrusted query logs or private attachments. Use restricted buckets and short-lived signed URLs. Keep per-user rate limits in a shared store across serverless instances. Verify full RLS grants and any SECURITY DEFINER functions with fixed search paths. Review public schema permissions and extension placement before applying SQL.
+- Customer recovery and login against real Supabase remain unintegrated. The Edge administrator harness uses a test-only same-origin bridge and temporary fixture. It cannot certify production CORS or managed identity integration.

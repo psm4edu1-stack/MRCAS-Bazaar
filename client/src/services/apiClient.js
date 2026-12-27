@@ -1,4 +1,4 @@
-import { API_URL } from '../config/constants';
+import { API_URL, PREVIEW } from '../config/constants';
 import { supabase } from './supabaseClient';
 
 /**
@@ -6,13 +6,16 @@ import { supabase } from './supabaseClient';
  * the active admin Supabase JWT when available.
  */
 export async function apiRequest(path, options = {}) {
+  if (PREVIEW && (path !== '/storefront' || (options.method || 'GET') !== 'GET')) {
+    throw new Error('This catalogue preview is read-only.');
+  }
   const headers = new Headers(options.headers || {});
 
   if (!(options.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
 
-  if (supabase) {
+  if (!PREVIEW && supabase && !path.startsWith('/customer/')) {
     const {
       data: { session },
     } = await supabase.auth.getSession();
@@ -21,7 +24,9 @@ export async function apiRequest(path, options = {}) {
     }
   }
 
+  if (path.startsWith('/customer/')) headers.set('X-MRCAS','shop');
   const response = await fetch(`${API_URL}${path}`, {
+    credentials:'include',
     ...options,
     headers,
   });

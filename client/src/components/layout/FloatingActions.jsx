@@ -13,13 +13,13 @@ const QUICK_PROMPTS = [
 ];
 
 export default function FloatingActions() {
-  const { products } = useStore();
+  const { dataMode,products } = useStore();
   const [aiOpen, setAiOpen] = useState(false);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState([
     {
       role: 'assistant',
-      text: 'Hi! I am the MRCAS Bazaar Assistant. Ask me to find handmade gifts, check prices, book styling services, or track an order.',
+      text: 'Hi! I am the MRCAS Bazaar Assistant. Ask me to find handmade gifts, check prices, book styling services.',
       links: [],
     },
   ]);
@@ -37,7 +37,7 @@ export default function FloatingActions() {
     let replyText = '';
     let links = [];
 
-    if (lower.includes('track') || lower.includes('order')) {
+    if (dataMode==="demo_store" && (lower.includes("track") || lower.includes("order"))) {
       replyText = 'You can track any order using your Order ID (e.g. MB-2612-0001) and mobile number.';
       links = [{ label: 'Open Track Order', to: '/track-order' }];
     } else if (lower.includes('custom')) {
@@ -45,14 +45,14 @@ export default function FloatingActions() {
         'Want custom colours or motifs? Submit a Custom Order request and our CDFT students will reply with a sketch and quote.';
       links = [{ label: 'Request Custom Piece', to: '/custom-order' }];
     } else if (
-      lower.includes('mehandi') ||
+      /meh[ae]ndi/.test(lower) ||
       lower.includes('nail') ||
       lower.includes('hair') ||
       lower.includes('pleat') ||
       lower.includes('service')
     ) {
       replyText =
-        'You can book Mehandi, Nail Art, Hair-do, or Saree Pre-pleating on campus or at your venue in Madurai.';
+        'You can book Mehandi, Nail Art, Hair-do, or Saree Pre-pleating on campus.';
       links = [{ label: 'Book a Service Slot', to: '/services' }];
     } else {
       const budgetMatch = lower.match(/under\s*₹?\s*(\d+)/);
@@ -148,7 +148,7 @@ export default function FloatingActions() {
 
           {/* Quick Chips */}
           <div className="px-3 py-2 bg-porcelain border-t border-sand flex gap-1.5 overflow-x-auto no-scrollbar">
-            {QUICK_PROMPTS.map((prompt) => (
+            {QUICK_PROMPTS.filter(p=>dataMode==='demo_store'||!p.startsWith('Track')).map((prompt) => (
               <button
                 key={prompt}
                 type="button"
@@ -198,7 +198,7 @@ export default function FloatingActions() {
           <Bot className="h-5 w-5" />
         </button>
 
-        <a
+        {WHATSAPP_NUMBER && <a
           href={whatsappUrl}
           target="_blank"
           rel="noreferrer"
@@ -207,7 +207,7 @@ export default function FloatingActions() {
           className="h-11 w-11 md:h-12 md:w-12 rounded-full bg-cobalt hover:bg-midnight text-white shadow-sm flex items-center justify-center transition-transform hover:scale-105"
         >
           <MessageCircle className="h-5 w-5" />
-        </a>
+        </a>}
       </div>
     </>
   );

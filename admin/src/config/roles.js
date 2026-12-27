@@ -1,4 +1,4 @@
-export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
+export const API_URL = import.meta.env.MODE === 'staging' ? 'http://127.0.0.1:5051/api/v1' : import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
 export const CUSTOMER_URL = import.meta.env.VITE_CUSTOMER_URL || 'http://localhost:5173';
 
 export const ROLE_BADGES = {

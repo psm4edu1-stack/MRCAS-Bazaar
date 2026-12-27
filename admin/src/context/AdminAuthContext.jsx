@@ -5,8 +5,8 @@ const AdminAuthContext = createContext(null);
 
 export function AdminAuthProvider({ children }) {
   const [admin, setAdmin] = useState(null);
-  const [authMode, setAuthMode] = useState('demo');
-  const [dataMode, setDataMode] = useState('demo_store');
+  const [authMode, setAuthMode] = useState('unconfigured');
+  const [dataMode, setDataMode] = useState('unconfigured');
   const [loading, setLoading] = useState(true);
 
   const bootstrapSession = useCallback(async () => {

@@ -15,7 +15,9 @@ export default function CartCheckoutPage() {
     removeFromCart,
     validateCoupon,
     placeOrder,
+    dataMode, backendError,
   } = useStore();
+  const demo=dataMode==="demo_store";
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -94,6 +96,8 @@ export default function CartCheckoutPage() {
     }
   };
 
+  if(dataMode==='connecting') return <p role="status" className="p-8">Loading products...</p>;
+  if(backendError && !cart.length) return <p role="alert" className="p-8">Catalogue unavailable. Retrying...</p>;
   if (cart.length === 0) {
     return (
       <div className="max-w-3xl mx-auto px-4 py-16 text-center space-y-4">
@@ -125,10 +129,10 @@ export default function CartCheckoutPage() {
   return (
     <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-8">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
-        <h1 className="text-2xl sm:text-3xl font-semibold text-midnight">Cart &amp; Checkout</h1>
-        <div className="text-xs font-medium text-charcoal">
+        <h1 className="text-2xl sm:text-3xl font-semibold text-midnight">Your cart</h1>
+        {demo && <div className="text-xs font-medium text-charcoal">
           1 Cart &rsaquo; 2 Details &rsaquo; <strong className="text-midnight">3 Demo Payment</strong>
-        </div>
+        </div>}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -137,7 +141,7 @@ export default function CartCheckoutPage() {
           <div className="bg-porcelain border border-sand rounded-2xl p-5 space-y-4">
             <h2 className="font-semibold text-2xl text-midnight">Items in your cart</h2>
             <div className="divide-y divide-sand">
-              {cart.map((item) => (
+              {cart.map((item) => !item.slug ? <p key={item.cartKey}>Item unavailable. <button onClick={()=>removeFromCart(item.cartKey)}>Remove</button></p> : (
                 <div key={item.cartKey} className="py-6 first:pt-0 last:pb-0 flex gap-2 sm:gap-4">
                   <Link
                     to={`/product/${item.slug}`}
@@ -208,7 +212,7 @@ export default function CartCheckoutPage() {
             </div>
           </div>
 
-          <form
+          {demo && <form
             id="checkout-form"
             onSubmit={handleCheckout}
             className="bg-porcelain border border-sand rounded-2xl p-6 space-y-5"
@@ -371,11 +375,11 @@ export default function CartCheckoutPage() {
                 </p>
               </div>
             </div>
-          </form>
+          </form>}
         </div>
 
         {/* Right: Order Summary */}
-        <div className="lg:col-span-5">
+        {!demo ? <aside className="lg:col-span-5 p-6 border border-sand rounded-xl self-start"><h2 className="font-semibold text-xl">Subtotal {formatINR(cartSubtotal)}</h2><p>Total {formatINR(cartSubtotal)}. Saved to your account. Checkout is disabled for this demonstration.</p></aside> : <div className="lg:col-span-5">
           <div className="bg-porcelain border border-sand rounded-2xl border-t-2 border-t-gold p-6 sticky top-28 space-y-4">
             <h2 className="font-semibold text-2xl text-midnight">Order summary</h2>
 
@@ -452,7 +456,7 @@ export default function CartCheckoutPage() {
               {submitting ? 'Placing order...' : 'Place demo order'}
             </button>
           </div>
-        </div>
+        </div>}
       </div>
     </div>
   );

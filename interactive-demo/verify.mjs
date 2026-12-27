@@ -1,0 +1,243 @@
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { preview } from 'vite';
+
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE);
+const catalog = JSON.parse(readFileSync(new URL('./catalogue.json', import.meta.url), 'utf8'));
+const outDir = process.env.QA_SHOTS || '';
+if (outDir) mkdirSync(outDir, { recursive: true });
+
+const server = process.argv[2] ? null : await preview({ preview: { host: '127.0.0.1', port: 4186, strictPort: true } });
+const base = process.argv[2] || 'http://127.0.0.1:4186';
+const browser = await chromium.launch({ channel: 'msedge', headless: true });
+
+async function shot(page, name) {
+  if (!outDir) return;
+  await page.screenshot({ path: `${outDir}/${name}.png` });
+}
+
+try {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const p = await ctx.newPage();
+  p.setDefaultTimeout(25000);
+  p.setDefaultNavigationTimeout(60000);
+  await p.route('https://fonts.googleapis.com/**', (r) => r.abort());
+  await p.route('https://fonts.gstatic.com/**', (r) => r.abort());
+
+  const errors = [];
+  const badRequests = [];
+  p.on('pageerror', (e) => errors.push('JS: ' + e.message));
+  p.on('request', (req) => {
+    const u = new URL(req.url());
+    if (req.method() !== 'GET' || u.pathname.startsWith('/api/') || (![base, 'https://fonts.googleapis.com', 'https://fonts.gstatic.com'].includes(u.origin) && u.protocol !== 'data:')) {
+      badRequests.push(req.method() + ' ' + req.url());
+    }
+  });
+  p.on('response', (r) => {
+    if (r.url().startsWith(base) && r.status() >= 400) errors.push(`HTTP ${r.status()} ${new URL(r.url()).pathname}`);
+  });
+
+  const go = (path) => p.goto(base + path, { waitUntil: 'load' });
+  const l = (s) => p.locator(s);
+  const click = (s) => l(s).first().click();
+  const count = (n) => p.waitForFunction((n) => document.querySelectorAll('.shop .product').length === n, n);
+
+  // 1. Home & slideshow & scroll-down
+  await go('/');
+  await count(9);
+  await p.waitForTimeout(800);
+  const start = await l('.visible-photo').first().getAttribute('src');
+  assert(start && start.endsWith('.webp'), `Expected WebP hero photo, got ${start}`);
+  await shot(p, 'after-desktop-home');
+  await p.waitForFunction((s) => document.querySelector('.visible-photo')?.getAttribute('src') !== s, start, { timeout: 10000 });
+  await click('.playback');
+  await click('.scroll-about');
+  await p.waitForURL('**/about');
+
+  // 2. Responsive checks across 1440, 1024, 768, 390, 360
+  for (const width of [1440, 1024, 768, 390, 360]) {
+    await p.setViewportSize({ width, height: 850 });
+    await p.waitForTimeout(150);
+    const [scrollW, cols] = await p.evaluate(() => [
+      document.documentElement.scrollWidth,
+      getComputedStyle(document.querySelector('.shop .products')).gridTemplateColumns.split(' ').length,
+    ]);
+    console.log(`Shop responsive ${width}px -> scrollW=${scrollW}, cols=${cols}`);
+    assert.equal(scrollW, width, `Horizontal overflow at ${width}px`);
+    assert.equal(cols, width > 970 ? 3 : 2, `Wrong column count at ${width}px`);
+  }
+
+  // 3. Shop filters, search, sorting, and NO modal on product click
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await go('/shop');
+  await count(9);
+  await p.waitForTimeout(300);
+  await shot(p, 'after-desktop-shop');
+  await p.selectOption('#shop-category', 'demo-accessories'); await count(7);
+  await p.selectOption('#shop-category', 'demo-home-decor'); await count(2);
+  await p.selectOption('#shop-category', 'demo-others'); await count(0);
+  await click('#shop-controls button'); await count(9);
+  await p.fill('#shop-price', '199'); await count(3);
+  await p.selectOption('#shop-sort', 'price-asc');
+  await p.waitForFunction(() => document.querySelector('.shop .product h3').innerText.includes('Rings'));
+  await p.selectOption('#shop-availability', 'out'); await count(0);
+  await click('#shop-controls button'); await count(9);
+  await p.fill('#shop-search', 'crystal beaded'); await count(1);
+
+  // Clicking wishlist button on card must NOT navigate
+  await click('.shop .save');
+  await l('.shop .save[aria-pressed=true]').waitFor();
+  assert(new URL(p.url()).pathname.startsWith('/shop'), 'Wishlist click navigated away');
+
+  // Clicking View Details MUST navigate to /product/:slug (NO modal!)
+  await click('.shop .card-actions .secondary');
+  await p.waitForURL('**/product/set-of-3-handmade-crystal-beaded-bracelets');
+  assert.equal(await l('dialog[open]').count(), 0, 'Unexpected quick-view dialog opened!');
+  await l('.pdp-title').waitFor();
+  await p.waitForTimeout(500);
+
+  // 4. Verify sticky gallery & scrolling behaviour + screenshots on desktop
+  const pdpInfo = await p.evaluate(() => {
+    const col = document.querySelector('.pdp-gallery-col');
+    const sim = document.querySelectorAll('.pdp-similar-card');
+    const simCols = getComputedStyle(document.querySelector('.pdp-similar-grid')).gridTemplateColumns.split(' ').length;
+    const imgs = [...document.querySelectorAll('.pdp-main-img, .pdp-thumb img, .pdp-similar-media img')];
+    return {
+      position: getComputedStyle(col).position,
+      simCount: sim.length,
+      simCols,
+      overflow: document.documentElement.scrollWidth > window.innerWidth,
+      brokenImgs: imgs.filter((i) => i.complete && i.naturalWidth === 0).map((i) => i.src),
+    };
+  });
+  console.log('PDP check:', pdpInfo);
+  assert.equal(pdpInfo.position, 'sticky');
+  assert.equal(pdpInfo.simCount, 4);
+  assert.equal(pdpInfo.simCols, 4);
+  assert.equal(pdpInfo.overflow, false);
+  assert.deepEqual(pdpInfo.brokenImgs, []);
+
+  await shot(p, 'after-desktop-pdp-top');
+
+  // Test gallery thumbnails & next/prev
+  await click('.pdp-nav-btn.next');
+  await l('.pdp-thumb[aria-pressed=true]').nth(0).waitFor({ state: 'attached' });
+  assert.equal(await l('.pdp-counter').innerText(), '2 / 2');
+  await click('.pdp-thumb >> nth=0');
+  assert.equal(await l('.pdp-counter').innerText(), '1 / 2');
+
+  // Scroll down inside PDP info to verify sticky gallery stays visible & then scrolls to Similar Products
+  await p.evaluate(() => window.scrollTo(0, 320));
+  await p.waitForTimeout(250);
+  const stickyTop = await p.evaluate(() => document.querySelector('.pdp-gallery-col').getBoundingClientRect().top);
+  console.log('Sticky gallery top at scrollY=320:', Math.round(stickyTop));
+  assert(stickyTop > 90 && stickyTop < 170, `Expected sticky gallery pinned near navbar, got ${stickyTop}`);
+  await shot(p, 'after-desktop-pdp-scrolled');
+
+  await p.locator('#similar-heading').scrollIntoViewIfNeeded();
+  await p.waitForTimeout(350);
+  await shot(p, 'after-desktop-similar');
+
+  // Navigate to a similar product & confirm gallery index resets and no overlap
+  const simHref = await l('.pdp-similar-card .product-title-link').first().getAttribute('href');
+  await click('.pdp-similar-card .product-title-link');
+  await p.waitForURL('**' + simHref);
+  await p.waitForTimeout(350);
+  assert.equal(await p.evaluate(() => window.scrollY), 0, 'Should scroll to top on similar product click');
+
+  // Test direct refresh on product URL
+  await p.reload({ waitUntil: 'load' });
+  await l('.pdp-title').waitFor();
+
+  // 5. Open ALL 9 products and confirm each loads cleanly with no modal/overflow/broken image
+  for (const prod of catalog.products) {
+    await go('/product/' + prod.slug);
+    await l('.pdp-title').waitFor();
+    const res = await p.evaluate(() => ({
+      title: document.querySelector('.pdp-title')?.innerText,
+      modal: document.querySelectorAll('dialog[open]').length,
+      overflow: document.documentElement.scrollWidth > window.innerWidth,
+      broken: [...document.querySelectorAll('img')].filter((i) => i.complete && i.naturalWidth === 0).map((i) => i.src),
+      simCount: document.querySelectorAll('.pdp-similar-card').length,
+      dupSim: new Set([...document.querySelectorAll('.pdp-similar-card .product-title-link')].map((a) => a.getAttribute('href'))).size,
+    }));
+    assert.equal(res.title, prod.name);
+    assert.equal(res.modal, 0);
+    assert.equal(res.overflow, false, `Overflow on ${prod.slug}`);
+    assert.deepEqual(res.broken, [], `Broken image on ${prod.slug}: ${res.broken}`);
+    assert.equal(res.simCount, 4);
+    assert.equal(res.dupSim, 4);
+    console.log(`  OK /product/${prod.slug}`);
+  }
+
+  // 6. Test wishlist & cart persistence across reload + PDP Add to Cart
+  await go('/product/set-of-3-handmade-crystal-beaded-bracelets');
+  await click('.pdp-qty button[aria-label="Increase quantity"]');
+  await click('.pdp-cart-btn');
+  await l('[aria-label="Cart 2"]').waitFor();
+  await p.reload({ waitUntil: 'load' });
+  await l('[aria-label="Cart 2"]').waitFor();
+  await go('/wishlist');
+  await p.reload({ waitUntil: 'load' });
+  await l('.product-tile').first().waitFor();
+  await go('/cart');
+  await click('[aria-label="Decrease quantity"]');
+  await l('[aria-label="Cart 1"]').waitFor();
+  await p.getByText('Clear cart', { exact: true }).click();
+  await l('[aria-label="Cart 0"]').waitFor();
+
+  // 7. Auth demo & all 4 services booking demos
+  await go('/register');
+  assert.equal(await l('input:not([readonly])').count(), 0);
+  await click('[aria-label="Show password"]');
+  await l('#password[type=text]').waitFor();
+
+  await go('/services');
+  for (let j = 0; j < 4; j++) {
+    await l('.service-card button').nth(j).click();
+    await click('dialog[open] [type=submit]');
+    await p.fill('input[type=date]', '2030-09-10');
+    await p.fill('input[type=time]', '10:30');
+    await click('dialog[open] [type=submit]');
+    await p.getByText('Preview Booking', { exact: true }).click();
+    await p.getByText('Booking demonstration completed. No actual appointment has been created.', { exact: true }).waitFor();
+    await click('[aria-label="Close booking"]');
+  }
+
+  // 8. Mobile PDP & Home & responsiveness (390px and 360px)
+  await p.setViewportSize({ width: 390, height: 844 });
+  await go('/');
+  await p.waitForTimeout(500);
+  await shot(p, 'after-mobile-home');
+  await go('/product/set-of-3-handmade-crystal-beaded-bracelets');
+  await p.waitForTimeout(450);
+  const mobilePdp = await p.evaluate(() => ({
+    position: getComputedStyle(document.querySelector('.pdp-gallery-col')).position,
+    overflow: document.documentElement.scrollWidth > window.innerWidth,
+    simCols: getComputedStyle(document.querySelector('.pdp-similar-grid')).gridTemplateColumns.split(' ').length,
+  }));
+  console.log('Mobile PDP (390px):', mobilePdp);
+  assert.equal(mobilePdp.position, 'static');
+  assert.equal(mobilePdp.overflow, false);
+  assert.equal(mobilePdp.simCols, 2);
+  await shot(p, 'after-mobile-pdp');
+
+  // Test mobile hamburger menu
+  await click('.menu');
+  await l('nav.open').waitFor();
+  await click('.menu');
+
+  // Reset demo data
+  await click('[aria-label="Customer account"]');
+  await p.getByText('Reset Demo Data', { exact: true }).click();
+  assert.equal(await p.evaluate(() => localStorage.getItem('mrcas:interactive:v1')), null);
+
+  assert.deepEqual(badRequests, [], `Disallowed requests: ${badRequests.join(', ')}`);
+  assert.deepEqual(errors, [], `Page/HTTP errors: ${errors.join(', ')}`);
+  console.log('ALL FUNCTIONAL, RESPONSIVE, AND SECURITY CHECKS PASSED!');
+} finally {
+  await browser.close();
+  await server?.close();
+}

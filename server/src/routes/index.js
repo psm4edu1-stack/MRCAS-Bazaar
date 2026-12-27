@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { env } from '../config/env.js';
+import customerRoutes from './customer.routes.js';
 import healthRoutes from './health.routes.js';
 import publicRoutes from './public.routes.js';
 import authRoutes from './auth.routes.js';
@@ -9,6 +11,9 @@ const router = Router();
 router.use('/health', healthRoutes);
 router.use('/admin/auth', authRoutes);
 router.use('/admin', adminRoutes);
-router.use('/', publicRoutes);
+if (!env.stagingAdmin) {
+  router.use('/customer', customerRoutes);
+  router.use('/', publicRoutes);
+}
 
 export default router;

@@ -4,6 +4,9 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "marketplace": "node src/server.js --marketplace",
+    "staging": "node src/staging.js",
+    "staging:admin": "node src/server.js --staging-admin",
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
     "test": "vitest run",

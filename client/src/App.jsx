@@ -9,20 +9,23 @@ import FloatingActions from './components/layout/FloatingActions';
 import MobileBottomNav from './components/layout/MobileBottomNav';
 
 // Customer pages (strictly separated from Admin Portal)
-import HomePage from './pages/customer/HomePage';
+import MakersPage from './pages/customer/MakersPage';
+import HomePage,{Header} from './pages/customer/HomePage';
 import ProductDetailPage from './pages/customer/ProductDetailPage';
 import CustomOrderPage from './pages/customer/CustomOrderPage';
-import ServicesPage from './pages/customer/ServicesPage';
+import AuthPage, { Private } from './pages/customer/AuthPage';
 import CartCheckoutPage from './pages/customer/CartCheckoutPage';
 import OrderConfirmationPage from './pages/customer/OrderConfirmationPage';
 import TrackOrderPage from './pages/customer/TrackOrderPage';
-import MakersPage from './pages/customer/MakersPage';
+
 import WishlistPage from './pages/customer/WishlistPage';
 import AccountPage from './pages/customer/AccountPage';
 
 function CustomerLayout() {
   const { activePath, headerRef } = useActiveNavigation();
   const { pathname } = useLocation();
+  if (['/','/shop','/services','/contact','/about'].includes(pathname)||matchPath('/shop/:categorySlug',pathname))
+    return <div className="bazaar"><Header activePath={activePath} headerRef={headerRef}/><main id="main"><Outlet/></main></div>;
   const preserveBackground = pathname === '/' || matchPath('/contact', pathname);
   return (
     <div className="min-h-screen flex flex-col bg-porcelain text-midnight overflow-x-clip">
@@ -58,8 +61,8 @@ export default function App() {
   return (
     <HelmetProvider>
       <ToastProvider>
-        <StoreProvider>
-          <BrowserRouter>
+        <BrowserRouter future={{v7_startTransition:true,v7_relativeSplatPath:true}}>
+          <StoreProvider>
             <Routes>
               <Route element={<CustomerLayout />}>
                 <Route path="/" element={<HomePage />} />
@@ -67,20 +70,22 @@ export default function App() {
                 <Route path="/shop/:categorySlug?" element={<HomePage />} />
                 <Route path="/product/:slug" element={<ProductDetailPage />} />
                 <Route path="/custom-order" element={<CustomOrderPage />} />
-                <Route path="/services" element={<ServicesPage />} />
-                <Route path="/cart" element={<CartCheckoutPage />} />
-                <Route path="/checkout" element={<CartCheckoutPage />} />
-                <Route path="/order-confirmation/:orderNumber" element={<OrderConfirmationPage />} />
+                <Route path="/services" element={<HomePage />} />
+                <Route path="/cart" element={<Private><CartCheckoutPage /></Private>} />
+                <Route path="/checkout" element={<Private><CartCheckoutPage /></Private>} />
+                <Route path="/order-confirmation/:orderNumber" element={<Private><OrderConfirmationPage /></Private>} />
                 <Route path="/track-order" element={<TrackOrderPage />} />
-                <Route path="/about" element={<MakersPage />} />
+                <Route path="/about" element={<HomePage />} />
                 <Route path="/makers" element={<MakersPage />} />
-                <Route path="/wishlist" element={<WishlistPage />} />
-                <Route path="/account" element={<AccountPage />} />
+                <Route path="/wishlist" element={<Private><WishlistPage /></Private>} />
+                <Route path="/login" element={<AuthPage />} />
+                <Route path="/register" element={<AuthPage register />} />
+                <Route path="/account" element={<Private><AccountPage /></Private>} />
                 <Route path="*" element={<NotFoundPage />} />
               </Route>
             </Routes>
-          </BrowserRouter>
-        </StoreProvider>
+          </StoreProvider>
+        </BrowserRouter>
       </ToastProvider>
     </HelmetProvider>
   );

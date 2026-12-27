@@ -1,8 +1,8 @@
 /* Tailwind v4 theme shared by both Vite entry points. */
 @theme {
-  --color-midnight: #172B49;
-  --color-ivory: #F7F3EA;
-  --color-gold: #C5A46D;
+  --color-midnight: #532B40;
+  --color-ivory: #F8F4EF;
+  --color-gold: #A77445;
   --color-espresso: #302720;
   --color-white: #FFFFFF;
   --font-display: "Cormorant Garamond", Georgia, serif;
