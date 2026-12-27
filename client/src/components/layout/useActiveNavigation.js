@@ -1,125 +1,62 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { matchPath, useLocation, useNavigate } from 'react-router-dom';
-
-function routeFor({ pathname, hash }) {
-  if (pathname === '/' && hash === '#contact') return '/contact';
-  if (matchPath('/makers', pathname)) return '/about';
-  if (matchPath('/shop/:categorySlug?', pathname) || matchPath('/product/:slug', pathname)) return '/shop';
-  return pathname.replace(/\/$/, '') || '/';
-}
+import { matchPath, useLocation } from 'react-router-dom';
 
 export default function useActiveNavigation() {
-  const [visible, setVisible] = useState(null);
-  const headerRef = useRef(null);
   const location = useLocation();
-  const navigate = useNavigate();
-  const previous = useRef(null);
-  const scrollTarget = useRef(null);
+  const headerRef = useRef(null);
+  const [activePath,setActive] = useState('/');
+  const last = useRef(null);
+  useLayoutEffect(()=>{
+    const old=history.scrollRestoration;
+    history.scrollRestoration='manual';
+    return ()=>{history.scrollRestoration=old};
+  },[]);
 
-  useLayoutEffect(() => {
-    const restoration = window.history.scrollRestoration;
-    window.history.scrollRestoration = 'manual';
-    return () => { window.history.scrollRestoration = restoration; };
-  }, []);
-
-  useLayoutEffect(() => {
-    const { pathname, hash } = location;
-    const last = previous.current;
-    previous.current = location;
-    const fromScroll = scrollTarget.current === pathname;
-    scrollTarget.current = null;
-    const shop = document.getElementById('categories-title');
-    const header = headerRef.current;
-    const inShop = Boolean(matchPath('/shop/:categorySlug?', pathname));
-    const shopOffset = () => shop.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
-
-    setVisible(null);
-    if (pathname === '/contact' || hash === '#contact') {
-      document.getElementById('contact')?.scrollIntoView({ behavior: 'instant' });
-    } else if (hash) {
-      const target = document.getElementById(hash.slice(1));
-      if (hash === '#creative-services' && target && header) {
-        window.scrollTo({
-          top: window.scrollY + target.getBoundingClientRect().top - header.getBoundingClientRect().bottom,
-          behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-        });
-      } else {
-        target?.scrollIntoView();
-      }
-    }
-    // Keep filter edits and passive scrolling from snapping the document back.
-    const samePage = last?.pathname === pathname && !last.hash;
-    const keepPosition = samePage && (inShop ? location.state?.filterEdit : pathname !== '/');
-    let travelling = false;
-    if (!hash && pathname !== '/contact' && !fromScroll && !keepPosition) {
-      const top = inShop && shop ? window.scrollY + shopOffset() : 0;
-      travelling = pathname === '/shop' && last?.pathname === '/' && !last.hash && !location.search
-        && Math.abs(window.scrollY - top) > 1 && 'onscrollend' in window
-        && window.matchMedia('(prefers-reduced-motion: no-preference)').matches;
-      window.scrollTo({ top, behavior: travelling ? 'smooth' : 'instant' });
-    }
-    if (!shop || !header) return;
-
-    // Observe a narrow reading band, rather than selecting whichever section
-    // happened to send the last intersection event.
-    let sections;
-    const footer = document.getElementById('contact');
-    let observer;
-    let footerObserver;
-    let line;
-    const sync = () => {
-      if (travelling || scrollTarget.current) return;
-      const atFooter = footer && footer.getBoundingClientRect().top <= Math.max(line, window.innerHeight - footer.offsetHeight * .8);
-      const current = sections.findLast(el => el.getBoundingClientRect().top <= line);
-      const path = atFooter ? '/contact' : current?.dataset.navSection;
-      if (!path) return;
-      setVisible({ location, path });
-
-      // Preserve the existing Home ↔ Shop URL handoff without adding history
-      // entries. Services and About previews never navigate away from Shop.
-      if (pathname === '/' && !hash && path === '/shop') scrollTarget.current = '/shop';
-      if (inShop && path === '/') scrollTarget.current = '/';
-      if (scrollTarget.current) navigate(scrollTarget.current, { replace: true });
+  useLayoutEffect(()=>{
+    const header=headerRef.current;
+    const sections=[...document.querySelectorAll('main [data-nav-section]')];
+    const footer=document.getElementById('contact');
+    const {pathname,hash,state}=location;
+    const destination=matchPath('/shop/:categorySlug?',pathname) ? '/shop' :
+      pathname==='/makers' ? '/about' : pathname;
+    const target=hash ? document.getElementById(hash.slice(1)) :
+      destination==='/contact' ? footer : sections.find(el=>el.dataset.navSection===destination);
+    const returning=last.current;
+    last.current=location;
+    const height=()=>header.getBoundingClientRect().height;
+    const top=()=>target && destination!=='/' || (target && hash)
+      ? Math.max(0,target.getBoundingClientRect().top+scrollY-height()) : 0;
+    const measure=()=>{
+      document.documentElement.style.setProperty('--nav-height',height()+'px');
+      if (!sections.length) return setActive(pathname.startsWith('/product/')?'/shop':pathname);
+      const mark=height()+(innerHeight-height())*.24;
+      const current=sections.filter(el=>el.getBoundingClientRect().top<=mark).at(-1);
+      const contact=footer.getBoundingClientRect().top<=mark || scrollY+innerHeight>=document.documentElement.scrollHeight-3;
+      setActive(contact?'/contact':current?.dataset.navSection || '/');
     };
-    const observe = () => {
-      observer?.disconnect();
-      footerObserver?.disconnect();
-      sections = [...document.querySelectorAll('main [data-nav-section]')];
-      const height = window.innerHeight;
-      line = Math.round(header.offsetHeight + (height - header.offsetHeight) * .25);
-      observer = new IntersectionObserver((_, source) => {
-        if (source === observer) sync();
-      }, { rootMargin: `-${line - 1}px 0px -${height - line - 1}px 0px`, threshold: 0 });
-      sections.forEach(el => observer.observe(el));
-      if (footer) {
-        observer.observe(footer);
-        footerObserver = new IntersectionObserver((_, source) => {
-          if (source === footerObserver) sync();
-        }, { threshold: .8 });
-        footerObserver.observe(footer);
-      }
-    };
-    const finishTravel = () => {
-      travelling = false;
-      sync();
-    };
-    if (travelling) window.addEventListener('scrollend', finishTravel, { once: true });
-    const resize = new ResizeObserver(observe);
-    resize.observe(header);
-    const changes = new MutationObserver(observe);
-    const previews = document.querySelector('.store-home');
-    if (previews) changes.observe(previews, { childList: true });
-    window.addEventListener('resize', observe);
-    return () => {
-      changes.disconnect();
+    let follow=!!target && !state?.filterEdit && !state?.returnY;
+    const stop=()=>{follow=false};
+    const behavior=returning && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth':'instant';
+    if (!state?.filterEdit) window.scrollTo({top:state?.returnY ?? top(),behavior});
+    let lastTop=top();
+    const resize=new ResizeObserver(()=>{
+      const next=top();
+      if (follow && Math.abs(next-lastTop)>2) window.scrollTo({top:next,behavior:'instant'});
+      lastTop=next;
+      measure();
+    });
+    for(const el of [header,...sections,footer]) resize.observe(el);
+    const timer=setTimeout(stop,3500);
+    const events=['wheel','touchstart','pointerdown','keydown'];
+    events.forEach(type=>window.addEventListener(type,stop,{passive:true}));
+    addEventListener('scroll',measure,{passive:true});
+    measure();
+    return ()=>{
+      clearTimeout(timer);
       resize.disconnect();
-      observer?.disconnect();
-      footerObserver?.disconnect();
-      observer = footerObserver = null;
-      window.removeEventListener('resize', observe);
-      window.removeEventListener('scrollend', finishTravel);
+      removeEventListener('scroll',measure);
+      events.forEach(type=>window.removeEventListener(type,stop));
     };
-  }, [location, navigate]);
-
-  return { headerRef, activePath: visible?.location === location ? visible.path : routeFor(location) };
+  },[location]);
+  return {headerRef,activePath};
 }

@@ -203,7 +203,7 @@ export default function AdminLayout() {
               }`}
             >
               {dataMode === 'supabase'
-                ? 'Supabase Live Database'
+                ? (import.meta.env.MODE === 'staging' ? 'Supabase Staging' : 'Supabase Live Database')
                 : 'Demo Data Store (Backend Synced)'}
             </span>
           </div>

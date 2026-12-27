@@ -13,7 +13,7 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
+  const [rememberMe, setRememberMe] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -96,7 +96,7 @@ export default function LoginPage() {
         {/* Right Login Form + Optional Presentation Demo Accounts */}
         <div className="lg:col-span-7 p-6 sm:p-10 space-y-6">
           <div>
-            <h2 className="text-3xl sm:text-4xl font-semibold text-navy-950">Sign in to your account</h2>
+            <h2 className="text-3xl sm:text-4xl font-semibold text-navy-950">{import.meta.env.MODE === 'staging' ? 'Staging admin sign in' : 'Sign in to your account'}</h2>
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
               Your department role and permissions are verified automatically by the server.
             </p>

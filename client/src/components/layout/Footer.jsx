@@ -1,7 +1,10 @@
+import {useStore} from '../../context/StoreContext';
 ﻿import { Link } from 'react-router-dom';
 import { Mail, MapPin, Phone } from 'lucide-react';
 
 export default function Footer() {
+  const {dataMode}=useStore();
+  const phone=import.meta.env.VITE_CONTACT_PHONE;
   return (
     <footer id="contact" className="bg-deep-navy text-ivory pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10">
@@ -27,10 +30,10 @@ export default function Footer() {
         <div className="space-y-3">
           <h4 className="text-white font-medium text-2xl">Contact</h4>
           <ul className="space-y-2.5 text-sm">
-            <li className="flex items-center gap-2.5">
+            {phone && <li className="flex items-center gap-2.5">
               <Phone className="h-4 w-4 text-crimson-tint shrink-0" />
-              <a href="tel:+919000000000">+91 90000 00000 (CDFT Desk)</a>
-            </li>
+              <a href={"tel:"+phone}>{phone} (CDFT Desk)</a>
+            </li>}
             <li className="flex items-center gap-2.5">
               <Mail className="h-4 w-4 text-crimson-tint shrink-0" />
               <a href="mailto:bazaar@mrcas.edu.in">bazaar@mrcas.edu.in</a>
@@ -49,7 +52,7 @@ export default function Footer() {
             <li><Link to="/services" className="hover:text-champagne transition-colors">Services</Link></li>
             <li><Link to="/custom-order" className="hover:text-champagne transition-colors">Custom Order</Link></li>
             <li><Link to="/about" className="hover:text-champagne transition-colors">About &amp; Makers</Link></li>
-            <li><Link to="/track-order" className="hover:text-champagne transition-colors">Track Order</Link></li>
+            <li>{dataMode==="demo_store" && <Link to="/track-order" className="hover:text-champagne transition-colors">Track Order</Link>}</li>
           </ul>
         </div>
 

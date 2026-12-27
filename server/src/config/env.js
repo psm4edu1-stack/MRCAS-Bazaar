@@ -1,11 +1,19 @@
+import { fileURLToPath } from 'node:url';
+import { stagingAdminConfig } from './stagingAdmin.js';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
-dotenv.config();
+// Tests must never target a developer's configured project.
+const localMarket = process.argv.includes('--marketplace') && process.env.NODE_ENV !== 'test';
+const stagingAdmin = process.argv.includes('--staging-admin');
+if (!localMarket && !stagingAdmin && process.env.NODE_ENV !== 'test') {
+  dotenv.config({ path: fileURLToPath(new URL('../../.env', import.meta.url)) });
+}
 
 const DEMO_AUTH_SECRET_PLACEHOLDER = 'mrcas-bazaar-local-demo-secret-change-in-prod';
 
 const envSchema = z.object({
+  MARKET_DATA_DIR: z.string().optional(),
   PRODUCT_IMAGE_MB: z.coerce.number().int().min(1).max(20).default(8),
   PORT: z.coerce.number().int().positive().default(5000),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -16,13 +24,20 @@ const envSchema = z.object({
   SUPABASE_ANON_KEY: z.string().optional().default(''),
   SUPABASE_SERVICE_ROLE_KEY: z.string().optional().default(''),
   PAYMENT_MODE: z.enum(['upi_manual', 'gateway']).default('upi_manual'),
-  // Presentation/demo store is strictly opt-out in development/test and is
-  // NEVER allowed in production, regardless of this value.
+  DISABLE_PURCHASES: z.enum(['true', 'false']).default('false'),
+  DISABLE_SUBMISSIONS: z.enum(['true', 'false']).default('false'),
+  // Local presentations require explicit opt-in.
   ALLOW_DEMO_MODE: z.enum(['true', 'false']).optional(),
   DEMO_AUTH_SECRET: z.string().optional().default(DEMO_AUTH_SECRET_PLACEHOLDER),
 });
 
-const parsed = envSchema.safeParse(process.env);
+const parsed = envSchema.safeParse(localMarket ? {
+  ...stagingAdminConfig(), PORT:5052,
+  MARKET_DATA_DIR:process.env.MARKET_DATA_DIR,
+  CORS_ORIGIN:'http://localhost:5052,http://127.0.0.1:5052,http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174',
+} : stagingAdmin ? stagingAdminConfig() : process.env.NODE_ENV === 'test' ? {
+  NODE_ENV: 'test',
+} : process.env);
 
 if (!parsed.success) {
   console.error('Invalid environment configuration:', parsed.error.flatten().fieldErrors);
@@ -32,7 +47,7 @@ if (!parsed.success) {
 const raw = parsed.data;
 
 const isPlaceholder = (val) =>
-  !val ||
+  !val.trim() ||
   val.includes('your-project-id') ||
   val.includes('your-supabase-');
 
@@ -42,13 +57,15 @@ const isSupabaseConfigured =
   !isPlaceholder(raw.SUPABASE_SERVICE_ROLE_KEY);
 
 const isProduction = raw.NODE_ENV === 'production';
-const allowDemo = !isProduction && raw.ALLOW_DEMO_MODE !== 'false';
+const allowDemo = raw.NODE_ENV === 'test' || (
+  !isProduction && raw.ALLOW_DEMO_MODE === 'true' &&
+  [raw.SUPABASE_URL, raw.SUPABASE_ANON_KEY, raw.SUPABASE_SERVICE_ROLE_KEY].every(isPlaceholder)
+);
 
 // Production must be Supabase-backed. Demo store/auth cannot be used there.
-if (isProduction && !isSupabaseConfigured) {
+if (!allowDemo && !isSupabaseConfigured) {
   console.error(
-    'Production startup blocked: SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY ' +
-      'are required. The demo store and demo authentication are disabled in production.'
+    'Startup blocked: incomplete Supabase configuration. Use npm run staging for read-only preview.'
   );
   process.exit(1);
 }
@@ -58,19 +75,17 @@ const authMode = isSupabaseConfigured ? 'supabase' : allowDemo ? 'demo' : 'uncon
 
 export const env = {
   ...raw,
+  stagingAdmin, localMarket,
   isProduction,
   allowDemo,
   isSupabaseConfigured,
+  purchasesDisabled: raw.DISABLE_PURCHASES === 'true',
+  submissionsDisabled: raw.DISABLE_SUBMISSIONS === 'true',
   dataMode,
   authMode,
-  corsOrigins: raw.CORS_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean),
+  corsOrigins: [...(isProduction && !process.env.CORS_ORIGIN ? '' : raw.CORS_ORIGIN).split(','),process.env.RENDER_EXTERNAL_URL || ''].map((origin) => origin.trim()).filter(Boolean),
 };
 
-// Honest runtime signal: Supabase Auth may be configured while the non-catalogue order
-// data layer is still the development demo store. This is not production-ready.
-if (isSupabaseConfigured && dataMode === 'supabase') {
-  console.warn(
-    '[MRCAS Bazaar] Supabase Auth and catalogue configured, but non-catalogue order persistence still uses ' +
-      'the development demo store. A Supabase data-layer migration is required before production use.'
-  );
+if (isSupabaseConfigured) {
+  console.warn('[MRCAS Bazaar] Supabase catalogue enabled. JSON-only features including checkout are unavailable.');
 }

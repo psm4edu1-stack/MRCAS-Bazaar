@@ -1,3 +1,5 @@
+import { saveAppointment } from '../store/slots.js';
+import { market, services, blockedDates, appointments } from '../store/market.js';
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { upload, gallery, cleanup } from '../store/productPhotos.js';
@@ -8,6 +10,7 @@ import { env } from '../config/env.js';
 import { ALL_ADMIN_ROLES, PERMISSIONS, ROLE_META } from '../config/roles.js';
 import { authenticateAdmin } from '../middleware/authenticate.js';
 import { requireRole } from '../middleware/authorize.js';
+import { blockPurchases, blockSubmissions } from '../middleware/previewGuard.js';
 import { validate } from '../middleware/validate.js';
 import {
   bannerCreateSchema,
@@ -38,7 +41,7 @@ import {
 } from './admin.schemas.js';
 import {
   appendAuditLog,
-  getDemoStore,
+  getDemoStore as loadDemoStore,
   hashPassword,
   resetDemoStore,
   saveDemoStore,
@@ -48,6 +51,14 @@ const router = Router();
 
 // Every /admin/* endpoint requires verified authentication
 router.use(authenticateAdmin);
+
+// Keep each route's authentication and role checks ahead of its storage access.
+function getDemoStore() {
+  if (env.dataMode !== 'demo_store') {
+    throw Object.assign(new Error('This feature requires local demo mode.'), { status: 503 });
+  }
+  return loadDemoStore();
+}
 
 function checkId(schema) {
   return (req,res,next) => schema.safeParse(req.params.id).success
@@ -82,30 +93,32 @@ router.get('/overview', requireRole(...PERMISSIONS.VIEW_OVERVIEW), adminCatalogu
   const canSeeCustom = PERMISSIONS.VIEW_CUSTOM_ADVANCES.includes(role);
   const canSeeBookings = PERMISSIONS.MANAGE_BOOKINGS.includes(role);
 
-  const validOrders = store.orders.filter((o) => o.orderStatus !== 'Cancelled');
+  const catalogueOnly = env.dataMode === 'supabase';
+  const { orders = [], customRequests = [], serviceBookings = [], services = [], offers = [] } = store;
+  const validOrders = orders.filter((o) => o.orderStatus !== 'Cancelled');
   const totalRevenue = validOrders.reduce((s, o) => s + Number(o.total || 0), 0);
-  const pendingOrdersCount = store.orders.filter(
+  const pendingOrdersCount = orders.filter(
     (o) => !['Delivered', 'Cancelled'].includes(o.orderStatus)
   ).length;
-  const pendingPaymentCount = store.orders.filter((o) =>
+  const pendingPaymentCount = orders.filter((o) =>
     String(o.paymentStatus).toLowerCase().includes('pending')
   ).length;
-  const pendingCustomCount = store.customRequests.filter(
+  const pendingCustomCount = customRequests.filter(
     (r) => !['Delivered', 'Cancelled'].includes(r.status)
   ).length;
-  const upcomingBookingsCount = store.serviceBookings.filter(
+  const upcomingBookingsCount = serviceBookings.filter(
     (b) => b.status !== 'Cancelled'
   ).length;
   const lowStockProducts = store.products.filter(
     (p) => p.type === 'ready' && Number(p.stockQty) <= (p.lowStockThreshold ?? 5) && p.status === 'active'
   );
-  const activeOffersCount = store.offers.filter((o) => o.isActive).length;
+  const activeOffersCount = offers.filter((o) => o.isActive).length;
 
   const categoryBreakdown = store.categories.map((cat) => ({
     name: cat.name,
     productCount:
-      cat.slug === 'services'
-        ? store.services.length
+      !catalogueOnly && cat.slug === 'services'
+        ? services.length
         : store.products.filter((p) => p.category === cat.name && p.status === 'active').length,
   }));
 
@@ -115,15 +128,20 @@ router.get('/overview', requireRole(...PERMISSIONS.VIEW_OVERVIEW), adminCatalogu
     kpis: {
       totalProducts: store.products.filter((p) => p.status !== 'archived').length,
       totalCategories: store.categories.filter((c) => c.isActive).length,
-      totalOrders: canSeeOrders || role === 'marketing_admin' ? store.orders.length : null,
-      totalRevenue: canSeeRevenue ? totalRevenue : null,
-      pendingOrders: canSeeOrders ? pendingOrdersCount : null,
-      pendingPayments: canSeeRevenue ? pendingPaymentCount : null,
-      pendingCustomRequests: canSeeCustom ? pendingCustomCount : null,
-      upcomingBookings: canSeeBookings ? upcomingBookingsCount : null,
+      ...(catalogueOnly ? {
+        totalOrders:null, totalRevenue:null, pendingOrders:null, pendingPayments:null,
+        pendingCustomRequests:null, upcomingBookings:canSeeBookings ? appointments().filter(b=>['Pending','Confirmed'].includes(b.status) && b.eventDate>=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Kolkata'})).length : null, activeOffers:null, pendingReviews:null,
+      } : {
+        totalOrders: canSeeOrders || role === 'marketing_admin' ? store.orders.length : null,
+        totalRevenue: canSeeRevenue ? totalRevenue : null,
+        pendingOrders: canSeeOrders ? pendingOrdersCount : null,
+        pendingPayments: canSeeRevenue ? pendingPaymentCount : null,
+        pendingCustomRequests: canSeeCustom ? pendingCustomCount : null,
+        upcomingBookings: canSeeBookings ? upcomingBookingsCount : null,
+        activeOffers: activeOffersCount,
+        pendingReviews: store.reviews.filter((r) => !r.approved).length,
+      }),
       lowStockCount: lowStockProducts.length,
-      activeOffers: activeOffersCount,
-      pendingReviews: store.reviews.filter((r) => !r.approved).length,
     },
     lowStockProducts: lowStockProducts.map((p) => ({
       id: p.id,
@@ -132,8 +150,8 @@ router.get('/overview', requireRole(...PERMISSIONS.VIEW_OVERVIEW), adminCatalogu
       category: p.category,
     })),
     categoryBreakdown,
-    recentOrders: canSeeOrders ? store.orders.slice(0, 5) : [],
-    recentActivity: store.auditLogs.slice(0, 8),
+    recentOrders: canSeeOrders ? orders.slice(0, 5) : [],
+    recentActivity: catalogueOnly ? [] : store.auditLogs.slice(0, 8),
   });
 });
 
@@ -330,6 +348,7 @@ router.get('/orders', requireRole(...PERMISSIONS.VIEW_ORDERS), (req, res) => {
 
 router.patch(
   '/orders/:id/fulfilment',
+  blockPurchases,
   requireRole(...PERMISSIONS.UPDATE_ORDER_FULFILMENT),
   validate(fulfilmentUpdateSchema),
   (req, res) => {
@@ -364,6 +383,7 @@ router.patch(
 
 router.patch(
   '/orders/:id/payment',
+  blockPurchases,
   requireRole(...PERMISSIONS.UPDATE_ORDER_PAYMENT),
   validate(paymentUpdateSchema),
   (req, res) => {
@@ -440,17 +460,27 @@ router.get(
 // =========================================================================
 // 6. CUSTOM REQUESTS
 // =========================================================================
+function requestStore() {
+  if (env.dataMode==='demo_store') return getDemoStore();
+  return {customRequests:market().prepare('SELECT data FROM design_requests ORDER BY rowid DESC').all().map(r=>JSON.parse(r.data))};
+}
+function stylingStore() {
+  return env.dataMode==='demo_store' ? getDemoStore() :
+    {services:services(),serviceBookings:appointments(),blockedDates:blockedDates()};
+}
+
 router.get('/custom-requests', requireRole(...PERMISSIONS.VIEW_CUSTOM_ADVANCES), (req, res) => {
-  const store = getDemoStore();
+  const store = requestStore();
   res.json({ success: true, customRequests: store.customRequests });
 });
 
 router.patch(
   '/custom-requests/:id',
+  blockSubmissions,
   requireRole('super_admin', 'cdft_admin', 'accounts_admin'),
   validate(customRequestUpdateSchema),
   (req, res) => {
-    const store = getDemoStore();
+    const store = requestStore();
     const item = store.customRequests.find((r) => r.id === req.params.id);
     if (!item) return res.status(404).json({ success: false, message: 'Custom request not found.' });
 
@@ -470,6 +500,10 @@ router.patch(
       if (req.body.status !== undefined) item.status = String(req.body.status);
     }
 
+    if (env.isSupabaseConfigured) {
+      market().prepare('UPDATE design_requests SET data=? WHERE id=?').run(JSON.stringify(item),item.id);
+      return res.json({success:true,customRequest:item});
+    }
     appendAuditLog(
       req.admin,
       'CUSTOM_REQUEST_UPDATED',
@@ -486,7 +520,7 @@ router.patch(
 // 7. SERVICE BOOKINGS, SERVICE PRICING & BLOCKED DATES
 // =========================================================================
 router.get('/bookings', requireRole(...PERMISSIONS.MANAGE_BOOKINGS), (req, res) => {
-  const store = getDemoStore();
+  const store = stylingStore();
   res.json({
     success: true,
     bookings: store.serviceBookings,
@@ -495,13 +529,17 @@ router.get('/bookings', requireRole(...PERMISSIONS.MANAGE_BOOKINGS), (req, res) 
   });
 });
 
-router.patch('/bookings/:id', requireRole(...PERMISSIONS.MANAGE_BOOKINGS), validate(bookingUpdateSchema), (req, res) => {
-  const store = getDemoStore();
+router.patch('/bookings/:id', blockSubmissions, requireRole(...PERMISSIONS.MANAGE_BOOKINGS), validate(bookingUpdateSchema), (req, res) => {
+  const store = stylingStore();
   const booking = store.serviceBookings.find((b) => b.id === req.params.id);
   if (!booking) return res.status(404).json({ success: false, message: 'Booking not found.' });
   if (req.body.status !== undefined) booking.status = String(req.body.status);
   if (req.body.eventDate !== undefined) booking.eventDate = String(req.body.eventDate);
   if (req.body.timeSlot !== undefined) booking.timeSlot = String(req.body.timeSlot);
+  if (env.isSupabaseConfigured) {
+    if (!saveAppointment(market(),booking)) return res.status(409).json({message:'Conflicting booking.'});
+    return res.json({success:true,booking});
+  }
   appendAuditLog(
     req.admin,
     'BOOKING_UPDATED',
@@ -516,14 +554,14 @@ router.patch('/bookings/:id', requireRole(...PERMISSIONS.MANAGE_BOOKINGS), valid
 async function saveService(req, res, next) {
   const created = [];
   try {
-    const store = getDemoStore();
+    const store = stylingStore();
     const previous = store.services.find(s => s.id === req.params.id);
     if (req.params.id && !previous) return res.status(404).json({ success:false, message:'Service not found.' });
     const { name, description, startingPrice = null, isActive = false } = { ...previous, ...req.body };
     const fields = ['image', 'banner'];
     const uploads = fields.filter(field => req.body[field] === 'upload');
     const photos = await gallery(uploads.map(field => ({ alt:name + ' ' + field })), [], req.files || [], created);
-    if (store !== getDemoStore() || (previous && !store.services.includes(previous)) ||
+    if ((!env.isSupabaseConfigured && store !== stylingStore()) || (previous && !store.services.includes(previous)) ||
         store.services.some(s => s !== previous && s.name.toLowerCase() === name.toLowerCase())) {
       await cleanup(created);
       return res.status(409).json({ success:false, message:'Service already exists or changed. Reload before saving.' });
@@ -531,12 +569,25 @@ async function saveService(req, res, next) {
     const service = {
       ...(previous || { id:randomUUID(), slug:slugify(name) || randomUUID() }),
       name, description, startingPrice, isActive,
+      ...(req.body.durationMinutes!==undefined ? {durationMinutes:req.body.durationMinutes} : {}),
+      ...(req.body.demo !== undefined ? {demo:req.body.demo} : {}),
       pricePlaceholder:previous && req.body.startingPrice === undefined ? previous.pricePlaceholder :
         startingPrice === null ? 'Price pending confirmation' : 'Starting from ₹' + startingPrice,
     };
     for (const field of fields) {
       if (req.body[field] === 'upload') service[field] = photos[uploads.indexOf(field)].url;
       if (req.body[field] === 'remove') service[field] = '';
+    }
+    if (env.isSupabaseConfigured) {
+      const db=market();
+      const saved=previous
+        ? db.prepare('UPDATE OR IGNORE styling SET data=? WHERE id=? AND data=?').run(JSON.stringify(service),previous.id,JSON.stringify(previous))
+        : db.prepare('INSERT OR IGNORE INTO styling VALUES (?,?)').run(service.id,JSON.stringify(service));
+      if (!saved.changes) {
+        await cleanup(created);
+        return res.status(409).json({message:'Service already exists or changed. Reload and retry.'});
+      }
+      return res.status(previous?200:201).json({success:true,service});
     }
     // Older bookings only hold the display name. Keep their historical text
     // and bind them to the original service before a rename.
@@ -557,28 +608,32 @@ async function saveService(req, res, next) {
 
 const manageService = requireRole(...PERMISSIONS.MANAGE_BOOKINGS);
 router.get('/services', manageService, (req,res) => {
-  res.json({ success:true, services:getDemoStore().services });
+  res.json({ success:true, services:stylingStore().services });
 });
 router.get('/services/:id', manageService, checkId(serviceId), (req,res) => {
-  const service = getDemoStore().services.find(s => s.id === req.params.id);
+  const service = stylingStore().services.find(s => s.id === req.params.id);
   if (!service) return res.status(404).json({ success:false, message:'Service not found.' });
   res.json({ success:true, service });
 });
 router.post('/services', manageService, upload, validate(serviceSchema), saveService);
 router.patch('/services/:id', manageService, checkId(serviceId), upload, validate(serviceUpdateSchema), saveService);
 router.delete('/services/:id', manageService, checkId(serviceId), (req,res) => {
-  const store = getDemoStore();
+  const store = stylingStore();
   const service = store.services.find(s => s.id === req.params.id);
   if (!service) return res.status(404).json({ success:false, message:'Service not found.' });
   if (store.serviceBookings.some(b => b.serviceId ? b.serviceId === service.id : b.serviceName === service.name))
     return res.status(409).json({ success:false, message:'This service has bookings. Unpublish it instead.' });
+  if (env.isSupabaseConfigured) {
+    market().prepare('DELETE FROM styling WHERE id=?').run(service.id);
+    return res.json({success:true});
+  }
   store.services = store.services.filter(s => s !== service);
   appendAuditLog(req.admin, 'SERVICE_DELETED', 'service', service.id, service.name);
   res.json({ success:true });
 });
 
 router.patch('/services/:id/price', requireRole(...PERMISSIONS.MANAGE_SERVICE_PRICING), checkId(serviceId), validate(servicePriceUpdateSchema), (req, res) => {
-  const store = getDemoStore();
+  const store = stylingStore();
   const srv = store.services.find((s) => s.id === req.params.id);
   if (!srv) return res.status(404).json({ success: false, message: 'Service not found.' });
   const price = req.body.startingPrice === null || req.body.startingPrice === '' ? null : Number(req.body.startingPrice);
@@ -587,12 +642,13 @@ router.patch('/services/:id/price', requireRole(...PERMISSIONS.MANAGE_SERVICE_PR
     price !== null && Number.isFinite(price)
       ? `Starting from ₹${price}`
       : req.body.pricePlaceholder || 'Starting price: ₹ [TBD — Price Pending Confirmation]';
-  saveDemoStore();
+  if (env.isSupabaseConfigured) market().prepare('UPDATE styling SET data=? WHERE id=?').run(JSON.stringify(srv),srv.id);
+  else saveDemoStore();
   return res.json({ success: true, service: srv });
 });
 
 router.post('/blocked-dates', requireRole(...PERMISSIONS.MANAGE_BLOCKED_DATES), validate(blockedDateCreateSchema), (req, res) => {
-  const store = getDemoStore();
+  const store = stylingStore();
   const { date, reason } = req.body;
   if (!date || !reason?.trim()) {
     return res.status(400).json({ success: false, message: 'Date and reason are required.' });
@@ -601,17 +657,24 @@ router.post('/blocked-dates', requireRole(...PERMISSIONS.MANAGE_BLOCKED_DATES), 
     return res.status(400).json({ success: false, message: 'Date is already blocked.' });
   }
   const entry = { id: `blk-${Date.now()}`, date, reason: reason.trim() };
-  store.blockedDates.push(entry);
-  saveDemoStore();
+  if (env.isSupabaseConfigured) {
+    market().prepare('INSERT INTO unavailable_dates VALUES (?,?,?)').run(entry.id,entry.date,entry.reason);
+  } else {
+    store.blockedDates.push(entry);
+    saveDemoStore();
+  }
   return res.status(201).json({ success: true, blockedDate: entry });
 });
 
 router.delete('/blocked-dates/:id', requireRole(...PERMISSIONS.MANAGE_BLOCKED_DATES), (req, res) => {
-  const store = getDemoStore();
+  const store = stylingStore();
   const idx = store.blockedDates.findIndex((d) => d.id === req.params.id);
   if (idx === -1) return res.status(404).json({ success: false, message: 'Blocked date not found.' });
-  store.blockedDates.splice(idx, 1);
-  saveDemoStore();
+  if (env.isSupabaseConfigured) market().prepare('DELETE FROM unavailable_dates WHERE id=?').run(req.params.id);
+  else {
+    store.blockedDates.splice(idx, 1);
+    saveDemoStore();
+  }
   return res.json({ success: true });
 });
 
@@ -807,6 +870,9 @@ router.get(
 );
 
 router.get('/reports', requireRole(...PERMISSIONS.VIEW_REPORTS), adminCatalogue, (req, res) => {
+  if (env.dataMode !== 'demo_store') {
+    return res.status(503).json({success:false, message:'Order reports are unavailable in catalogue mode.'});
+  }
   const store = req.catalogue;
   const canSeeFinancials = PERMISSIONS.VIEW_REVENUE.includes(req.admin.role);
 

@@ -1,5 +1,5 @@
-﻿import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+﻿import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Heart, Menu, Search, ShoppingBag, User, X } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 
@@ -12,10 +12,12 @@ const NAV_ITEMS = [
 ];
 
 export default function Navbar({ activePath, headerRef }) {
-  const { cartCount, wishlistCount } = useStore();
+  const { dataMode,cartCount, wishlistCount } = useStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const navigate = useNavigate();
+  const {search}=useLocation();
+  useEffect(()=>setSearchQuery(new URLSearchParams(search).get('q') || ''),[search]);
   const handleSearch = (e) => {
     e.preventDefault();
     const trimmed = searchQuery.trim();
@@ -92,42 +94,38 @@ export default function Navbar({ activePath, headerRef }) {
             className="h-10 w-full rounded-full border border-gold/50 bg-white pl-10 pr-3 text-base text-midnight placeholder:text-[13px] placeholder:text-midnight/65 focus:border-gold md:h-11 md:text-sm" />
         </form>
 
-        <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 pr-0.5">
           <Link
             to="/wishlist"
-            className="relative p-2 rounded-md text-midnight/80 hover:text-midnight hover:bg-cocoa/5 transition-colors outline-none focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-antique"
-            aria-label="Wishlist"
+            className="relative inline-flex items-center justify-center w-10 h-10 p-2 rounded-md text-midnight/80 hover:text-midnight hover:bg-cocoa/5 transition-colors outline-none focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-antique"
+            aria-label={`Wishlist ${wishlistCount}`}
             title="Wishlist"
           >
-            <Heart className="h-[18px] w-[18px] sm:h-[19px] sm:w-[19px]" strokeWidth={1.6} />
-            {wishlistCount > 0 && (
-              <span className="absolute top-0.5 right-0.5 min-w-[1rem] h-4 px-1 rounded-full bg-gold text-midnight text-[10px] font-semibold flex items-center justify-center ring-2 ring-porcelain">
-                {wishlistCount}
-              </span>
-            )}
+            <Heart className="h-[20px] w-[20px]" strokeWidth={1.75} />
+            <span className="absolute -top-0.5 -right-1 inline-flex items-center justify-center min-w-[19px] h-[19px] px-1 rounded-full bg-[#532b40] text-white text-[10px] font-bold leading-none tabular-nums border-2 border-white shadow-sm pointer-events-none">
+              {wishlistCount}
+            </span>
           </Link>
 
           <Link
             to="/cart"
-            className="relative p-2 rounded-md text-midnight/80 hover:text-midnight hover:bg-cocoa/5 transition-colors outline-none focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-antique"
-            aria-label="Shopping cart"
+            className="relative inline-flex items-center justify-center w-10 h-10 p-2 rounded-md text-midnight/80 hover:text-midnight hover:bg-cocoa/5 transition-colors outline-none focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-antique"
+            aria-label={`Shopping cart ${cartCount}`}
             title="Shopping cart"
           >
-            <ShoppingBag className="h-[18px] w-[18px] sm:h-[19px] sm:w-[19px]" strokeWidth={1.6} />
-            {cartCount > 0 && (
-              <span className="absolute top-0.5 right-0.5 min-w-[1rem] h-4 px-1 rounded-full bg-gold text-midnight text-[10px] font-semibold flex items-center justify-center ring-2 ring-porcelain">
-                {cartCount}
-              </span>
-            )}
+            <ShoppingBag className="h-[20px] w-[20px]" strokeWidth={1.75} />
+            <span className="absolute -top-0.5 -right-1 inline-flex items-center justify-center min-w-[19px] h-[19px] px-1 rounded-full bg-[#532b40] text-white text-[10px] font-bold leading-none tabular-nums border-2 border-white shadow-sm pointer-events-none">
+              {cartCount}
+            </span>
           </Link>
 
           <Link
             to="/account"
-            className="p-2 rounded-md text-midnight/80 hover:text-midnight hover:bg-cocoa/5 transition-colors outline-none focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-antique"
+            className="inline-flex items-center justify-center w-10 h-10 p-2 rounded-md text-midnight/80 hover:text-midnight hover:bg-cocoa/5 transition-colors outline-none focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-antique"
             aria-label="User profile and account"
             title="Account & orders"
           >
-            <User className="h-[18px] w-[18px] sm:h-[19px] sm:w-[19px]" strokeWidth={1.6} />
+            <User className="h-[20px] w-[20px]" strokeWidth={1.75} />
           </Link>
         </div>
       </div>
@@ -184,13 +182,13 @@ export default function Navbar({ activePath, headerRef }) {
             </nav>
 
             <div className="pt-4 border-t border-white/15 space-y-1">
-              <Link
+              {dataMode==="demo_store" && <Link
                 to="/track-order"
                 onClick={() => setDrawerOpen(false)}
                 className="block text-sm text-soft-sand hover:text-white px-3 py-2.5 rounded-md hover:bg-white/5"
               >
                 Track Order
-              </Link>
+              </Link>}
               <Link
                 to="/account"
                 onClick={() => setDrawerOpen(false)}

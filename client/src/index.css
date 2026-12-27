@@ -3,12 +3,12 @@
 
 /* Use the shared brand palette, retaining existing utility names for the catalogue. */
 @theme {
-  --color-page-ice: #EAF0F7;
-  --color-sidebar-ice: #D9E5F1;
+  --color-page-ice: #FFFFFF;
+  --color-sidebar-ice: #FFFFFF;
   --color-cobalt: var(--color-midnight);
   --color-crimson: var(--color-midnight);
   --color-crimson-tint: var(--color-ivory);
-  --color-ice: color-mix(in srgb, var(--color-ivory) 88%, var(--color-gold));
+  --color-ice: #fff;
   --color-porcelain: var(--color-white);
   --color-deep-navy: var(--color-midnight);
   --color-logo-blue: var(--color-midnight);
@@ -22,7 +22,7 @@
   --color-soft-sand: var(--color-sand);
 }
 
-#root > div.bg-porcelain { background: var(--color-ivory); }
+#root > div.bg-porcelain { background: #fff; }
 .internal-page,
 .internal-page .store-home > section.bg-ice {
   background-color: var(--color-page-ice);
@@ -33,7 +33,7 @@
 }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; }
-.campaign-brand { background: var(--color-ivory); }
+.campaign-brand { background: #fff; }
 #root .navbar-search input:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px rgb(197 164 109 / .22);
@@ -158,8 +158,8 @@ body:has(dialog[open]) { overflow: hidden; }
 }
 /* The embedded collection on Home and Contact retains its original surfaces. */
 main:not(.internal-page) .shop-page {
-  --shop-ice: #EAF0F6;
-  --shop-soft: #DCE5EF;
+  --shop-ice: #FFFFFF;
+  --shop-soft: #FFFFFF;
 }
 /* Continue the surface past the max-width container without clipping the filter drawer. */
 .shop-page::before, .shop-page::after {
@@ -398,3 +398,18 @@ main:not(.internal-page) .shop-page {
   .studio-story h1 { font-size: 2.55rem; }
   .studio-story h1 + p { line-height: 1.4; }
 }
+
+body { background:#fff; }
+.campaign-brand { box-shadow:0 2px 14px #172b4909; }
+.shop-page aside { border:1px solid var(--color-sand);border-radius:1rem; }
+.shop-page aside > div { top:calc(var(--nav-height, 80px) + 10px); border:0; margin:0; border-radius:1rem; }
+.shop-page {padding-block:clamp(2rem,4vw,4rem)}
+.product-tile {box-shadow:0 4px 16px #172b4908;border-radius:.875rem}
+.product-tile .tile-caption {border-top:1px solid var(--color-sand)}
+.market-field {display:block;width:100%;margin-top:.35rem;padding:.7rem .85rem;border:1px solid #bba98d;border-radius:.65rem;font:inherit;background:white;color:var(--color-midnight)}
+.market-label {display:block;font-size:.9rem;font-weight:500;min-width:0}
+.market-action {display:inline-flex;align-items:center;justify-content:center;gap:.5rem;border-radius:.65rem;background:var(--color-midnight);color:white;padding:.75rem 1.3rem;font-size:.9rem;font-weight:600;min-height:44px}
+.market-action:hover {box-shadow:0 4px 15px #172b492a}
+.market-action:disabled {opacity:.6;cursor:wait}
+html:has(dialog[open]),body:has([aria-label="Mobile navigation"],[aria-label="Filter products"]) {overflow:hidden}
+@media(prefers-reduced-motion: reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}

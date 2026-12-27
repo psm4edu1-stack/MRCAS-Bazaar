@@ -1,0 +1,88 @@
+import { existsSync } from 'node:fs';
+import { expect, it, vi } from 'vitest';
+import request from 'supertest';
+import app from '../src/app.js';
+import { previewApp } from '../src/preview.js';
+import { normalizeStorefront } from '../../client/src/services/storefront.js';
+
+const state = vi.hoisted(() => ({
+  origin:'https://example.supabase.co', role:'cdft_admin', rows:[], uploads:[],
+}));
+
+vi.mock('../src/config/env.js', async importOriginal => {
+  const { env } = await importOriginal();
+  return { env:{ ...env, stagingAdmin:true, allowDemo:false, isSupabaseConfigured:true,
+    dataMode:'supabase', authMode:'supabase' } };
+});
+
+vi.mock('../src/config/supabase.js', () => ({
+  supabasePublic:{auth:{getUser:async () => ({data:{user:{id:'admin'}}})}},
+  supabaseAdmin:{
+    storage:{from:()=>({
+      upload:async (key,bytes)=>{state.uploads.push(bytes.length);return {}},
+      getPublicUrl:key=>({data:{publicUrl:state.origin+'/storage/v1/object/public/product-media/'+key}}),
+    })},
+    from(table) {
+      return {
+        select(){return this}, eq(){return this}, is(){return this}, order(){return this},
+        range(){return this}, insert:async()=>({}),
+        single:async()=>({data:{id:'admin',is_active:true,role:state.role}}),
+        then(resolve){resolve({data:{
+          products:state.rows, makers:[],
+          categories:[{id:'a',name:'Accessories',slug:'accessories',is_active:true}],
+        }[table]})},
+      };
+    },
+    async rpc(name,{item,photos}) {
+      expect(name).toBe('save_catalogue_product');
+      state.rows.push({...item,category:{name:'Accessories'},product_media:photos.map((p,i)=>({
+        media_type:'image',media_url:p.url,alt_text:p.alt,display_order:i,
+      }))});
+      return {data:'2026-01-01T00:00:00Z'};
+    },
+  },
+}));
+
+const endpoint='/api/v1/admin/products';
+const adminGet = path => request(app).get(endpoint+path).set('Authorization','Bearer test');
+it('restricts document access to authenticated product creators', async () => {
+  await request(app).get(endpoint+'/document').expect(401);
+  state.role='accounts_admin';
+  await adminGet('/document').expect(403);
+  await adminGet('/document/1').expect(403);
+  state.role='cdft_admin';
+  await adminGet('/document/15').expect(404);
+  await request(app).get('/api/v1/storefront').expect(404);
+});
+
+// Private Word assets stay on the operator's computer, outside version control.
+it.skipIf(!existsSync(new URL('../data/document-review/products.json',import.meta.url)))(
+  'publishes a reviewed document entry with real JPEGs to the simulated storefront', async () => {
+    const {body:{entries}} = await adminGet('/document').expect(200);
+    expect(entries).toHaveLength(9);
+    expect(entries[2].name).toMatch(/Rings/);
+    expect(new Set(entries.flatMap(p=>p.photos)).size).toBe(14);
+    const item=entries[0];
+    const upload = request(app).post(endpoint).set('Authorization','Bearer test')
+      .field('product', JSON.stringify({
+        name:item.name, longDescription:item.longDescription, category:item.category,
+        material:item.material,careInstructions:item.careInstructions,
+        price:10,stockQty:1,type:'ready',status:'active',images:item.photos.map(()=>({alt:item.name})),
+      }));
+    for (const photo of item.photos) {
+      const res=await adminGet('/document/'+photo).expect(200);
+      upload.attach('photos',res.body,'sample.jpeg');
+    }
+    const saved=await upload.expect(201);
+    expect(state.uploads).toHaveLength(4);
+    const db={from(){return this},select(){return this},is(){return this},order(){return this},
+      eq(key,value){if(key==='status') this.status=value; return this},
+      range(start){return {data:state.rows.filter(p=>p.status===this.status).slice(start)}}};
+    const shop = request(previewApp(db,state.origin));
+    const {body}=await shop.get('/api/v1/storefront').expect(200);
+    const [product]=normalizeStorefront(body).products;
+    expect(product).toMatchObject({id:saved.body.product.id,name:item.name,price:10,categorySlug:'accessories'});
+    expect(product.images).toHaveLength(2);
+    state.rows[0].status='draft';
+    expect((await shop.get('/api/v1/storefront')).body.products).toEqual([]);
+  });

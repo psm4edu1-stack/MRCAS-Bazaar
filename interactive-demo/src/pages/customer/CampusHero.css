@@ -1,0 +1,115 @@
+.bazaar #home.hero {
+  --hero-height:calc(100svh - var(--nav-height,112px));
+  background:#393633 url('/images/hero/studio-craft-flatlay.webp') center center / cover no-repeat;
+  position:relative;
+  min-height:var(--hero-height);
+  display:grid;
+  align-items:center;
+  box-sizing:border-box;
+  padding:20px 0 74px;
+}
+.bazaar .hero-inner {
+  display:grid;
+  width:min(1200px,90%);
+  grid-template-columns:1fr 1fr;
+  align-items:center;
+  justify-items:end;
+}
+.bazaar .hero-right {
+  grid-column:2;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:18px;
+  width:min(100%,590px,calc((var(--hero-height) - 160px) * 590 / 390));
+}
+.bazaar .hero-actions.actions {
+  display:flex;
+  flex-wrap:nowrap;
+  justify-content:center;
+  align-items:center;
+  gap:16px;
+  width:100%;
+}
+.bazaar .hero-actions .button {
+  min-height:48px;
+  border-color:var(--cream);
+  box-shadow:0 3px 12px #0004;
+}
+.bazaar .hero-showcase {
+  position:relative;
+  width:100%;
+  aspect-ratio:590/390;
+}
+.bazaar .photo-frame {
+  position:absolute;
+  overflow:hidden;
+  isolation:isolate;
+  background:var(--cream);
+  box-shadow:0 14px 32px #43233624;
+  display:grid;
+  place-items:center;
+  color:var(--plum);
+}
+/* Scale both frames from a 590 by 390 composition (arch: 470x340, inset: 270x175). */
+.bazaar .arch {
+  top:0;right:0;width:79.661%;height:87.1795%;
+  border-radius:50% 50% 10px 10px / 54% 54% 10px 10px;
+}
+.bazaar .inset-photo {
+  bottom:0;left:0;width:45.7627%;height:44.8718%;
+  border:clamp(5px,.65vw,9px) solid white;border-radius:12px;
+}
+.bazaar .photo-frame img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.bazaar .queued-photo {opacity:0}
+.bazaar .last-photo {z-index:1}
+.bazaar .visible-photo {z-index:2;opacity:1}
+.bazaar .last-photo + .visible-photo {transition:opacity .75s ease-in-out}
+.bazaar .hero-circle {
+  display:grid;place-items:center;width:44px;height:44px;
+  color:var(--plum);background:white;border:1px solid var(--gold);
+  border-radius:50%;box-shadow:0 4px 12px #532b4012;
+}
+.bazaar .hero-circle:hover {background:var(--plum);color:white}
+.bazaar .playback {position:absolute;bottom:0;right:6%}
+.bazaar .scroll-about {
+  position:absolute;
+  bottom:14px;
+  left:50%;
+  transform:translateX(-50%);
+  background:var(--cream);
+}
+@media(max-width:980px),(max-height:580px){
+  .bazaar .hero-actions.actions {gap:12px}
+  .bazaar .hero-actions .button {padding:10px 16px;font-size:13px;min-height:44px}
+}
+@media(max-width:800px) and (orientation:portrait){
+  .bazaar #home.hero {
+    background-image:url('/images/hero/studio-craft-flatlay-mobile.webp');
+    background-position:36% center;
+    padding:24px 0 78px;
+  }
+  .bazaar .hero-inner {grid-template-columns:1fr;justify-items:center}
+  .bazaar .hero-right {
+    grid-column:1;
+    gap:16px;
+    width:min(94%,540px,calc((var(--hero-height) - 170px) * 590 / 390));
+  }
+  .bazaar .hero-actions .button {padding:10px 14px;font-size:13px;min-height:44px}
+}
+@media(max-width:360px){
+  .bazaar .hero-actions.actions {gap:8px}
+  .bazaar .hero-actions .button {padding:8px 10px;font-size:12px}
+}
+@media(orientation:landscape) and (max-height:560px){
+  .bazaar #home.hero {padding:10px 0 64px}
+  .bazaar .hero-right {
+    gap:10px;
+    width:min(100%,520px,calc((var(--hero-height) - 130px) * 590 / 390));
+  }
+  .bazaar .hero-actions .button {padding:6px 12px;min-height:40px;font-size:13px}
+  .bazaar .scroll-about {bottom:8px}
+}
+@media(prefers-reduced-motion:reduce){
+  .bazaar .last-photo + .visible-photo {transition:none}
+}

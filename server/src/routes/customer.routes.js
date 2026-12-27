@@ -1,0 +1,187 @@
+import { unavailable } from '../store/slots.js';
+import { Router } from 'express';
+import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+import rateLimit from 'express-rate-limit';
+import { z } from 'zod';
+import { env } from '../config/env.js';
+import { market, services } from '../store/market.js';
+import { catalogue } from '../store/catalogue.js';
+import { submissionLimiter } from '../middleware/rateLimiter.js';
+import { blockSubmissions } from '../middleware/previewGuard.js';
+
+const router = Router();
+const lifetime = 7*86400000;
+const cookie = env.isProduction ? '__Host-mrcas' : 'mrcas_local';
+const flags = {httpOnly:true,sameSite:'lax',secure:env.isProduction,path:'/'};
+const digest = value => createHash('sha256').update(value).digest('hex');
+const run = handler => (req,res,next) => Promise.resolve(handler(req,res)).catch(next);
+const reject = (res,message,status=400) => res.status(status).json({message});
+const credentials = z.object({
+  email:z.string().trim().toLowerCase().max(254).email(),
+  password:z.string().min(12).max(128),
+}).strict();
+const derive = promisify(scrypt);
+const authLimit = rateLimit({windowMs:15*60*1000,limit:20,skipSuccessfulRequests:true,
+  message:{message:'Too many attempts. Try again in 15 minutes.'}});
+
+export function shopperSession(req,res,next){
+  res.set('Cache-Control','private, no-store');
+  // Only same-origin requests or origins approved by the API's CORS middleware may mutate.
+  if (req.method !== 'GET' && (!req.is('application/json') || req.get('X-MRCAS') !== 'shop'))
+    return reject(res,'Unsupported request.',403);
+  const raw = (req.headers.cookie || '').split(/;\s*/).find(v=>v.startsWith(cookie+'='));
+  if (raw) {
+    req.sessionDigest=digest(raw.slice(cookie.length+1));
+    req.shopper=market().prepare('SELECT id,email FROM shoppers JOIN sessions ON shopper=id WHERE digest=? AND expires>?')
+      .get(req.sessionDigest,Date.now());
+  }
+  next();
+}
+router.use(shopperSession);
+
+function snapshot(user) {
+  if (!user) return {user:null,cart:[],wishlist:[],bookings:[]};
+  const db=market();
+  const profile=db.prepare('SELECT name,phone FROM shopper_profiles WHERE shopper=?').get(user.id);
+  return {user:{...user,...profile},
+    cart:db.prepare('SELECT id AS cartKey,product AS productId,qty,options FROM cart_lines WHERE shopper=?').all(user.id)
+      .map(({options,...line})=>({...line,...JSON.parse(options)})),
+    wishlist:db.prepare('SELECT product FROM wishes WHERE shopper=?').all(user.id).map(row=>row.product),
+    bookings:db.prepare('SELECT data FROM appointments WHERE shopper=? ORDER BY rowid DESC').all(user.id)
+      .map(row=>JSON.parse(row.data)),
+  };
+}
+router.get('/session',(req,res)=>res.json(snapshot(req.shopper)));
+let hashing=0;
+router.post(['/register','/login'],authLimit,run(async(req,res)=>{
+  const input=credentials.safeParse(req.body);
+  if (!input.success) return reject(res,'Enter a valid email and a password of 12 to 128 characters.');
+  if (hashing>=2) return reject(res,'Sign-in is busy. Try again shortly.',503);
+  const {email,password}=input.data;
+  const db=market();
+  const register=req.path==='/register';
+  const found=db.prepare('SELECT * FROM shoppers WHERE email=?').get(email);
+  const salt=found?.salt || randomBytes(24).toString('hex');
+  let hash;
+  hashing++;
+  try { hash=await derive(password,salt,64,{N:131072,r:8,p:1,maxmem:192*1024*1024}); }
+  finally { hashing--; }
+  const id=found?.id || randomUUID();
+  if (register) {
+    if (!db.prepare('INSERT OR IGNORE INTO shoppers VALUES (?,?,?,?)').run(id,email,salt,hash.toString('hex')).changes)
+      return reject(res,'Unable to register this address. Try signing in.',409);
+  } else if (!found || !timingSafeEqual(hash,Buffer.from(found.password_hash,'hex'))) {
+    return reject(res,'Incorrect email or password.',401);
+  }
+  const token=randomBytes(32).toString('hex');
+  db.prepare('DELETE FROM sessions WHERE digest=? OR expires<=?').run(req.sessionDigest || '',Date.now());
+  db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(digest(token),id,Date.now()+lifetime);
+  res.cookie(cookie,token,{...flags,maxAge:lifetime}).json(snapshot({id,email}));
+}));
+router.post('/logout',(req,res)=>{
+  market().prepare('DELETE FROM sessions WHERE digest=?').run(req.sessionDigest || '');
+  res.clearCookie(cookie,flags).json(snapshot(null));
+});
+
+const bookingInput=z.object({
+  id:z.string().uuid(),serviceId:z.string().uuid(),customerName:z.string().trim().min(2).max(100),
+  phone:z.string().trim().regex(/^(?:\+91)?[6-9]\d{9}$/),email:z.string().trim().email().max(254),
+  eventDate:z.string().date(),timeSlot:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  notes:z.string().trim().max(1000),
+}).strict();
+router.post('/bookings',blockSubmissions,submissionLimiter,(req,res)=>{
+  if (!req.shopper) return reject(res,'Sign in before requesting an appointment.',401);
+  const parsed=bookingInput.safeParse(req.body);
+  if (!parsed.success) return reject(res,'Check your name, mobile number, email, date and time.');
+  const {id,phone,...form}=parsed.data;
+  const db=market();
+  const service=services().find(s=>s.id===form.serviceId && s.isActive);
+  if (!service) return reject(res,'That service is unavailable.',409);
+  if (Date.parse(form.eventDate+'T'+form.timeSlot+':00+05:30')<=Date.now())
+    return reject(res,'Choose a future date and time in India.');
+  if (db.prepare('SELECT id FROM unavailable_dates WHERE date=?').get(form.eventDate))
+    return reject(res,'That date is unavailable. Choose another day.',409);
+  const booking={...form,id,durationMinutes:service.durationMinutes??null,startingPrice:service.startingPrice??null,serviceName:service.name,whatsappNumber:phone.slice(-10),
+    bookingNumber:'MB-'+id.toUpperCase(),peopleCount:1,venueType:'campus',venueAddress:'MRCAS',
+    status:'Pending',createdAt:new Date().toISOString()};
+  if (unavailable(db,booking)) return reject(res,'This appointment is unavailable.',409);
+  if(db.prepare(`SELECT 1 FROM appointments WHERE shopper=? AND service=? AND id<>?
+      AND json_extract(data,'$.eventDate')=? AND json_extract(data,'$.timeSlot')=?
+      AND json_extract(data,'$.status')<>'Cancelled'`).get(req.shopper.id,service.id,id,form.eventDate,form.timeSlot))
+    return reject(res,'You already requested this appointment.',409);
+  const saved=db.prepare('INSERT OR IGNORE INTO appointments VALUES (?,?,?,?)')
+    .run(id,req.shopper.id,service.id,JSON.stringify(booking));
+  if (!saved.changes) {
+    const prior=db.prepare('SELECT data FROM appointments WHERE id=? AND shopper=?').get(id,req.shopper.id);
+    const original=prior && JSON.parse(prior.data);
+    if (!original || Object.keys(booking).some(k=>k!=='createdAt' && k!=='status' && original[k]!==booking[k]))
+      return reject(res,'That request already exists. Please check before submitting again.',409);
+  }
+  res.status(saved.changes ? 201 : 200).json({booking:{bookingNumber:booking.bookingNumber}});
+});
+
+router.use((req,res,next)=>req.shopper ? next() : reject(res,'Sign in to access saved items.',401));
+router.post('/profile',(req,res)=>{
+  const profile=z.object({
+    name:z.string().trim().min(2).max(100),
+    phone:z.string().trim().regex(/^[6-9][0-9]{9}$/),
+  }).strict().safeParse(req.body);
+  if (!profile.success) return reject(res,'Enter a name and a valid 10-digit Indian mobile number.');
+  market().prepare(`INSERT INTO shopper_profiles(shopper,name,phone) VALUES (?,?,?)
+    ON CONFLICT(shopper) DO UPDATE SET name=excluded.name, phone=excluded.phone`)
+    .run(req.shopper.id,profile.data.name,profile.data.phone);
+  res.json(snapshot(req.shopper));
+});
+
+const item=z.object({productId:z.string().min(1).max(128),qty:z.number().int().min(1).max(50).default(1),
+  selectedSize:z.string().max(80).default(''),selectedColour:z.string().max(80).default(''),
+  personalisationNote:z.string().max(240).default('')}).strict();
+
+router.post(['/cart','/wishlist','/quantity','/move'],run(async(req,res)=>{
+  const parsed=(req.path==='/quantity' ? z.object({cartKey:z.string().uuid(),qty:z.number().int().min(1).max(50)}).strict() : item).safeParse(req.body);
+  if (!parsed.success) return reject(res,'Check product and quantity (1-50).');
+  const db=market(), owner=req.shopper.id;
+  const {products}=await catalogue(true);
+  const {cartKey,qty,selectedSize,selectedColour,personalisationNote}=parsed.data;
+  if (!db.prepare('SELECT 1 FROM sessions WHERE shopper=? AND digest=? AND expires>?').get(owner,req.sessionDigest,Date.now()))
+    return reject(res,'Please sign in again.',401);
+  const current=cartKey && db.prepare('SELECT * FROM cart_lines WHERE id=? AND shopper=?').get(cartKey,owner);
+  const product=products.find(p=>p.id===(current?.product || parsed.data.productId) && p.status==='active');
+  if (!product) return reject(res,'Product unavailable.',404);
+  if (req.path==='/wishlist') {
+    db.prepare('INSERT OR IGNORE INTO wishes VALUES (?,?)').run(owner,product.id);
+  } else {
+    if (!cartKey && ((selectedSize && !product.sizes?.includes(selectedSize)) ||
+      (selectedColour && !product.colours?.includes(selectedColour)))) return reject(res,'Invalid product option.');
+    const options=current?.options || JSON.stringify({selectedSize,selectedColour,personalisationNote});
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const lines=db.prepare('SELECT * FROM cart_lines WHERE shopper=? AND product=?').all(owner,product.id);
+      const line=lines.find(l=>l.options===options);
+      const next=qty+(cartKey ? 0 : line?.qty || 0);
+      const total=lines.reduce((n,l)=>n+l.qty,0)-(line?.qty || 0)+next;
+      if (next>50 || (product.type==='ready' && !(total<=Number(product.stockQty))))
+        return reject(res,'That quantity is unavailable.',409);
+      if (req.path==='/move' && !db.prepare('DELETE FROM wishes WHERE shopper=? AND product=?').run(owner,product.id).changes)
+        return reject(res,'Item is no longer saved.',409);
+      db.prepare('INSERT INTO cart_lines VALUES (?,?,?,?,?) ON CONFLICT(shopper,product,options) DO UPDATE SET qty=excluded.qty')
+      .run(owner,line?.id || randomUUID(),product.id,options,next);
+      db.exec('COMMIT');
+    } finally { if (db.isTransaction) db.exec('ROLLBACK'); }
+  }
+  res.json(snapshot(req.shopper));
+}));
+router.delete('/cart/:key',(req,res)=>{
+  market().prepare('DELETE FROM cart_lines WHERE shopper=? AND id=?').run(req.shopper.id,req.params.key);
+  res.json(snapshot(req.shopper));
+});
+router.delete('/cart',(req,res)=>{
+  market().prepare('DELETE FROM cart_lines WHERE shopper=?').run(req.shopper.id);
+  res.json(snapshot(req.shopper));
+});
+router.delete('/wishlist/:id',(req,res)=>{
+  market().prepare('DELETE FROM wishes WHERE shopper=? AND product=?').run(req.shopper.id,req.params.id);
+  res.json(snapshot(req.shopper));
+});
+export default router;

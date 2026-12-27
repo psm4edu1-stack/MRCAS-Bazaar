@@ -1,3 +1,4 @@
+import rateLimit from 'express-rate-limit';
 import { Router } from 'express';
 import { z } from 'zod';
 import { env } from '../config/env.js';
@@ -9,6 +10,11 @@ import { appendAuditLog, getDemoStore, verifyDemoPassword } from '../store/demoS
 import { signDemoToken } from '../utils/demoToken.js';
 
 const router = Router();
+router.use(['/login','/forgot-password'],rateLimit({
+  windowMs:15*60*1000,limit:15,skipSuccessfulRequests:false,
+  standardHeaders:true,legacyHeaders:false,
+  message:{message:'Please wait before another authentication attempt.'}
+}));
 
 const loginSchema = z.object({
   email: z.string().email(),

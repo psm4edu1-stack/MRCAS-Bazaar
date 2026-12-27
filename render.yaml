@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: mrcas-bazaar
+    runtime: node
+    plan: starter
+    autoDeployTrigger: "off"
+    buildCommand: npm --prefix client ci --include=dev && npm --prefix client run build && npm --prefix server ci --omit=dev
+    startCommand: npm --prefix server start
+    healthCheckPath: /api/v1/health
+    disk:
+      name: market
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: ALLOW_DEMO_MODE
+        value: "false"
+      - key: MARKET_DATA_DIR
+        value: /var/data
+      - key: CORS_ORIGIN
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false

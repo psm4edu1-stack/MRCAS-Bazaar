@@ -5,7 +5,7 @@ import { formatINR } from '../../utils/formatters';
 import StatusBadge from '../../components/common/StatusBadge';
 
 export default function AccountPage() {
-  const { myRecentOrders, cartCount, wishlistCount } = useStore();
+  const { user,saveProfile,logout,bookings,dataMode,myRecentOrders, cartCount, wishlistCount } = useStore();
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
@@ -17,29 +17,32 @@ export default function AccountPage() {
           <div>
             <h1 className="text-xl sm:text-2xl font-semibold text-midnight">Your Bazaar account</h1>
             <p className="text-xs sm:text-sm text-charcoal">
-              Checkout requires no customer login. Manage your saved items, cart, and order tracking here.
+              {user.email}
             </p>
           </div>
         </div>
 
-        <Link
-          to="/track-order"
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-midnight hover:bg-deep-navy text-white text-sm font-semibold"
-        >
-          <PackageSearch className="h-4 w-4" /> Track an Order
-        </Link>
+        <button className="market-action" onClick={logout}>Sign out</button>
       </div>
 
+      <form key={user.id} className="grid sm:grid-cols-3 gap-4 items-end" onSubmit={event=>{
+        event.preventDefault();
+        saveProfile(Object.fromEntries(new FormData(event.currentTarget)));
+      }}>
+        <label className="market-label">Full name<input name="name" autoComplete="name" className="market-field" defaultValue={user.name||''} required minLength={2} maxLength={100}/></label>
+        <label className="market-label">Mobile number<input name="phone" autoComplete="tel-national" type="tel" className="market-field" pattern="[6-9][0-9]{9}" defaultValue={user.phone||''} required/></label>
+        <button className="market-action">Save profile</button>
+      </form>
       {/* Quick Tiles */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <Link
+        {dataMode==='demo_store' && <Link
           to="/track-order"
           className="bg-porcelain border border-sand rounded-2xl p-4 hover:border-gold hover:shadow-sm transition-colors space-y-2"
         >
           <PackageSearch className="h-5 w-5 text-midnight" />
           <p className="font-semibold text-sm text-midnight">Track Order</p>
           <p className="text-xs text-charcoal">Order ID + Phone</p>
-        </Link>
+        </Link>}
 
         <Link
           to="/wishlist"
@@ -56,7 +59,7 @@ export default function AccountPage() {
         >
           <ShoppingBag className="h-5 w-5 text-midnight" />
           <p className="font-semibold text-sm text-midnight">Cart ({cartCount})</p>
-          <p className="text-xs text-charcoal">Review &amp; checkout</p>
+          <p className="text-xs text-charcoal">Review items</p>
         </Link>
 
         <Link
@@ -69,7 +72,12 @@ export default function AccountPage() {
         </Link>
       </div>
 
-      {/* Orders Placed From This Browser */}
+      <section className="border-t border-sand py-6 space-y-3">
+        <h2 className="font-semibold text-lg">Service requests</h2>
+        {!bookings.length && <p>No requests saved to this account.</p>}
+        {bookings.map(b=><p key={b.id} className="break-words">{b.serviceName} &middot; {b.eventDate} {b.timeSlot} IST &middot; {b.status}<small className="block break-all">{b.bookingNumber}</small></p>)}
+      </section>
+      {dataMode==='demo_store' &&
       <div className="bg-porcelain border border-sand rounded-2xl p-6 space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="font-semibold text-base text-midnight">Your Recent Orders</h2>
@@ -107,7 +115,7 @@ export default function AccountPage() {
             ))}
           </div>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

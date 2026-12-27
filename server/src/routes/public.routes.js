@@ -1,8 +1,16 @@
+import {shopperSession} from './customer.routes.js';
+import { market } from '../store/market.js';
+import { randomUUID } from 'node:crypto';
 import { withCatalogue } from '../store/catalogue.js';
-import { supabaseAdmin } from '../config/supabase.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { env } from '../config/env.js';
+import {
+  blockPurchases,
+  blockSubmissions,
+  isPurchasesDisabled,
+  isSubmissionsDisabled,
+} from '../middleware/previewGuard.js';
 import { orderTrackLimiter, submissionLimiter } from '../middleware/rateLimiter.js';
 import { validate } from '../middleware/validate.js';
 import { appendAuditLog, getDemoStore, saveDemoStore } from '../store/demoStore.js';
@@ -56,6 +64,7 @@ const customRequestSchema = z.object({
 });
 
 const bookingSchema = z.object({
+  email:z.string().email().max(254).optional(),
   serviceName: z.string().trim().min(2).max(80),
   eventDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Valid YYYY-MM-DD date required'),
   timeSlot: z.string().trim().min(2).max(80),
@@ -64,7 +73,7 @@ const bookingSchema = z.object({
   venueAddress: z.string().trim().max(300).optional().default(''),
   customerName: z.string().trim().min(2).max(120),
   whatsappNumber: z.string().trim().min(10).max(20),
-  notes: z.string().trim().max(600).optional().default(''),
+  notes: z.string().trim().max(1000).optional().default(''),
 });
 
 const reviewSchema = z.object({
@@ -147,25 +156,35 @@ router.get('/pricing-events', (req, res) => {
   });
 });
 
+function publicReview({ customerAuthId, shopperId, ...review }) {
+  return review;
+}
+
 router.get('/storefront', withCatalogue, (req, res, next) => {
   const store = req.catalogue;
+  const purchasesDisabled = isPurchasesDisabled();
+  const submissionsDisabled = isSubmissionsDisabled();
   res.json({
     success: true,
     dataMode: env.dataMode,
     isDemoOnly: !env.isSupabaseConfigured && env.allowDemo,
+    previewFlags: {
+      purchasesDisabled,
+      submissionsDisabled,
+    },
     categories: store.categories.filter((c) => c.isActive),
     products: store.products.filter((p) => p.status === 'active').map(p => sellingProduct(p, Date.now(), store.offers)),
     services: store.services.filter((s) => s.isActive),
     offers: store.offers.filter((o) => o.isActive),
     banners: store.banners.filter((b) => b.isActive),
     makers: store.makers.filter((m) => m.consentGiven && m.status !== 'archived'),
-    reviews: store.reviews.filter((r) => r.approved),
+    reviews: store.reviews.filter((r) => r.approved).map(publicReview),
     blockedDates: store.blockedDates,
     settings: {
       storeName: store.settings.storeName,
       collegeName: store.settings.collegeName,
       whatsappNumber: store.settings.whatsappNumber,
-      upiId: store.settings.upiId,
+      upiId: purchasesDisabled ? '' : store.settings.upiId,
       deliveryFee: store.settings.deliveryFee,
       campusPickupLabel: store.settings.campusPickupLabel,
     },
@@ -210,11 +229,29 @@ router.get('/products/:slug', withCatalogue, (req, res, next) => {
   if (!product) {
     return res.status(404).json({ success: false, message: 'Product not found.' });
   }
-  const reviews = store.reviews.filter((r) => r.productId === product.id && r.approved);
+  const reviews = store.reviews.filter((r) => r.productId === product.id && r.approved).map(publicReview);
   return res.json({ success: true, product: sellingProduct(product, Date.now(), store.offers), reviews });
 });
 
-router.post('/coupons/validate', validate(couponValidateSchema), (req, res) => {
+if (env.dataMode === 'supabase') {
+  router.post('/custom-requests',blockSubmissions,submissionLimiter,validate(customRequestSchema),(req,res)=>{
+    const id=randomUUID();
+    if (!/^\d{10}$/.test(req.body.whatsappNumber) ||
+        (req.body.referenceImageData && !/^data:image\/(?:jpeg|png|webp);base64,[a-z0-9+/=]+$/i.test(req.body.referenceImageData)))
+      return res.status(400).json({message:'Check your phone number and reference image.'});
+    const customRequest={...req.body,id,requestNumber:'CR-'+id,createdAt:new Date().toISOString(),
+      quotedPrice:null,advancePaid:0,status:'New'};
+    market().prepare('INSERT INTO design_requests VALUES (?,?)').run(id,JSON.stringify(customRequest));
+    res.status(201).json({success:true,customRequest});
+  });
+}
+// Everything below needs local transaction data. Reject before any side effects.
+router.use((req, res, next) => {
+  if (env.dataMode === 'demo_store' || req.method !== 'POST') return next();
+  return res.status(503).json({ success:false, message:'Submissions are unavailable in catalogue mode.' });
+});
+
+router.post('/coupons/validate', blockPurchases, validate(couponValidateSchema), (req, res) => {
   const store = getDemoStore();
   const { coupon, discountAmount, error } = resolveCoupon(
     store,
@@ -240,7 +277,7 @@ router.post('/coupons/validate', validate(couponValidateSchema), (req, res) => {
   });
 });
 
-router.post('/orders', submissionLimiter, validate(orderCreateSchema), withCatalogue, async (req, res, next) => {
+router.post('/orders', blockPurchases, submissionLimiter, validate(orderCreateSchema), withCatalogue, async (req, res, next) => {
   const store = req.catalogue;
   const body = req.body;
   const cleanPhone = normalizePhone(body.phone);
@@ -322,13 +359,7 @@ router.post('/orders', submissionLimiter, validate(orderCreateSchema), withCatal
     createdAt: new Date().toISOString(),
   };
 
-  if (supabaseAdmin) {
-    const items = resolvedItems.filter(item => store.products.some(p => p.id === item.productId && p.type === 'ready'));
-    try {
-      const { error } = await supabaseAdmin.rpc('reserve_catalogue_stock',{ items });
-      if (error) return res.status(409).json({ message:'Stock changed or unavailable. Please refresh your cart.' });
-    } catch (err) { return next(err); }
-  } else for (const item of resolvedItems) {
+  for (const item of resolvedItems) {
     const prod = store.products.find((p) => p.id === item.productId);
     if (prod && prod.type === 'ready') {
       prod.stockQty = Math.max(0, Number(prod.stockQty) - item.qty);
@@ -354,7 +385,7 @@ router.post('/orders', submissionLimiter, validate(orderCreateSchema), withCatal
   });
 });
 
-router.post('/orders/track', orderTrackLimiter, validate(orderTrackSchema), (req, res) => {
+router.post('/orders/track', blockPurchases, orderTrackLimiter, validate(orderTrackSchema), (req, res) => {
   const store = getDemoStore();
   const cleanNum = req.body.orderNumber.toUpperCase();
   const cleanPhone = normalizePhone(req.body.phone);
@@ -389,7 +420,7 @@ router.post('/orders/track', orderTrackLimiter, validate(orderTrackSchema), (req
   });
 });
 
-router.post('/custom-requests', submissionLimiter, validate(customRequestSchema), (req, res) => {
+router.post('/custom-requests', blockSubmissions, submissionLimiter, validate(customRequestSchema), (req, res) => {
   const store = getDemoStore();
   const body = req.body;
   const cleanPhone = normalizePhone(body.whatsappNumber);
@@ -431,7 +462,8 @@ router.post('/custom-requests', submissionLimiter, validate(customRequestSchema)
   return res.status(201).json({ success: true, customRequest: record });
 });
 
-router.post('/bookings', submissionLimiter, validate(bookingSchema), (req, res) => {
+router.post('/bookings', blockSubmissions, shopperSession, (req,res,next)=>req.shopper ? next() :
+  res.status(401).json({message:'Sign in to request a booking.'}), submissionLimiter, validate(bookingSchema), (req, res) => {
   const store = getDemoStore();
   const body = req.body;
   if (!store.services.some(s => s.isActive && s.name === body.serviceName))
@@ -456,12 +488,17 @@ router.post('/bookings', submissionLimiter, validate(bookingSchema), (req, res) 
     });
   }
 
+  if(store.serviceBookings.some(b=>b.status!=='Cancelled' && b.serviceName===body.serviceName &&
+    b.eventDate===body.eventDate && b.timeSlot===body.timeSlot && b.whatsappNumber===cleanPhone))
+    return res.status(409).json({message:'That request already exists.'});
   const nextSeq = store.serviceBookings.length + 1;
   const bookingNumber = `SB-2612-${String(nextSeq).padStart(2, '0')}`;
   const record = {
     id: `book-${Date.now()}`,
     bookingNumber,
+    shopperId:req.shopper.id,
     serviceName: body.serviceName,
+    email: body.email,
     eventDate: body.eventDate,
     timeSlot: body.timeSlot,
     peopleCount: body.peopleCount,
@@ -489,7 +526,7 @@ router.post('/bookings', submissionLimiter, validate(bookingSchema), (req, res) 
   return res.status(201).json({ success: true, booking: record });
 });
 
-router.post('/reviews', submissionLimiter, validate(reviewSchema), (req, res) => {
+router.post('/reviews', blockSubmissions, submissionLimiter, validate(reviewSchema), (req, res) => {
   const store = getDemoStore();
   const { productId, reviewerName, rating, text } = req.body;
   const review = {
