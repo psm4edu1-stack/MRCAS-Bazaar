@@ -14,6 +14,9 @@ const REQUEST_STATUSES = [
   'Cancelled',
 ];
 
+const nextStatus={'New':['Quoted','Cancelled'],'Quoted':['Advance Paid','In Making','Cancelled'],
+  'Advance Paid':['In Making','Cancelled'],'In Making':['Ready','Cancelled'],'Ready':['Delivered','Cancelled']};
+
 export default function CustomRequestsPage() {
   const { admin } = useAdminAuth();
   const { showToast } = useToast();
@@ -47,13 +50,13 @@ export default function CustomRequestsPage() {
         <p className="text-sm text-slate-600 mt-0.5">
           {isAccountsOnly
             ? 'Verify and track advance payments for custom student designs.'
-            : 'Review customer requirements, reference images, send quotations, and track progress.'}
+            : 'Review requirements and budgets, record quotes and track progress.'}
         </p>
       </div>
 
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <table className="request-table w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
               <tr>
                 <th className="px-5 py-3">ID</th>
@@ -67,39 +70,29 @@ export default function CustomRequestsPage() {
             <tbody className="divide-y divide-slate-100">
               {requests.map((reqItem) => (
                 <tr key={reqItem.id} className="align-top hover:bg-slate-50/70">
-                  <td className="px-5 py-3.5 font-mono font-semibold text-navy-950">
+                  <td data-label="ID" className="px-5 py-3.5 font-mono font-semibold text-navy-950">
                     {reqItem.requestNumber}
                   </td>
-                  <td className="px-5 py-3.5">
+                  <td data-label="Customer" className="px-5 py-3.5">
                     <p className="font-medium text-slate-900">{reqItem.customerName}</p>
                     <p className="text-xs text-slate-500">{reqItem.whatsappNumber}</p>
                     <p className="text-[11px] text-slate-400">
-                      Qty {reqItem.quantity} &bull; {reqItem.neededBy || 'Flexible'}
+                      {reqItem.budget!=null && <>Budget &#8377;{reqItem.budget}<br/></>}Qty {reqItem.quantity} &bull; {reqItem.neededBy || 'Flexible'}
                     </p>
                   </td>
-                  <td className="px-5 py-3.5 max-w-xs space-y-1">
+                  <td data-label="Design Requirements" className="px-5 py-3.5 max-w-xs space-y-1">
                     <p className="font-semibold text-navy-950 text-xs">{reqItem.categoryLabel}</p>
                     <p className="text-xs text-slate-600">{reqItem.details}</p>
                     {reqItem.additionalNotes && (
                       <p className="text-[11px] text-slate-500">Note: {reqItem.additionalNotes}</p>
                     )}
-                    {reqItem.referenceImageData ? (
-                      <img
-                        src={reqItem.referenceImageData}
-                        alt={reqItem.referenceFileName || 'Reference'}
-                        className="h-16 w-16 object-cover rounded-lg border border-slate-200 mt-1"
-                      />
-                    ) : reqItem.referenceFileName ? (
-                      <span className="inline-block text-[11px] bg-slate-100 px-2 py-0.5 rounded">
-                        Ref: {reqItem.referenceFileName}
-                      </span>
-                    ) : null}
+
                   </td>
-                  <td className="px-5 py-3.5">
+                  <td data-label="Quote (₹)" className="px-5 py-3.5">
                     {isAccountsOnly ? (
                       <span>{reqItem.quotedPrice ? `₹${reqItem.quotedPrice}` : 'Pending'}</span>
                     ) : (
-                      <input
+                      <input aria-label="Quote in rupees"
                         type="number"
                         min="0"
                         defaultValue={reqItem.quotedPrice ?? ''}
@@ -114,8 +107,8 @@ export default function CustomRequestsPage() {
                       />
                     )}
                   </td>
-                  <td className="px-5 py-3.5">
-                    <input
+                  <td data-label="Advance (₹)" className="px-5 py-3.5">
+                    <input aria-label="Advance in rupees"
                       type="number"
                       min="0"
                       defaultValue={reqItem.advancePaid ?? 0}
@@ -128,15 +121,17 @@ export default function CustomRequestsPage() {
                       className="w-24 px-2.5 py-1 text-xs border border-slate-200 rounded-lg"
                     />
                   </td>
-                  <td className="px-5 py-3.5 space-y-1.5">
+                  <td data-label="Status" className="px-5 py-3.5 space-y-1.5">
                     <StatusBadge label={reqItem.status} />
                     {!isAccountsOnly && (
                       <select
+                        aria-label={'Status for '+reqItem.requestNumber}
+                        disabled={!nextStatus[reqItem.status]}
                         value={reqItem.status}
                         onChange={(e) => updateRequest(reqItem, { status: e.target.value })}
                         className="block w-full text-xs border border-slate-200 rounded-lg px-2 py-1 bg-white"
                       >
-                        {REQUEST_STATUSES.map((st) => (
+                        {REQUEST_STATUSES.filter(st=>st===reqItem.status || nextStatus[reqItem.status]?.includes(st)).map((st) => (
                           <option key={st} value={st}>
                             {st}
                           </option>

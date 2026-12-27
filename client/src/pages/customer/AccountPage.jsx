@@ -1,121 +1,108 @@
-import { Link } from 'react-router-dom';
-import { Heart, PackageSearch, ShoppingBag, Sparkles, User } from 'lucide-react';
-import { useStore } from '../../context/StoreContext';
-import { formatINR } from '../../utils/formatters';
-import StatusBadge from '../../components/common/StatusBadge';
+import {useEffect,useState} from 'react';
+import {Link,useParams} from 'react-router-dom';
+import {useStore} from '../../context/StoreContext';
+import {formatINR} from '../../utils/formatters';
 
-export default function AccountPage() {
-  const { user,saveProfile,logout,bookings,dataMode,myRecentOrders, cartCount, wishlistCount } = useStore();
+function BookingRow({item,refresh}) {
+  const {changeBooking}=useStore();
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  async function send(body){
+    if(busy)return;
+    setBusy(true);
+    try {await changeBooking(item.id,body);refresh(body.status?'Booking cancelled.':'Booking updated.')}
+    catch(e){setError(e.message)}
+    finally{setBusy(false)}
+  }
+  return <details>
+    <summary>{item.serviceName} &middot; {item.eventDate} &middot; {item.status}</summary>
+    <p>{item.bookingNumber}</p><p>{item.timeSlot} IST &middot; {item.notes}</p>
+    {item.editable && changeBooking && <form className="request-grid" onSubmit={e=>{
+      e.preventDefault();send(Object.fromEntries(new FormData(e.currentTarget)));
+    }}>
+      <label>Preferred date<input className="market-field" name="eventDate" type="date" required
+        min={new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Kolkata'})} defaultValue={item.eventDate}/></label>
+      <label>Preferred time (IST)<input className="market-field" type="time" name="timeSlot" required defaultValue={item.timeSlot}/></label>
+      <label className="wide">Notes<textarea className="market-field" maxLength={1000} name="notes" defaultValue={item.notes}/></label>
+      <button disabled={busy} className="market-action">Save changes</button>
+      <button disabled={busy} type="button" onClick={()=>{if(window.confirm('Cancel this request?'))send({status:'Cancelled'})}}>Cancel booking</button>
+    </form>}
+    {error && <p role="alert">{error}</p>}
+  </details>;
+}
 
-  return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-      <div className="border-y border-gold py-7 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="h-14 w-14 rounded-2xl bg-midnight text-white flex items-center justify-center">
-            <User className="h-7 w-7" />
-          </div>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-semibold text-midnight">Your Bazaar account</h1>
-            <p className="text-xs sm:text-sm text-charcoal">
-              {user.email}
-            </p>
-          </div>
-        </div>
+function Order({order}){
+  return <article>
+    <h3>{order.orderNumber} &middot; {order.orderStatus}</h3>
+    <p>{new Date(order.createdAt).toLocaleDateString('en-IN')} &middot; {formatINR(order.total)}</p>
+    <ul>{order.items.map((line,i)=><li key={i}>{line.qty} &times; {line.name} {line.selectedSize} {line.selectedColour}</li>)}</ul>
+  </article>;
+}
 
-        <button className="market-action" onClick={logout}>Sign out</button>
-      </div>
-
-      <form key={user.id} className="grid sm:grid-cols-3 gap-4 items-end" onSubmit={event=>{
-        event.preventDefault();
-        saveProfile(Object.fromEntries(new FormData(event.currentTarget)));
-      }}>
-        <label className="market-label">Full name<input name="name" autoComplete="name" className="market-field" defaultValue={user.name||''} required minLength={2} maxLength={100}/></label>
-        <label className="market-label">Mobile number<input name="phone" autoComplete="tel-national" type="tel" className="market-field" pattern="[6-9][0-9]{9}" defaultValue={user.phone||''} required/></label>
-        <button className="market-action">Save profile</button>
-      </form>
-      {/* Quick Tiles */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        {dataMode==='demo_store' && <Link
-          to="/track-order"
-          className="bg-porcelain border border-sand rounded-2xl p-4 hover:border-gold hover:shadow-sm transition-colors space-y-2"
-        >
-          <PackageSearch className="h-5 w-5 text-midnight" />
-          <p className="font-semibold text-sm text-midnight">Track Order</p>
-          <p className="text-xs text-charcoal">Order ID + Phone</p>
-        </Link>}
-
-        <Link
-          to="/wishlist"
-          className="bg-porcelain border border-sand rounded-2xl p-4 hover:border-gold hover:shadow-sm transition-colors space-y-2"
-        >
-          <Heart className="h-5 w-5 text-rose-600" />
-          <p className="font-semibold text-sm text-midnight">Wishlist ({wishlistCount})</p>
-          <p className="text-xs text-charcoal">Saved crafts</p>
-        </Link>
-
-        <Link
-          to="/cart"
-          className="bg-porcelain border border-sand rounded-2xl p-4 hover:border-gold hover:shadow-sm transition-colors space-y-2"
-        >
-          <ShoppingBag className="h-5 w-5 text-midnight" />
-          <p className="font-semibold text-sm text-midnight">Cart ({cartCount})</p>
-          <p className="text-xs text-charcoal">Review items</p>
-        </Link>
-
-        <Link
-          to="/custom-order"
-          className="bg-porcelain border border-sand rounded-2xl p-4 hover:border-gold hover:shadow-sm transition-colors space-y-2"
-        >
-          <Sparkles className="h-5 w-5 text-amber-600" />
-          <p className="font-semibold text-sm text-midnight">Custom Order</p>
-          <p className="text-xs text-charcoal">Request bespoke piece</p>
-        </Link>
-      </div>
-
-      <section className="border-t border-sand py-6 space-y-3">
-        <h2 className="font-semibold text-lg">Service requests</h2>
-        {!bookings.length && <p>No requests saved to this account.</p>}
-        {bookings.map(b=><p key={b.id} className="break-words">{b.serviceName} &middot; {b.eventDate} {b.timeSlot} IST &middot; {b.status}<small className="block break-all">{b.bookingNumber}</small></p>)}
+function Dashboard({user,preview}){
+  const {loadHistory,saveProfile,wishlistCount,logout}=useStore();
+  const {orderNumber}=useParams();
+  const [history,setHistory]=useState(preview?{orders:[],bookings:[],customRequests:[]}:null);
+  const [error,setError]=useState('');
+  const [notice,setNotice]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [version,setVersion]=useState(0);
+  const refresh=message=>{setNotice(message);setHistory(null);setError('');setVersion(v=>v+1)};
+  useEffect(()=>{
+    if(preview)return;
+    let active=true;
+    loadHistory().then(data=>{if(active)setHistory(data)}).catch(e=>{if(active)setError(e.message)});
+    return ()=>{active=false};
+  },[loadHistory,preview,version]);
+  async function update(e){
+    e.preventDefault();
+    if(busy)return;
+    setBusy(true);setNotice('');
+    try{
+      const saved=await saveProfile(Object.fromEntries(new FormData(e.currentTarget)));
+      setNotice(saved?'Profile updated.':'Profile was not saved. Check your details and try again.');
+    }finally{setBusy(false)}
+  }
+  const order=history?.orders.find(o=>o.orderNumber===orderNumber);
+  return <div className="customer-space">
+    <div className="customer-heading"><h1>{orderNumber?'Order details':'My Account'}</h1>
+      {!preview && <button className="market-action" onClick={logout}>Log out</button>}</div>
+    {preview && <p role="note">Interactive demo &middot; Sample profile only. No sign-in, private records or real transactions.</p>}
+    {notice && <p role="status">{notice}</p>}
+    {error ? <p role="alert">{error} <button onClick={()=>refresh('')}>Retry</button></p> : !history && <p role="status">Loading records...</p>}
+    {orderNumber ? <section>
+      {history && (order?<Order order={order}/>:<p>Order not found in your account.</p>)}
+      <Link to="/account">Back to My Account</Link>
+    </section> : <>
+      <section><h2>My Profile</h2><p>{user.email}</p>
+      {preview?<p>{user.name}</p>:<form className="request-grid" onSubmit={update}>
+        <label>Full name<input name="name" autoComplete="name" className="market-field" defaultValue={user.name||''} required minLength={2} maxLength={100}/></label>
+        <label>Mobile number<input name="phone" autoComplete="tel-national" type="tel" className="market-field" pattern="[6-9][0-9]{9}" title="10-digit Indian mobile number" defaultValue={user.phone||''} required/></label>
+        <button className="market-action" disabled={busy}>{busy?'Saving...':'Save profile'}</button>
+      </form>}</section>
+      <section><h2>My Orders</h2>
+        {history && !history.orders.length && <p>No orders linked to this account. Opening a draft does not place an order.</p>}
+        {history?.orders.map(o=><p key={o.orderNumber}><Link to={'/order-confirmation/'+encodeURIComponent(o.orderNumber)}>{o.orderNumber}</Link> &middot; {o.orderStatus} &middot; {formatINR(o.total)}</p>)}
       </section>
-      {dataMode==='demo_store' &&
-      <div className="bg-porcelain border border-sand rounded-2xl p-6 space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="font-semibold text-base text-midnight">Your Recent Orders</h2>
-          <Link to="/track-order" className="text-xs font-semibold text-midnight hover:underline">
-            Lookup by Order ID
-          </Link>
-        </div>
+      <section><h2>My Bookings</h2>
+        {history && !history.bookings.length && <p>No bookings saved.</p>}
+        {history?.bookings.map(b=><BookingRow key={b.id} item={b} refresh={refresh}/>)}
+        <Link to="/services">Explore services</Link>
+      </section>
+      <section><h2>My Custom Requests</h2>
+        {history && !history.customRequests.length && <p>No custom requests saved.</p>}
+        {history?.customRequests.map(r=><details key={r.requestNumber}><summary>{r.requestNumber} &middot; {r.status}</summary>
+          <p>{r.categoryLabel} &times; {r.quantity} &middot; {r.neededBy}</p><p>{r.details}</p>
+          <p>Budget {formatINR(r.budget)} {r.quotedPrice!=null?' / Quote '+formatINR(r.quotedPrice):''}</p></details>)}
+        <Link to="/custom-order">Design a custom piece</Link>
+      </section>
+      <section><h2>My Wishlist</h2><Link to="/wishlist">Saved products ({wishlistCount})</Link> <Link to="/cart">Cart</Link></section>
+    </>}
+  </div>;
+}
 
-        {myRecentOrders.length === 0 ? (
-          <p className="text-sm text-charcoal">
-            No orders placed in this session yet. Already have an Order ID? Use{' '}
-            <Link to="/track-order" className="text-midnight font-semibold underline">
-              Track Order
-            </Link>
-            .
-          </p>
-        ) : (
-          <div className="divide-y divide-sand">
-            {myRecentOrders.map((ord) => (
-              <div
-                key={ord.orderNumber}
-                className="py-3 flex flex-wrap items-center justify-between gap-3 text-sm"
-              >
-                <div>
-                  <Link
-                    to={`/track-order?order=${encodeURIComponent(ord.orderNumber)}&phone=${encodeURIComponent(ord.phone)}`}
-                    className="font-mono font-semibold text-midnight hover:underline"
-                  >
-                    {ord.orderNumber}
-                  </Link>
-                  <p className="text-xs text-charcoal">{formatINR(ord.total)}</p>
-                </div>
-                <StatusBadge label={ord.orderStatus} />
-              </div>
-            ))}
-          </div>
-        )}
-      </div>}
-    </div>
-  );
+export default function AccountPage({preview=false}){
+  const {user}=useStore();
+  const profile=preview?{id:'sample',name:'Sample Student',email:'student@example.invalid'}:user;
+  return profile?<Dashboard key={profile.id} user={profile} preview={preview}/>:null;
 }

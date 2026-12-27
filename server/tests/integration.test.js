@@ -193,7 +193,7 @@ describe('MRCAS Bazaar Cross-Portal Sync & 5-Role RBAC Integration', () => {
         categoryLabel: 'Accessories — Custom Kundan Bangles',
         details: 'Peacock green and antique gold',
         quantity: 1,
-        neededBy: '2026-12-28',
+        neededBy: '2099-12-28',
         customerName: 'Custom Tester',
         whatsappNumber: '9123456789',
       });
@@ -209,7 +209,7 @@ describe('MRCAS Bazaar Cross-Portal Sync & 5-Role RBAC Integration', () => {
       .send({
         serviceName: 'Mehandi',
         eventDate: '2026-12-25',
-        timeSlot: 'Morning (9 AM – 12 PM)',
+        timeSlot: '09:00',
         peopleCount: 1,
         venueType: 'MRCAS campus',
         customerName: 'Blocked Tester',
@@ -221,8 +221,8 @@ describe('MRCAS Bazaar Cross-Portal Sync & 5-Role RBAC Integration', () => {
       .post('/api/v1/bookings').set('X-MRCAS','shop')
       .send({
         serviceName: 'Hair-do',
-        eventDate: '2026-12-20',
-        timeSlot: 'Afternoon (1 PM – 4 PM)',
+        eventDate: '2099-12-20',
+        timeSlot: '13:00',
         peopleCount: 2,
         venueType: 'MRCAS campus',
         customerName: 'Booking Tester',

@@ -4,25 +4,6 @@ import { normalizeStorefront } from '../services/storefront';
 import { API_URL, PREVIEW } from '../config/constants';
 import useShopper from './useShopper';
 
-function readStorage(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw);
-    return parsed ?? fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeStorage(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch (err) {
-    console.warn(`LocalStorage write failed for ${key}:`, err);
-  }
-}
-
 const StoreContext = createContext(null);
 
 export function StoreProvider({ children }) {
@@ -36,6 +17,7 @@ export function StoreProvider({ children }) {
   const [makers, setMakers] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [blockedDates, setBlockedDates] = useState([]);
+  const [canRequest,setCanRequest]=useState(false);
   const [settings,setSettings]=useState({});
   const shopper=useShopper();
   const {cartLines,wishlist,clearCart}=shopper;
@@ -43,15 +25,13 @@ export function StoreProvider({ children }) {
     const byId=new Map(products.map(p=>[p.id,p]));
     return cartLines.map(line=>({...byId.get(line.productId),...line}));
   },[products,cartLines]);
-  const accountKey='mrcas_orders_'+shopper.user?.id;
-  const [orderVersion,setOrderVersion]=useState(0);
-  const myRecentOrders=useMemo(()=>shopper.user ? readStorage(accountKey,[]) : [],[accountKey,orderVersion]);
   const refreshing=useRef(false);
   const refreshStorefront = useCallback(async () => {
     if(refreshing.current) return;
     refreshing.current=true;
     try {
       const data = normalizeStorefront(await apiRequest('/storefront',{signal:AbortSignal.timeout(20000)}));
+      setCanRequest(data.isDemoOnly===true && data.previewFlags?.submissionsDisabled===false && !PREVIEW);
       setDataMode(data.dataMode || 'demo_store');
       setBackendError(null);
       if (Array.isArray(data.categories)) setCategories(data.categories);
@@ -132,29 +112,17 @@ export function StoreProvider({ children }) {
         })),
       };
 
-      const res = await apiRequest('/orders', {
+      const res = await apiRequest('/orders', {headers:{'X-MRCAS':'shop'},
         method: 'POST',
         body: JSON.stringify(payload),
       });
 
       const createdOrder = res.order;
-      writeStorage(accountKey+'_last', createdOrder);
-      writeStorage(accountKey, [
-        {
-          orderNumber: createdOrder.orderNumber,
-          phone: createdOrder.phone,
-          total: createdOrder.total,
-          orderStatus: createdOrder.orderStatus,
-          createdAt: createdOrder.createdAt,
-        },
-        ...myRecentOrders.slice(0, 9),
-      ]);
-      setOrderVersion(n=>n+1);
       await clearCart();
       refreshStorefront();
       return createdOrder;
     },
-    [cart, refreshStorefront, accountKey, clearCart, myRecentOrders]
+    [cart, refreshStorefront, clearCart]
   );
 
   const trackOrder = useCallback(async (orderNumber, phone) => {
@@ -166,7 +134,7 @@ export function StoreProvider({ children }) {
   }, []);
 
   const submitCustomRequest = useCallback(async (form) => {
-    const res = await apiRequest('/custom-requests', {
+    const res = await apiRequest('/customer/custom-requests', {
       method: 'POST',
       body: JSON.stringify(form),
     });
@@ -190,10 +158,12 @@ export function StoreProvider({ children }) {
     return res.booking;
   }, [shopper.user,shopper.reload,dataMode,services]);
 
-  const getLastOrder=()=>shopper.user ? readStorage(accountKey+'_last',null) : null;
-  const value = { ...shopper, dataMode, backendError, categories, products, services, offers, makers,
-    reviews, blockedDates, settings, cart, cartCount, cartSubtotal, wishlistCount, myRecentOrders,
-    refreshStorefront, validateCoupon, placeOrder, trackOrder, submitCustomRequest, submitServiceBooking, getLastOrder };
+  const loadHistory=useCallback(()=>apiRequest('/customer/history'),[]);
+  const changeBooking=useCallback((id,body)=>apiRequest('/customer/bookings/'+encodeURIComponent(id),
+    {method:'PATCH',body:JSON.stringify(body)}),[]);
+  const value = { ...shopper, canRequest, dataMode, backendError, categories, products, services, offers, makers,
+    reviews, blockedDates, settings, cart, cartCount, cartSubtotal, wishlistCount, loadHistory, changeBooking,
+    refreshStorefront, validateCoupon, placeOrder, trackOrder, submitCustomRequest, submitServiceBooking };
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
 

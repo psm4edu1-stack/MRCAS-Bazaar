@@ -6,7 +6,7 @@ export default function Footer() {
   const {dataMode}=useStore();
   const phone=import.meta.env.VITE_CONTACT_PHONE;
   return (
-    <footer id="contact" className="bg-deep-navy text-ivory pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0">
+    <footer className="bg-deep-navy text-ivory pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10">
         <div className="space-y-4">
           <div className="inline-flex rounded-sm bg-porcelain p-3.5">
@@ -28,18 +28,18 @@ export default function Footer() {
         </div>
 
         <div className="space-y-3">
-          <h4 className="text-white font-medium text-2xl">Contact</h4>
+          <h4 className="text-white font-medium text-2xl">Contact</h4><Link to="/contact">College enquiries</Link> &middot; <Link to="/policies">Policies</Link>
           <ul className="space-y-2.5 text-sm">
             {phone && <li className="flex items-center gap-2.5">
               <Phone className="h-4 w-4 text-crimson-tint shrink-0" />
-              <a href={"tel:"+phone}>{phone} (CDFT Desk)</a>
+              <a href={"tel:"+phone}>{phone}</a>
             </li>}
             <li className="flex items-center gap-2.5">
               <Mail className="h-4 w-4 text-crimson-tint shrink-0" />
-              <a href="mailto:bazaar@mrcas.edu.in">bazaar@mrcas.edu.in</a>
+              <a href="mailto:info@mrcas.edu.in">info@mrcas.edu.in</a>
             </li>
             <li className="text-xs text-ivory pt-1 leading-relaxed">
-              Campus Pick-up: Mon &ndash; Sat, 9:30 AM &ndash; 4:00 PM
+              <Link to="/#questions">FAQs</Link> &middot; <Link to="/#ordering">How to order</Link>
             </li>
           </ul>
         </div>

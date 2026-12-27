@@ -1,3 +1,4 @@
+import {ContactPage,PoliciesPage} from './pages/customer/InformationPage';
 import { BrowserRouter, Link, Outlet, Route, Routes, matchPath, useLocation } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import { StoreProvider } from './context/StoreContext';
@@ -24,7 +25,7 @@ import AccountPage from './pages/customer/AccountPage';
 function CustomerLayout() {
   const { activePath, headerRef } = useActiveNavigation();
   const { pathname } = useLocation();
-  if (['/','/shop','/services','/contact','/about'].includes(pathname)||matchPath('/shop/:categorySlug',pathname))
+  if (['/','/shop','/services','/about'].includes(pathname)||matchPath('/shop/:categorySlug',pathname))
     return <div className="bazaar"><Header activePath={activePath} headerRef={headerRef}/><main id="main"><Outlet/></main></div>;
   const preserveBackground = pathname === '/' || matchPath('/contact', pathname);
   return (
@@ -66,7 +67,8 @@ export default function App() {
             <Routes>
               <Route element={<CustomerLayout />}>
                 <Route path="/" element={<HomePage />} />
-                <Route path="/contact" element={<HomePage />} />
+                <Route path="/contact" element={<ContactPage />} />
+                <Route path="/policies" element={<PoliciesPage />} />
                 <Route path="/shop/:categorySlug?" element={<HomePage />} />
                 <Route path="/product/:slug" element={<ProductDetailPage />} />
                 <Route path="/custom-order" element={<CustomOrderPage />} />

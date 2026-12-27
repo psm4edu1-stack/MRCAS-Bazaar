@@ -1,4 +1,3 @@
-import WhatsApp from '../../WhatsApp';
 import {useEffect,useRef,useState} from 'react';
 import {X,ArrowRight} from 'lucide-react';
 import {createPortal} from 'react-dom';
@@ -53,10 +52,11 @@ function Booking({service,close,previewOnly}) {
         {step===1 && <>
           <SmartImage src={service.banner || service.image} alt={service.name} className="w-full h-44 object-contain rounded-xl bg-ivory"/>
           <p>{service.description}</p><strong>{price(service)}</strong>
+          {!service.demo && service.durationApproved===true && service.durationMinutes>0 && <p>Estimated duration {service.durationMinutes} minutes</p>}
           <p className="text-sm">{previewOnly?'Preview an appointment request. No information will be sent.':'Campus appointment. Final pricing and availability are confirmed by the styling team.'}</p>
         </>}
         {step===2 && <div className="grid gap-4 sm:grid-cols-2">
-          <p className="sm:col-span-2 text-sm">All fields are required except additional requirements.</p>
+          <p className="sm:col-span-2 text-sm">Choose a preferred date and time in India. Availability is not guaranteed. Only the notes are optional.</p>
           {field('customerName','Full name','text',{autoComplete:'name',minLength:2,maxLength:100})}
           {field('phone','Contact number','tel',{autoComplete:'tel',pattern:'(\\+91)?[6-9][0-9]{9}',title:'Indian mobile number, 10 digits with optional +91'})}
           <div className="sm:col-span-2">{field('email','Email address','email',{autoComplete:'email',maxLength:254})}</div>
@@ -74,11 +74,11 @@ function Booking({service,close,previewOnly}) {
         {error && <p role="alert" className="text-red-800 text-sm">{error}</p>}
         <div className="flex justify-end items-center gap-5 border-t border-sand pt-4">
           {step>1 && <button type="button" onClick={()=>{setStep(step-1);setError('')}}>Back</button>}
-          {step===3 ? <WhatsApp message={[
+          {step===3 ? <details><summary>Review sample message</summary><p className="whitespace-pre-wrap wrap-anywhere">{[
             'MRCAS Bazaar appointment request: '+service.name,
             form.eventDate+' '+form.timeSlot+' IST',
             form.customerName, form.phone, form.email, form.notes
-          ].join('\n')}>Request on WhatsApp</WhatsApp> :
+          ].join('\n')}</p></details> :
             <button type="submit" className="market-action">Continue<ArrowRight size={16}/></button>}
         </div>
       </form>
@@ -124,7 +124,7 @@ export default function ServicesPage({previewOnly=false}={}){
     {!services.length && <p role="status">{backendError?'Services unavailable. Retrying…':dataMode==='connecting'?'Loading services…':'No active services.'}</p>}
     <div className="service-grid">{services.map(presentation).map(s=><article key={s.id} className="service-card">
       <img loading="lazy" decoding="async" width="580" height="435" src={s.image} alt={s.name+' styling'}/>
-      <div className="service-text"><h3>{s.name}</h3><p>{s.description}</p><p>{price(s)}</p>
+      <div className="service-text"><h3>{s.name}</h3><p>{s.description}</p><p>{price(s)}{!s.demo && s.durationApproved===true && s.durationMinutes>0 && ' / '+s.durationMinutes+' minutes'}</p>
         <button className="button secondary" onClick={()=>setId(s.id)} aria-label={'Explore '+s.name}>Explore</button>
       </div>
     </article>)}</div>

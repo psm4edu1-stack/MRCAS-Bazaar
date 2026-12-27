@@ -41,7 +41,7 @@ try{
  if(!client)await page.evaluate(({key,ids})=>localStorage.setItem(key,JSON.stringify({
    cart:ids.map(id=>({id,qty:1})),wishlist:ids
  })),{key,ids:products.slice(0,2).map(p=>p.id)});
- if(!client && process.argv[2]!=='flows') for(const width of [1440,390]){
+ if(!client && !process.env.SKIP_SHOTS && process.argv[2]!=='flows') for(const width of [1440,390]){
    await page.setViewportSize({width,height:width===390?844:900});
    for(const screen of ['shop','product','cart','wishlist']){
      await go(screen==='product'?'/product/'+products[0].slug:'/'+screen);

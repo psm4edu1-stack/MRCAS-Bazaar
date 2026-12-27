@@ -1,4 +1,4 @@
-import { saveAppointment } from '../store/slots.js';
+import { saveAppointment, allowedBookingChange } from '../store/slots.js';
 import { market, services, blockedDates, appointments } from '../store/market.js';
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
@@ -368,6 +368,9 @@ router.patch(
     if (!validStatuses.includes(req.body.orderStatus)) {
       return res.status(400).json({ success: false, message: 'Invalid fulfilment status.' });
     }
+    if (order.orderStatus!==req.body.orderStatus && (['Cancelled','Delivered'].includes(order.orderStatus) ||
+        validStatuses.indexOf(req.body.orderStatus)<validStatuses.indexOf(order.orderStatus)))
+      return res.status(409).json({message:'That order status change is unavailable.'});
     order.orderStatus = req.body.orderStatus;
     appendAuditLog(
       req.admin,
@@ -461,8 +464,8 @@ router.get(
 // 6. CUSTOM REQUESTS
 // =========================================================================
 function requestStore() {
-  if (env.dataMode==='demo_store') return getDemoStore();
-  return {customRequests:market().prepare('SELECT data FROM design_requests ORDER BY rowid DESC').all().map(r=>JSON.parse(r.data))};
+  const requests=market().prepare('SELECT data FROM design_requests ORDER BY rowid DESC').all().map(r=>JSON.parse(r.data));
+  return {customRequests:[...requests,...(env.allowDemo?getDemoStore().customRequests:[])]};
 }
 function stylingStore() {
   return env.dataMode==='demo_store' ? getDemoStore() :
@@ -484,6 +487,13 @@ router.patch(
     const item = store.customRequests.find((r) => r.id === req.params.id);
     if (!item) return res.status(404).json({ success: false, message: 'Custom request not found.' });
 
+    const transitions={'New':['Quoted','Cancelled'],'Quoted':['Advance Paid','In Making','Cancelled'],
+      'Advance Paid':['In Making','Cancelled'],'In Making':['Ready','Cancelled'],'Ready':['Delivered','Cancelled']};
+    if (req.body.status && req.body.status!==item.status && !transitions[item.status]?.includes(req.body.status))
+      return res.status(409).json({message:'Invalid request status change.'});
+    if (req.admin.role==='accounts_admin' && (req.body.quotedPrice!==undefined ||
+        (req.body.status && req.body.status!=='Advance Paid')))
+      return res.status(403).json({message:'Accounts can only record advances.'});
     if (req.admin.role === 'accounts_admin') {
       // Accounts can only track advance payments
       if (req.body.advancePaid !== undefined) {
@@ -500,7 +510,7 @@ router.patch(
       if (req.body.status !== undefined) item.status = String(req.body.status);
     }
 
-    if (env.isSupabaseConfigured) {
+    if (market().prepare('SELECT 1 FROM design_requests WHERE id=?').get(item.id)) {
       market().prepare('UPDATE design_requests SET data=? WHERE id=?').run(JSON.stringify(item),item.id);
       return res.json({success:true,customRequest:item});
     }
@@ -523,7 +533,7 @@ router.get('/bookings', requireRole(...PERMISSIONS.MANAGE_BOOKINGS), (req, res) 
   const store = stylingStore();
   res.json({
     success: true,
-    bookings: store.serviceBookings,
+    bookings: env.allowDemo ? [...appointments(),...store.serviceBookings] : store.serviceBookings,
     services: store.services,
     blockedDates: store.blockedDates,
   });
@@ -531,12 +541,27 @@ router.get('/bookings', requireRole(...PERMISSIONS.MANAGE_BOOKINGS), (req, res) 
 
 router.patch('/bookings/:id', blockSubmissions, requireRole(...PERMISSIONS.MANAGE_BOOKINGS), validate(bookingUpdateSchema), (req, res) => {
   const store = stylingStore();
-  const booking = store.serviceBookings.find((b) => b.id === req.params.id);
+  const sql=market().prepare('SELECT data FROM appointments WHERE id=?').get(req.params.id);
+  const booking = sql ? JSON.parse(sql.data) : store.serviceBookings.find(b=>b.id===req.params.id);
   if (!booking) return res.status(404).json({ success: false, message: 'Booking not found.' });
+  const status=req.body.status??booking.status;
+  const date=req.body.eventDate??booking.eventDate;
+  const time=req.body.timeSlot??booking.timeSlot;
+  const changingTime=req.body.eventDate!==undefined||req.body.timeSlot!==undefined;
+  if(!allowedBookingChange(booking.status,status) ||
+    (changingTime && !['Pending','Confirmed'].includes(status)))
+    return res.status(409).json({message:'Invalid appointment change.'});
+  if(changingTime || status==='Confirmed'){
+    const stamp=Date.parse(date+'T'+time+':00+05:30');
+    if(!Number.isFinite(stamp)||stamp<=Date.now()||store.blockedDates.some(d=>d.date===date)||
+      store.serviceBookings.some(b=>b.id!==booking.id && b.status!=='Cancelled' &&
+        b.serviceName===booking.serviceName && b.eventDate===date && b.timeSlot===time))
+      return res.status(409).json({message:'Choose another future appointment.'});
+  }
   if (req.body.status !== undefined) booking.status = String(req.body.status);
   if (req.body.eventDate !== undefined) booking.eventDate = String(req.body.eventDate);
   if (req.body.timeSlot !== undefined) booking.timeSlot = String(req.body.timeSlot);
-  if (env.isSupabaseConfigured) {
+  if (sql) {
     if (!saveAppointment(market(),booking)) return res.status(409).json({message:'Conflicting booking.'});
     return res.json({success:true,booking});
   }

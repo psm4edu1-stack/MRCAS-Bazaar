@@ -1,3 +1,4 @@
+import accountRoutes from './account.routes.js';
 import { unavailable } from '../store/slots.js';
 import { Router } from 'express';
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
@@ -105,6 +106,8 @@ router.post('/bookings',blockSubmissions,submissionLimiter,(req,res)=>{
   const booking={...form,id,durationMinutes:service.durationMinutes??null,startingPrice:service.startingPrice??null,serviceName:service.name,whatsappNumber:phone.slice(-10),
     bookingNumber:'MB-'+id.toUpperCase(),peopleCount:1,venueType:'campus',venueAddress:'MRCAS',
     status:'Pending',createdAt:new Date().toISOString()};
+  db.exec('BEGIN IMMEDIATE');
+  try {
   if (unavailable(db,booking)) return reject(res,'This appointment is unavailable.',409);
   if(db.prepare(`SELECT 1 FROM appointments WHERE shopper=? AND service=? AND id<>?
       AND json_extract(data,'$.eventDate')=? AND json_extract(data,'$.timeSlot')=?
@@ -118,10 +121,13 @@ router.post('/bookings',blockSubmissions,submissionLimiter,(req,res)=>{
     if (!original || Object.keys(booking).some(k=>k!=='createdAt' && k!=='status' && original[k]!==booking[k]))
       return reject(res,'That request already exists. Please check before submitting again.',409);
   }
+  db.exec('COMMIT');
   res.status(saved.changes ? 201 : 200).json({booking:{bookingNumber:booking.bookingNumber}});
+  } finally { if(db.isTransaction)db.exec('ROLLBACK'); }
 });
 
 router.use((req,res,next)=>req.shopper ? next() : reject(res,'Sign in to access saved items.',401));
+router.use(accountRoutes);
 router.post('/profile',(req,res)=>{
   const profile=z.object({
     name:z.string().trim().min(2).max(100),

@@ -35,11 +35,11 @@ def original(name):
 def save(name, s):
     (base / pages / (name + '.jsx')).write_text(s, encoding='utf8')
 
-copy(pages + 'HomePage.jsx')
+for name in ['HomePage','AccountPage','MakersPage','CustomOrderPage','InformationPage']:
+    copy(pages + name + '.jsx')
 
 s = original('ServicesPage')
 s = s[:s.index('  const navigate=')] + '  const {blockedDates}=useStore();\n' + s[s.index('  const dialog='):]
-s = "import WhatsApp from '../../WhatsApp';\n" + s
 s = s[:s.index('  const [form,')] + """  const [form,setForm]=useState({customerName:'',phone:'',email:'',eventDate:'',timeSlot:'',notes:''});
 """ + s[s.index('  const today='):]
 s = re.sub(r'    if\(!previewOnly && !user\) return navigate.*\n', '', s)
@@ -48,11 +48,11 @@ s = s.replace(', lock=useRef(false)', '').replace('    if(lock.current)return;\n
 s = s.replace(',[busy,setBusy]=useState(false)', '').replace(' disabled={busy}', '').replace('if(!busy)close()', 'close()')
 s = s.replace(',[receipt,setReceipt]=useState(null)', '').replace(",'Booking request received'", '')
 s = s.replace('CheckCircle2,','').replace('useNavigate,','').replace("import {formatINR} from '../../utils/formatters';\n",'')
-s = s[:s.index('          {previewOnly && step===3')] + r"""          {step===3 ? <WhatsApp message={[
+s = s[:s.index('          {previewOnly && step===3')] + r"""          {step===3 ? <details><summary>Review sample message</summary><p className="whitespace-pre-wrap wrap-anywhere">{[
             'MRCAS Bazaar appointment request: '+service.name,
             form.eventDate+' '+form.timeSlot+' IST',
             form.customerName, form.phone, form.email, form.notes
-          ].join('\n')}>Request on WhatsApp</WhatsApp> :
+          ].join('\n')}</p></details> :
             <button type="submit" className="market-action">Continue<ArrowRight size={16}/></button>}
 """ + s[s.index('        </div>',s.index('          <button type="submit"')):]
 s = s[:s.index('      {receipt?')] + '      <form' + s[s.index(' onSubmit={submit}'):]

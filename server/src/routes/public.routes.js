@@ -53,10 +53,10 @@ const orderTrackSchema = z.object({
 const customRequestSchema = z.object({
   categoryLabel: z.string().trim().min(2).max(140),
   details: z.string().trim().min(4).max(1500),
-  referenceFileName: z.string().trim().max(260).optional().default(''),
-  referenceImageData: z.string().max(600000).optional().default(''),
+  referenceFileName: z.literal('').optional().default(''),
+  referenceImageData: z.literal('').optional().default(''),
   quantity: z.coerce.number().int().min(1).max(100).default(1),
-  neededBy: z.string().trim().max(30).optional().default(''),
+  neededBy: z.union([z.literal(''),z.string().date().refine(date=>date>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Kolkata'}))]).optional().default(''),
   customerName: z.string().trim().min(2).max(120),
   whatsappNumber: z.string().trim().min(10).max(20),
   additionalNotes: z.string().trim().max(500).optional().default(''),
@@ -66,8 +66,8 @@ const customRequestSchema = z.object({
 const bookingSchema = z.object({
   email:z.string().email().max(254).optional(),
   serviceName: z.string().trim().min(2).max(80),
-  eventDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Valid YYYY-MM-DD date required'),
-  timeSlot: z.string().trim().min(2).max(80),
+  eventDate: z.string().date(),
+  timeSlot: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   peopleCount: z.coerce.number().int().min(1).max(50).default(1),
   venueType: z.string().trim().min(2).max(60),
   venueAddress: z.string().trim().max(300).optional().default(''),
@@ -156,7 +156,19 @@ router.get('/pricing-events', (req, res) => {
   });
 });
 
-function publicReview({ customerAuthId, shopperId, ...review }) {
+const approvedMaker=m=>m.consentGiven===true && m.approved===true && m.status!=='archived';
+function publicProduct(product,store){
+  const result={...sellingProduct(product, Date.now(), store.offers)};
+  if(!store.makers.some(m=>m.id===product.makerId && approvedMaker(m))){
+    delete result.makerId;
+    delete result.makerName;
+    delete result.makerDept;
+    delete result.makerDepartment;
+  }
+  return result;
+}
+
+function publicReview({ customerAuthId, shopperId, email, phone, whatsappNumber, ...review }) {
   return review;
 }
 
@@ -173,13 +185,13 @@ router.get('/storefront', withCatalogue, (req, res, next) => {
       submissionsDisabled,
     },
     categories: store.categories.filter((c) => c.isActive),
-    products: store.products.filter((p) => p.status === 'active').map(p => sellingProduct(p, Date.now(), store.offers)),
+    products: store.products.filter((p) => p.status === 'active').map(p => publicProduct(p,store)),
     services: store.services.filter((s) => s.isActive),
     offers: store.offers.filter((o) => o.isActive),
     banners: store.banners.filter((b) => b.isActive),
-    makers: store.makers.filter((m) => m.consentGiven && m.status !== 'archived'),
+    makers: store.makers.filter(approvedMaker).map(({id,name,photoUrl,department,bio,approved,consentGiven})=>({id,name,photoUrl,department,bio,approved,consentGiven})),
     reviews: store.reviews.filter((r) => r.approved).map(publicReview),
-    blockedDates: store.blockedDates,
+    blockedDates: store.blockedDates.map(({date})=>({date})),
     settings: {
       storeName: store.settings.storeName,
       collegeName: store.settings.collegeName,
@@ -196,7 +208,7 @@ router.get('/products', withCatalogue, (req, res, next) => {
   const { category, q, maker } = req.query;
   let items = store.products.filter((p) => p.status === 'active');
 
-  items = items.map(p => sellingProduct(p, Date.now(), store.offers));
+  items = items.map(p => publicProduct(p,store));
   if (category === 'offers') {
     items = items.filter(p => p.originalPrice != null);
   } else if (category) {
@@ -230,7 +242,7 @@ router.get('/products/:slug', withCatalogue, (req, res, next) => {
     return res.status(404).json({ success: false, message: 'Product not found.' });
   }
   const reviews = store.reviews.filter((r) => r.productId === product.id && r.approved).map(publicReview);
-  return res.json({ success: true, product: sellingProduct(product, Date.now(), store.offers), reviews });
+  return res.json({ success: true, product: publicProduct(product,store), reviews });
 });
 
 if (env.dataMode === 'supabase') {
@@ -277,7 +289,7 @@ router.post('/coupons/validate', blockPurchases, validate(couponValidateSchema),
   });
 });
 
-router.post('/orders', blockPurchases, submissionLimiter, validate(orderCreateSchema), withCatalogue, async (req, res, next) => {
+router.post('/orders', blockPurchases, (req,res,next)=>req.get('X-MRCAS')==='shop' ? shopperSession(req,res,next) : next(), submissionLimiter, validate(orderCreateSchema), withCatalogue, async (req, res, next) => {
   const store = req.catalogue;
   const body = req.body;
   const cleanPhone = normalizePhone(body.phone);
@@ -339,6 +351,7 @@ router.post('/orders', blockPurchases, submissionLimiter, validate(orderCreateSc
 
 
   const newOrder = {
+    ...(req.shopper ? {shopperId:req.shopper.id} : {}),
     id: `ord-${Date.now()}`,
     customerName: body.customerName,
     phone: cleanPhone,
@@ -381,7 +394,7 @@ router.post('/orders', blockPurchases, submissionLimiter, validate(orderCreateSc
   return res.status(201).json({
     success: true,
     dataMode: env.dataMode,
-    order: newOrder,
+    order: {...newOrder,shopperId:undefined},
   });
 });
 
@@ -391,7 +404,7 @@ router.post('/orders/track', blockPurchases, orderTrackLimiter, validate(orderTr
   const cleanPhone = normalizePhone(req.body.phone);
 
   const matched = store.orders.find(
-    (o) => o.orderNumber.toUpperCase() === cleanNum && normalizePhone(o.phone) === cleanPhone
+    (o) => !o.shopperId && o.orderNumber.toUpperCase() === cleanNum && normalizePhone(o.phone) === cleanPhone
   );
 
   if (!matched) {
@@ -405,10 +418,8 @@ router.post('/orders/track', blockPurchases, orderTrackLimiter, validate(orderTr
     success: true,
     order: {
       orderNumber: matched.orderNumber,
-      customerName: matched.customerName,
       pickupOnCampus: matched.pickupOnCampus,
-      address: matched.address,
-      items: matched.items,
+      items: matched.items.map(({name,qty,unitPrice})=>({name,qty,unitPrice})),
       subtotal: matched.subtotal,
       discountAmount: matched.discountAmount || 0,
       shippingFee: matched.shippingFee,
@@ -466,6 +477,8 @@ router.post('/bookings', blockSubmissions, shopperSession, (req,res,next)=>req.s
   res.status(401).json({message:'Sign in to request a booking.'}), submissionLimiter, validate(bookingSchema), (req, res) => {
   const store = getDemoStore();
   const body = req.body;
+  if (Date.parse(body.eventDate+'T'+body.timeSlot+':00+05:30')<=Date.now())
+    return res.status(400).json({message:'Choose a future appointment.'});
   if (!store.services.some(s => s.isActive && s.name === body.serviceName))
     return res.status(400).json({ message:'Select an available service.' });
   const cleanPhone = normalizePhone(body.whatsappNumber);
@@ -489,7 +502,7 @@ router.post('/bookings', blockSubmissions, shopperSession, (req,res,next)=>req.s
   }
 
   if(store.serviceBookings.some(b=>b.status!=='Cancelled' && b.serviceName===body.serviceName &&
-    b.eventDate===body.eventDate && b.timeSlot===body.timeSlot && b.whatsappNumber===cleanPhone))
+    b.eventDate===body.eventDate && b.timeSlot===body.timeSlot))
     return res.status(409).json({message:'That request already exists.'});
   const nextSeq = store.serviceBookings.length + 1;
   const bookingNumber = `SB-2612-${String(nextSeq).padStart(2, '0')}`;

@@ -89,7 +89,7 @@ export default function CartCheckoutPage() {
       });
 
       showToast(`Order ${order.orderNumber} placed!`);
-      navigate(`/order-confirmation/${order.orderNumber}`, { state: { order } });
+      navigate(`/order-confirmation/${order.orderNumber}`);
     } catch (err) {
       showToast(err.message || 'Could not place order. Ensure backend server is running.', 'error');
     } finally {

@@ -138,7 +138,7 @@ export const customRequestUpdateSchema = z.object({
 export const bookingUpdateSchema = z.object({
   status: z.enum(BOOKING_STATUSES).optional(),
   eventDate: z.string().date().optional(),
-  timeSlot: z.string().trim().min(2).max(80).optional(),
+  timeSlot: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
 });
 
 export const serviceSchema = z.object({

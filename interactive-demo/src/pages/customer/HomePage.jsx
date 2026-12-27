@@ -173,7 +173,8 @@ function Questions(){
 }
 
 export function Footer(){
-  return <footer id="contact">
+  const {pathname}=useLocation();
+  return <footer id={pathname==='/contact'?undefined:'contact'}>
     <div className="footer-grid wrap">
       <div><h3>MRCAS Bazaar</h3><p>Where Student Creativity Meets Entrepreneurship.</p>
         <h4>College contact</h4>
@@ -184,7 +185,7 @@ export function Footer(){
       </div>
       <div><h4>Explore</h4>{links.map(([url,label])=><Link key={url} to={url}>{label}</Link>)}</div>
       <div><h4>Community</h4><Link to="/makers">Meet the makers</Link><Link to="/custom-order">Custom requests</Link></div>
-      <div><h4>Customer</h4><Link to="/#ordering">How to Order</Link><Link to="/#questions">Common Questions</Link><Link to="/account">Account</Link><Link to="/track-order">Track order</Link></div>
+      <div><h4>Customer</h4><Link to="/#ordering">How to Order</Link><Link to="/#questions">Common Questions</Link><Link to="/account">Account</Link><Link to="/track-order">Track order</Link><Link to="/policies">Policies</Link></div>
     </div>
     <div className="wrap footer-bottom">&copy; MRCAS Bazaar. Online payments disabled.</div>
   </footer>;

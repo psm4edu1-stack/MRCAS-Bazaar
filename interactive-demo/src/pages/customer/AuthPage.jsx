@@ -22,6 +22,9 @@ export default function AuthPage({register=false}) {
             aria-label={visible?'Hide password':'Show password'}>{visible?<EyeOff size={19}/>:<Eye size={19}/>}</button>
         </div><p className="mt-2 text-xs">Example only. No credentials are collected.</p>
       </div>
+      {register && ready && <label className="market-label">Confirm password
+        <input className="market-field" autoComplete="new-password" type="password" required name="confirmation" minLength={12} maxLength={128}/>
+      </label>}
       {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
       <button disabled={busy||!ready} className="market-action w-full">{busy?'Please wait...':register?'Create account':'Sign in'}</button>
       <p className="text-center text-sm">{register?'Already registered? ':'New to MRCAS Bazaar? '}

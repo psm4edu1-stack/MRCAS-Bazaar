@@ -123,7 +123,7 @@ export default function BookingsPage() {
       {/* Appointments Table */}
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <table className="request-table w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
               <tr>
                 <th className="px-5 py-3">Booking ID</th>
@@ -137,15 +137,15 @@ export default function BookingsPage() {
               {bookings.filter(b=>(!statusFilter||b.status===statusFilter) &&
                 [b.bookingNumber,b.customerName,b.serviceName,b.eventDate].join(' ').toLowerCase().includes(search.trim().toLowerCase())).map((b) => (
                 <tr key={b.id} className="align-top hover:bg-slate-50/70">
-                  <td className="px-5 py-3.5 font-mono font-semibold text-navy-950">
+                  <td data-label="Booking ID" className="px-5 py-3.5 font-mono font-semibold text-navy-950">
                     {b.bookingNumber}
                   </td>
-                  <td className="px-5 py-3.5">
+                  <td data-label="Service" className="px-5 py-3.5">
                     <p className="font-semibold text-navy-950">{b.serviceName}</p>
                     <p className="text-xs text-slate-500">{b.peopleCount} person(s)</p>
                     {b.notes && <p className="text-xs text-slate-600 mt-1 max-w-xs">{b.notes}</p>}
                   </td>
-                  <td className="px-5 py-3.5 text-xs text-slate-700">
+                  <td data-label="Schedule &amp; Venue" className="px-5 py-3.5 text-xs text-slate-700">
                     <p className="font-semibold">
                       {b.eventDate} &bull; {b.timeSlot}
                     </p>
@@ -153,19 +153,22 @@ export default function BookingsPage() {
                       {b.venueType}: {b.venueAddress}
                     </p>
                   </td>
-                  <td className="px-5 py-3.5">
+                  <td data-label="Customer" className="px-5 py-3.5">
                     <p className="font-medium text-slate-900">{b.customerName}</p>
                     <p className="text-xs text-slate-500">{b.whatsappNumber}</p>
                     {b.email && <p className="text-xs break-all">{b.email}</p>}
                   </td>
-                  <td className="px-5 py-3.5 space-y-1.5">
+                  <td data-label="Status" className="px-5 py-3.5 space-y-1.5">
                     <StatusBadge label={b.status} />
                     <select
+                      aria-label={'Status for '+b.bookingNumber}
+                      disabled={['Completed','Cancelled'].includes(b.status)}
                       value={b.status}
                       onChange={(e) => updateBookingStatus(b, e.target.value)}
                       className="block w-full text-xs border border-slate-200 rounded-lg px-2 py-1 bg-white"
                     >
-                      {BOOKING_STATUSES.map((st) => (
+                      {BOOKING_STATUSES.filter(st=>st===b.status || st==='Cancelled' ||
+                        (b.status==='Pending'?st==='Confirmed':st==='Completed')).map((st) => (
                         <option key={st} value={st}>
                           {st}
                         </option>
