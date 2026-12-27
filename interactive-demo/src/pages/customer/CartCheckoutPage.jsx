@@ -1,3 +1,4 @@
+import WhatsApp, {orderMessage} from '../../WhatsApp';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Minus, Plus, ShieldAlert, ShoppingBag, Tag, Trash2 } from 'lucide-react';
@@ -16,12 +17,12 @@ export default function CartCheckoutPage() {
         </div>
         <h1 className="text-2xl font-semibold text-midnight">Your shopping cart is empty</h1>
         <p className="text-sm text-charcoal">
-          Explore handmade crafts, bangles, sarees, and gifts made by MRCAS students.
+          Explore accessories and home decor made by MRCAS students.
         </p>
         <div className="pt-2 flex justify-center gap-3">
           <Link
             to="/shop"
-            className="px-6 py-3 rounded-xl bg-midnight hover:bg-deep-navy text-white font-semibold text-sm"
+            className="px-6 py-3 rounded-xl bg-midnight hover:bg-deep-navy text-white! font-semibold text-sm"
           >
             Browse products
           </Link>
@@ -121,7 +122,7 @@ export default function CartCheckoutPage() {
           </div>
 
         </div>
-        <aside className="lg:col-span-5 p-6 border border-sand rounded-xl self-start"><h2 className="font-semibold text-xl">Subtotal {formatINR(cartSubtotal)}</h2><p>Total {formatINR(cartSubtotal)}. Cart and wishlist are saved only in this browser. Checkout is disabled for this demonstration.</p></aside>
+        <aside className="lg:col-span-5 p-6 border border-sand rounded-xl self-start"><h2 className="font-semibold text-xl">Subtotal {formatINR(cartSubtotal)}</h2><p>Total {formatINR(cartSubtotal)}. Cart and wishlist are saved only in this browser.</p><WhatsApp message={orderMessage(cart,cartSubtotal)}>Order on WhatsApp</WhatsApp></aside>
       </div>
     </div>
   );

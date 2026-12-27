@@ -9,7 +9,7 @@ import './bazaar.css';
 
 const links=[['/','Home'],['/about','About'],['/shop','Shop'],['/services','Services'],['/contact','Contact']];
 export function Header({headerRef,activePath}){
-  const {user,cartCount,wishlistCount,logout,reset}=useStore();
+  const {user,cartCount,wishlistCount,logout}=useStore();
   const [open,setOpen]=useState('');
   const location=useLocation();
   useEffect(()=>setOpen(''),[location]);
@@ -26,7 +26,7 @@ export function Header({headerRef,activePath}){
         <Link to="/wishlist" className="icon icon-badged" aria-label={'Wishlist '+wishlistCount}><Heart strokeWidth={1.85}/><small className="nav-badge" data-badge="wishlist">{wishlistCount}</small></Link>
         <Link to="/cart" className="icon icon-badged" aria-label={'Cart '+cartCount}><ShoppingCart strokeWidth={1.85}/><small className="nav-badge" data-badge="cart">{cartCount}</small></Link>
         <button className="icon" aria-label="Customer account" aria-expanded={open==='account'} onClick={()=>toggle('account')}><User strokeWidth={1.85}/></button>
-        {open==='account' && <div className="account-menu">{user?<><Link to="/account">Profile &amp; bookings</Link><button onClick={logout}>Sign out</button></>:<><Link to="/login">Sign in</Link><Link to="/register">Register</Link><button onClick={()=>{reset();setOpen("")}}>Reset Demo Data</button></>}</div>}
+        {open==='account' && <div className="account-menu">{user?<><Link to="/account">Profile &amp; bookings</Link><button onClick={logout}>Sign out</button></>:<><Link to="/login">Sign in</Link><Link to="/register">Register</Link></>}</div>}
       </div>
     </div>
   </header>
@@ -90,7 +90,7 @@ export function Footer(){
     </div><div className="wrap footer-bottom">© MRCAS Bazaar. Online payments disabled.</div></footer>;
 }
 export default function HomePage(){
-  return <><Introduction/><p className="wrap text-sm py-3 text-center" role="note">Interactive college demonstration. Prices and stock are illustrative, subject to college approval. Shopping and bookings are simulated. No orders, appointments or payments are processed.</p><ShopPage/><ServicesPage/>
+  return <><Introduction/><p className="wrap text-sm py-3 text-center" role="note">Interactive college demonstration. Prices and stock are illustrative, subject to college approval. Requests require team confirmation. No online payments.</p><ShopPage/><ServicesPage/>
     <section id="contact" className="contact">
 <div className="wrap contact-inner">
 <div>
@@ -111,7 +111,7 @@ export default function HomePage(){
 <a href="mailto:info@mrcas.edu.in">info@mrcas.edu.in</a>
 </p>
 <a className="text-btn" href="https://mrcas.edu.in/contact-mrcas/" target="_blank" rel="noopener noreferrer">Official college contact page</a>
-<p className="muted">General institutional contact; Bazaar-specific contacts are not yet confirmed.</p>
+
 </div>
 </div>
 </section>

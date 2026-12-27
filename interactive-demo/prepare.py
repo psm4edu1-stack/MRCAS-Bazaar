@@ -34,33 +34,35 @@ def original(name):
 def save(name, s):
     (base / pages / (name + '.jsx')).write_text(s, encoding='utf8')
 
-s = original('HomePage').replace('wishlistCount,logout', 'wishlistCount,logout,reset').replace(
-    '>Register</Link></>',
-    '>Register</Link><button onClick={()=>{reset();setOpen("")}}>Reset Demo Data</button></>',
-)
+s = original('HomePage')
+s = re.sub(r'<p className="muted">General institutional contact.*?</p>', '', s)
 s = s.replace(
     '<Introduction/><ShopPage/>',
-    '<Introduction/><p className="wrap text-sm py-3 text-center" role="note">Interactive college demonstration. Prices and stock are illustrative, subject to college approval. Shopping and bookings are simulated. No orders, appointments or payments are processed.</p><ShopPage/>',
+    '<Introduction/><p className="wrap text-sm py-3 text-center" role="note">Interactive college demonstration. Prices and stock are illustrative, subject to college approval. Requests require team confirmation. No online payments.</p><ShopPage/>',
 )
 save('HomePage', s)
 
 s = original('ServicesPage')
 s = s[:s.index('  const navigate=')] + '  const {blockedDates}=useStore();\n' + s[s.index('  const dialog='):]
-s = s[:s.index('  const [form,')] + """  const [form,setForm]=useState({customerName:'Example Student',phone:'0000000000',email:'student@example.invalid',eventDate:'',timeSlot:'',notes:'Example only'});
+s = "import WhatsApp from '../../WhatsApp';\n" + s
+s = s[:s.index('  const [form,')] + """  const [form,setForm]=useState({customerName:'',phone:'',email:'',eventDate:'',timeSlot:'',notes:''});
 """ + s[s.index('  const today='):]
-s = s.replace('{...props}', '{...props} autoComplete="off" readOnly={!["date","time"].includes(type)}').replace('<textarea ', '<textarea readOnly ')
 s = re.sub(r'    if\(!user\) return navigate.*\n', '', s)
-s = s[:s.index('    lock.current=true;')] + '    setReceipt(true);setStep(4);\n  }\n' + s[s.index('  return <dialog'):]
-s = s.replace('Request saved', 'Preview only').replace('Booking request received', 'Booking preview').replace(
-    'Campus appointment. Final pricing and availability are confirmed by the styling team.',
-    'Illustrative availability only. Use the sample details to preview a campus appointment.',
-).replace(
-    'All requests are pending until the styling team confirms availability.',
-    'Preview only. No appointments will be reserved.',
-).replace("!user?'Sign in to continue':step===3?'Confirm Booking'", "step===3?'Preview Booking'")
-s = s[:s.index('<p role="status">{service.name}')] + """<p role="status">Booking demonstration completed. No actual appointment has been created.</p>
-        """ + s[s.index('<button className="market-action" onClick={close}>'):]
-s = s.replace('Your details', 'Sample details · illustrative availability')
+s = s[:s.index('    lock.current=true;')] + '  }\n' + s[s.index('  return <dialog'):]
+s = s.replace(', lock=useRef(false)', '').replace('    if(lock.current)return;\n','')
+s = s.replace(',[busy,setBusy]=useState(false)', '').replace(' disabled={busy}', '').replace('if(!busy)close()', 'close()')
+s = s.replace(',[receipt,setReceipt]=useState(null)', '').replace(",'Booking request received'", '')
+s = s.replace('CheckCircle2,','').replace('useNavigate,','').replace("import {formatINR} from '../../utils/formatters';\n",'')
+s = s[:s.index('          <button type="submit"')] + r"""          {step===3 ? <WhatsApp message={[
+            'MRCAS Bazaar appointment request: '+service.name,
+            form.eventDate+' '+form.timeSlot+' IST',
+            form.customerName, form.phone, form.email, form.notes
+          ].join('\n')}>Request on WhatsApp</WhatsApp> :
+            <button type="submit" className="market-action">Continue<ArrowRight size={16}/></button>}
+""" + s[s.index('        </div>',s.index('          <button type="submit"')):]
+s = s[:s.index('      {receipt?')] + '      <form' + s[s.index(' onSubmit={submit}'):]
+s = s.replace('</form>}', '</form>').replace("receipt?'Request saved':",'')
+s = s[:s.index('const price=')] + "const price=()=> 'Ask the team for pricing and duration';\n\n" + s[s.index('function Booking'):]
 save('ServicesPage', s)
 
 s = original('AuthPage')
@@ -101,6 +103,8 @@ s = s.replace('Saved to your account.', 'Cart and wishlist are saved only in thi
     'aria-label="Increase quantity"',
     'disabled={item.qty>=item.stockQty} aria-label="Increase quantity"',
 )
+s = "import WhatsApp, {orderMessage} from '../../WhatsApp';\n" + s
+s = s.replace(' Checkout is disabled for this demonstration.</p>', '</p><WhatsApp message={orderMessage(cart,cartSubtotal)}>Order on WhatsApp</WhatsApp>')
 save('CartCheckoutPage', s)
 
 # Inject responsive hero preload into copied index.html (without altering client/index.html)

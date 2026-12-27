@@ -106,12 +106,12 @@ export default function CartCheckoutPage() {
         </div>
         <h1 className="text-2xl font-semibold text-midnight">Your shopping cart is empty</h1>
         <p className="text-sm text-charcoal">
-          Explore handmade crafts, bangles, sarees, and gifts made by MRCAS students.
+          Explore accessories and home decor made by MRCAS students.
         </p>
         <div className="pt-2 flex justify-center gap-3">
           <Link
             to="/shop"
-            className="px-6 py-3 rounded-xl bg-midnight hover:bg-deep-navy text-white font-semibold text-sm"
+            className="px-6 py-3 rounded-xl bg-midnight hover:bg-deep-navy text-white! font-semibold text-sm"
           >
             Browse products
           </Link>

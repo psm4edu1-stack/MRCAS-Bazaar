@@ -1,5 +1,5 @@
 ﻿import { LayoutGrid, Package } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { useStore } from '../../context/StoreContext';
@@ -29,15 +29,17 @@ export default function ShopPage() {
   const navigate = useNavigate();
   const { products, categories, dataMode, backendError, makers: allMakers } = useStore();
   const makers = useMemo(() => allMakers.filter((maker) => maker.consentGiven === true), [allMakers]);
-  const searchQuery = searchParams.get('q') || '';
+  const urlQuery = searchParams.get('q') || '';
+  const [searchQuery, setSearchQuery] = useState(urlQuery);
+  useEffect(() => setSearchQuery(urlQuery), [urlQuery]);
   const PRICE_LIMIT = Math.ceil(Math.max(1,...products.map(p=>Number(p.price)||0)));
   const sortBy = searchParams.get('sort') || 'featured';
   const maxPrice = Number(searchParams.get('maxPrice') || PRICE_LIMIT);
   const availability = searchParams.get('availability') || '';
   const navigation = useMemo(() => categories
-    .filter(c => !c.parentId && !['custom-order','services','offers'].includes(c.slug))
+    .filter(c => products.some(p=>p.status==='active' && p.categorySlug===c.slug) && !c.parentId && !['custom-order','services','offers'].includes(c.slug))
     .map(c => ({ ...c, Icon:PRODUCT_CATEGORIES.find(item => item.slug === c.slug.replace(/^demo-/,''))?.Icon }))
-    .sort((a,b) => (a.sortOrder ?? 0)-(b.sortOrder ?? 0)), [categories]);
+    .sort((a,b) => (a.sortOrder ?? 0)-(b.sortOrder ?? 0)), [categories, products]);
   const activeCategory = categorySlug === 'offers' ? OFFERS_CATEGORY :
     navigation.find((category) => category.slug === categorySlug) || navigation.find(c=>c.slug==='demo-'+categorySlug) || null;
 
@@ -97,12 +99,12 @@ export default function ShopPage() {
         onClick={()=>setFiltersOpen(!filtersOpen)}>Filters <span aria-hidden="true">{filtersOpen?'−':'+'}</span></button>
       <div id="shop-controls" className="filters" data-open={filtersOpen}>
       <label htmlFor="shop-search">Search products</label>
-      <input id="shop-search" aria-label="Search products" type="search" placeholder="Search products…" value={searchQuery} onChange={e=>updateParam('q',e.target.value)}/>
+      <input id="shop-search" aria-label="Search products" type="search" placeholder="Search products…" value={searchQuery} onChange={e=>{setSearchQuery(e.target.value);updateParam('q',e.target.value)}}/>
       <label htmlFor="shop-category">Category</label>
       <select id="shop-category" aria-label="Category" value={activeCategory?.slug||''} onChange={e=>selectCategory(e.target.value)}>
         <option value="">All Products</option>
         {navigation.map(c=><option key={c.id} value={c.slug}>{c.name}</option>)}
-        <option value="offers">Offers</option>
+        {products.some(p=>p.status==="active" && p.originalPrice>p.price) && <option value="offers">Offers</option>}
       </select>
       <label htmlFor="shop-price">Maximum price (₹)</label>
       <input id="shop-price" type="number" min="0" max={PRICE_LIMIT} value={maxPrice} onChange={e=>updateParam('maxPrice',e.target.value)}/>

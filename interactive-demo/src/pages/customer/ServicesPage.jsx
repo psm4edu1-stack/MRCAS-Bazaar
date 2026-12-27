@@ -1,19 +1,19 @@
+import WhatsApp from '../../WhatsApp';
 import {useEffect,useRef,useState} from 'react';
-import {X,CheckCircle2,ArrowRight} from 'lucide-react';
+import {X,ArrowRight} from 'lucide-react';
 import {createPortal} from 'react-dom';
-import {useNavigate,useSearchParams} from 'react-router-dom';
+import {useSearchParams} from 'react-router-dom';
 import SmartImage from '../../components/common/SmartImage';
 import {useStore} from '../../context/StoreContext';
-import {formatINR} from '../../utils/formatters';
 
-const price=s=>[s.demo||s.startingPrice==null?'Price pending approval':'From '+formatINR(s.startingPrice),!s.demo&&s.durationMinutes?s.durationMinutes+' minutes':'Duration pending approval'].join(' · ');
+const price=()=> 'Ask the team for pricing and duration';
 
 function Booking({service,close}) {
   const {blockedDates}=useStore();
-  const dialog=useRef(null), title=useRef(null), lock=useRef(false);
-  const [step,setStep]=useState(1),[busy,setBusy]=useState(false);
-  const [error,setError]=useState(''),[receipt,setReceipt]=useState(null);
-  const [form,setForm]=useState({customerName:'Example Student',phone:'0000000000',email:'student@example.invalid',eventDate:'',timeSlot:'',notes:'Example only'});
+  const dialog=useRef(null), title=useRef(null);
+  const [step,setStep]=useState(1);
+  const [error,setError]=useState('');
+  const [form,setForm]=useState({customerName:'',phone:'',email:'',eventDate:'',timeSlot:'',notes:''});
   const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Kolkata'});
   useEffect(()=>{
     const el=dialog.current;
@@ -23,13 +23,12 @@ function Booking({service,close}) {
   useEffect(()=>{title.current.focus();dialog.current.scrollTop=0},[step]);
   function field(name,label,type='text',props={}) {
     return <label className="market-label">{label}
-      <input className="market-field" type={type} required value={form[name]} {...props} autoComplete="off" readOnly={!["date","time"].includes(type)}
+      <input className="market-field" type={type} required value={form[name]} {...props}
         onChange={e=>setForm({...form,[name]:e.target.value})}/>
     </label>;
   }
   async function submit(event) {
     event.preventDefault();
-    if(lock.current)return;
     setError('');
     if(step===2){
       if(form.customerName.trim().length<2)return setError('Please enter your full name.');
@@ -37,27 +36,22 @@ function Booking({service,close}) {
       if(Date.parse(form.eventDate+'T'+form.timeSlot+':00+05:30')<=Date.now())return setError('Choose a future time in India.');
     }
     if(step<3){setStep(step+1);return}
-    setReceipt(true);setStep(4);
   }
-  return <dialog ref={dialog} aria-labelledby="booking-title" onCancel={e=>{e.preventDefault();if(!busy)close()}}
+  return <dialog ref={dialog} aria-labelledby="booking-title" onCancel={e=>{e.preventDefault();close()}}
     className="m-auto max-h-[90dvh] w-[min(94vw,36rem)] rounded-2xl bg-white text-midnight shadow-panel backdrop:bg-midnight/60">
     <div className="p-5 sm:p-8">
       <div className="flex items-center justify-between gap-3">
-        <p className="eyebrow">{receipt?'Preview only':'Step '+step+' of 3'}</p>
-        <button disabled={busy} className="p-2 rounded-full hover:bg-ivory" aria-label="Close booking" onClick={close}><X/></button>
+        <p className="eyebrow">{'Step '+step+' of 3'}</p>
+        <button className="p-2 rounded-full hover:bg-ivory" aria-label="Close booking" onClick={close}><X/></button>
       </div>
       <h2 id="booking-title" className="font-semibold mt-2 mb-5" tabIndex={-1} ref={title}>
-        {[service.name,'Sample details · illustrative availability','Review your booking','Booking preview'][step-1]}
+        {[service.name,'Your details','Review your booking'][step-1]}
       </h2>
-      {receipt?<div className="space-y-4">
-        <CheckCircle2 className="text-emerald-700" size={32}/>
-        <p role="status">Booking demonstration completed. No actual appointment has been created.</p>
-        <button className="market-action" onClick={close}>Done</button>
-      </div>:<form onSubmit={submit} className="space-y-5">
+      <form onSubmit={submit} className="space-y-5">
         {step===1 && <>
           <SmartImage src={service.banner || service.image} alt={service.name} className="w-full h-44 object-contain rounded-xl bg-ivory"/>
           <p>{service.description}</p><strong>{price(service)}</strong>
-          <p className="text-sm">Illustrative availability only. Use the sample details to preview a campus appointment.</p>
+          <p className="text-sm">Campus appointment. Final pricing and availability are confirmed by the styling team.</p>
         </>}
         {step===2 && <div className="grid gap-4 sm:grid-cols-2">
           {field('customerName','Full name','text',{autoComplete:'name',minLength:2,maxLength:100})}
@@ -66,7 +60,7 @@ function Booking({service,close}) {
           {field('eventDate','Preferred date','date',{min:today})}
           {field('timeSlot','Preferred time (IST)','time')}
           <label className="market-label sm:col-span-2">Additional requirements (optional)
-            <textarea readOnly className="market-field" rows={3} maxLength={1000} value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})}/>
+            <textarea className="market-field" rows={3} maxLength={1000} value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})}/>
           </label>
         </div>}
         {step===3 && <dl className="divide-y divide-sand">
@@ -76,10 +70,15 @@ function Booking({service,close}) {
         </dl>}
         {error && <p role="alert" className="text-red-800 text-sm">{error}</p>}
         <div className="flex justify-end items-center gap-5 border-t border-sand pt-4">
-          {step>1 && <button type="button" disabled={busy} onClick={()=>{setStep(step-1);setError('')}}>Back</button>}
-          <button type="submit" className="market-action" disabled={busy}>{busy?'Saving...':step===3?'Preview Booking':'Continue'}<ArrowRight size={16}/></button>
+          {step>1 && <button type="button" onClick={()=>{setStep(step-1);setError('')}}>Back</button>}
+          {step===3 ? <WhatsApp message={[
+            'MRCAS Bazaar appointment request: '+service.name,
+            form.eventDate+' '+form.timeSlot+' IST',
+            form.customerName, form.phone, form.email, form.notes
+          ].join('\n')}>Request on WhatsApp</WhatsApp> :
+            <button type="submit" className="market-action">Continue<ArrowRight size={16}/></button>}
         </div>
-      </form>}
+      </form>
     </div>
   </dialog>;
 }
@@ -126,7 +125,7 @@ export default function ServicesPage(){
         <button className="button secondary" onClick={()=>setId(s.id)}>Request appointment</button>
       </div>
     </article>)}</div>
-    <p className="notice">Preview only. No appointments will be reserved.
+    <p className="notice">All requests are pending until the styling team confirms availability.
       {blockedDates.length>0 && ' Unavailable dates: '+blockedDates.map(d=>d.date).join(', ')}</p>
     {selected && createPortal(<Booking key={selected.id+user?.id} service={presentation(selected)} close={close}/>,document.body)}
   </section>

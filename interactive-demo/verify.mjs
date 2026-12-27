@@ -48,6 +48,15 @@ try {
   await go('/');
   await count(9);
   await p.waitForTimeout(800);
+  assert(await p.getByRole('heading',{name:'Handmade by MRCAS students'}).isVisible());
+  for (const href of await l('footer a').evaluateAll(links=>links.map(a=>a.pathname))) {
+    await go(href);
+    await l('main').waitFor();
+    assert.equal(await p.getByText('Page not found').count(),0);
+    if (href==='/makers') await l('main img').first().waitFor();
+  }
+  await go('/');
+  await count(9);
   const start = await l('.visible-photo').first().getAttribute('src');
   assert(start && start.endsWith('.webp'), `Expected WebP hero photo, got ${start}`);
   await shot(p, 'after-desktop-home');
@@ -77,13 +86,16 @@ try {
   await shot(p, 'after-desktop-shop');
   await p.selectOption('#shop-category', 'demo-accessories'); await count(7);
   await p.selectOption('#shop-category', 'demo-home-decor'); await count(2);
-  await p.selectOption('#shop-category', 'demo-others'); await count(0);
+  assert.equal(await l('option[value="demo-others"]').count(), 0);
   await click('#shop-controls button'); await count(9);
   await p.fill('#shop-price', '199'); await count(3);
   await p.selectOption('#shop-sort', 'price-asc');
   await p.waitForFunction(() => document.querySelector('.shop .product h3').innerText.includes('Rings'));
   await p.selectOption('#shop-availability', 'out'); await count(0);
   await click('#shop-controls button'); await count(9);
+  await l('#shop-search').pressSequentially('cushion');
+  await count(1);
+  assert.equal(await l('#shop-search').inputValue(), 'cushion');
   await p.fill('#shop-search', 'crystal beaded'); await count(1);
 
   // Clicking wishlist button on card must NOT navigate
@@ -198,11 +210,18 @@ try {
   for (let j = 0; j < 4; j++) {
     await l('.service-card button').nth(j).click();
     await click('dialog[open] [type=submit]');
+    assert.equal(await l('dialog input[type=text]').inputValue(), '');
+    await p.fill('dialog input[type=text]', 'Test Student');
+    await p.fill('dialog input[type=tel]', '9000000000');
+    await p.fill('dialog input[type=email]', 'test@example.invalid');
+    await p.fill('dialog textarea', 'Test notes');
     await p.fill('input[type=date]', '2030-09-10');
     await p.fill('input[type=time]', '10:30');
     await click('dialog[open] [type=submit]');
-    await p.getByText('Preview Booking', { exact: true }).click();
-    await p.getByText('Booking demonstration completed. No actual appointment has been created.', { exact: true }).waitFor();
+    await l('dialog dl').waitFor();
+    const draft = l('dialog a[href^="https://wa.me/"]');
+    const message = await draft.count() ? new URL(await draft.getAttribute('href')).searchParams.get('text') : await l('dialog details').textContent();
+    assert(message.includes('Test Student') && message.includes('Test notes'));
     await click('[aria-label="Close booking"]');
   }
 
@@ -229,10 +248,31 @@ try {
   await l('nav.open').waitFor();
   await click('.menu');
 
-  // Reset demo data
+  // Check customer menu and clear isolated test data
   await click('[aria-label="Customer account"]');
-  await p.getByText('Reset Demo Data', { exact: true }).click();
-  assert.equal(await p.evaluate(() => localStorage.getItem('mrcas:interactive:v1')), null);
+  assert.equal(await p.getByText('Reset Demo Data').count(), 0);
+  await p.evaluate(() => localStorage.clear());
+  for (const path of ['/wishlist','/cart']) {
+    await go(path);
+    const button = l('main a.bg-midnight').first();
+    assert.equal(await button.evaluate(el=>getComputedStyle(el).color), 'rgb(255, 255, 255)');
+  }
+  await click('footer a[href="/makers"]');
+  await p.getByRole('heading',{name:'Meet the makers'}).waitFor();
+  await go('/missing-page');
+  await p.getByRole('heading',{name:'Page not found'}).waitFor();
+  await click('main a[href="/shop"]');
+  await count(9);
+  await p.evaluate(ids=>localStorage.setItem('mrcas:interactive:v1',JSON.stringify({
+    cart:ids.map(id=>({id,qty:1})), wishlist:[]
+  })),catalog.products.slice(0,2).map(p=>p.id));
+  await go('/cart');
+  await l('aside h2').waitFor();
+  const order = l('aside a[href^="https://wa.me/"]');
+  const message = await order.count() ? new URL(await order.getAttribute('href')).searchParams.get('text') : await l('aside details').textContent();
+  for (const item of catalog.products.slice(0,2)) assert(message.includes(item.name));
+  assert.equal(message.match(/Qty 1/g).length,2);
+  assert(message.includes('Total '+(await l('aside h2').innerText()).replace('Subtotal ','')));
 
   assert.deepEqual(badRequests, [], `Disallowed requests: ${badRequests.join(', ')}`);
   assert.deepEqual(errors, [], `Page/HTTP errors: ${errors.join(', ')}`);

@@ -10,6 +10,10 @@ Any temporary anonymous Vercel preview deployment should be treated as ephemeral
 - verify.mjs checks flows in a fresh Edge context. It blocks the Google Fonts CSS during automation to avoid external font delays. verify-live.mjs compares deployed file hashes. pack.py enforces the static file list and creates publish/.vercel/output with deep link rewrites and restrictive security headers. .gitignore excludes deployment state, credentials and generated outputs.
 - Only the static Build Output folder was submitted. Do not upload the development repository or share the parent publish folder.
 
+## WhatsApp enquiries
+
+Set VITE_WHATSAPP_NUMBER in the build process environment only after the college approves a recipient. Use international digits including country code. Without a number, visitors can review drafts locally and call the general college contact. The site does not save booking details. A WhatsApp link opens a draft for the visitor to send and cannot confirm delivery or reserve a slot.
+
 ## Usage
 
 Run from PowerShell with the existing Node, Python and test tooling installed.
@@ -39,7 +43,7 @@ Never publish from the application root. For an expired temporary project, creat
 
 ## Reset and removal
 
-Use Customer account → Reset Demo Data to clear this browser's demo cart and wishlist. No server records exist. Closing a tab does not clear browser storage. Leave the unclaimed site to expire automatically. For early removal claim it under an approved account, then delete only the dedicated temporary demo project from its Vercel project settings. Never delete the original campus application or database.
+Clear site data for this origin to reset the browser cart and wishlist. Closing a tab does not clear browser storage. Leave the unclaimed site to expire automatically. For early removal claim it under an approved account, then delete only the dedicated temporary demo project from its Vercel project settings. Never delete the original campus application or database.
 
 ## Resume migration
 

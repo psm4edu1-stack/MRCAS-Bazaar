@@ -35,7 +35,7 @@ export default function WishlistPage() {
           </p>
           <Link
             to="/shop"
-            className="inline-block px-6 py-3 rounded-xl bg-midnight hover:bg-deep-navy text-white text-sm font-semibold"
+            className="inline-block px-6 py-3 rounded-xl bg-midnight hover:bg-deep-navy text-white! text-sm font-semibold"
           >
             Explore products
           </Link>

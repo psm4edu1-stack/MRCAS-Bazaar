@@ -121,9 +121,12 @@ export default function CampusHero() {
   }, []);
   return (
     <section id="home" data-nav-section="/" className="hero">
-      <h1 className="sr">MRCAS Bazaar</h1>
       <div className="wrap hero-inner">
         <div className="hero-right">
+          <div className="hero-copy">
+            <h1>Handmade by MRCAS students</h1>
+            <p>Every purchase supports a young maker.</p>
+          </div>
           <Showcase paused={paused} onToggle={() => setPaused(!paused)} />
           <div className="hero-actions actions">
             <Link className="button primary" to="/shop">Shop Now</Link>
