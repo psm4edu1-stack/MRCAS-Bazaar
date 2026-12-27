@@ -115,8 +115,8 @@ try {
   await l('.shop .save[aria-pressed=true]').waitFor();
   assert(new URL(p.url()).pathname.startsWith('/shop'), 'Wishlist click navigated away');
 
-  // Clicking View Details MUST navigate to /product/:slug (NO modal!)
-  await click('.shop .card-actions .secondary');
+  // Opening a product card MUST navigate to /product/:slug (NO modal!)
+  await click('.shop .product-title-link');
   await p.waitForURL('**/product/set-of-3-handmade-crystal-beaded-bracelets');
   assert.equal(await l('dialog[open]').count(), 0, 'Unexpected quick-view dialog opened!');
   await l('.pdp-title').waitFor();
@@ -127,7 +127,7 @@ try {
     const col = document.querySelector('.pdp-gallery-col');
     const sim = document.querySelectorAll('.pdp-similar-card');
     const simCols = getComputedStyle(document.querySelector('.pdp-similar-grid')).gridTemplateColumns.split(' ').length;
-    const imgs = [...document.querySelectorAll('.pdp-main-img, .pdp-thumb img, .pdp-similar-media img')];
+    const imgs = [...document.querySelectorAll('.pdp-main-img, .pdp-thumb img, .pdp-similar-card img')];
     return {
       position: getComputedStyle(col).position,
       simCount: sim.length,
@@ -205,7 +205,7 @@ try {
   await l('[aria-label="Cart 2"]').waitFor();
   await go('/wishlist');
   await p.reload({ waitUntil: 'load' });
-  await l('.product-tile').first().waitFor();
+  await l('.saved-products .shopping-card').first().waitFor();
   await go('/cart');
   await click('[aria-label="Decrease quantity"]');
   await l('[aria-label="Cart 1"]').waitFor();

@@ -16,7 +16,10 @@ export default function useActiveNavigation() {
     const header=headerRef.current;
     const sections=[...document.querySelectorAll('main [data-nav-section]')];
     const footer=document.getElementById('contact');
-    const {pathname,hash,state}=location;
+    const {pathname,hash}=location;
+    const previous=last.current;
+    const back=previous?.state?.fromShop===pathname+location.search && previous?.state?.returnY!=null;
+    const state=back ? previous.state : location.state;
     const destination=matchPath('/shop/:categorySlug?',pathname) ? '/shop' :
       pathname==='/makers' ? '/about' : pathname;
     const target=hash ? document.getElementById(hash.slice(1)) :
@@ -34,9 +37,9 @@ export default function useActiveNavigation() {
       const contact=footer?.getBoundingClientRect().top<=mark || scrollY+innerHeight>=document.documentElement.scrollHeight-3;
       setActive(contact?'/contact':current?.dataset.navSection || '/');
     };
-    let follow=!!target && !state?.filterEdit && !state?.returnY;
+    let follow=!!target && !state?.filterEdit && state?.returnY==null;
     const stop=()=>{follow=false};
-    const behavior=returning && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth':'instant';
+    const behavior=state?.returnY==null && returning && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth':'instant';
     if (!state?.filterEdit) window.scrollTo({top:state?.returnY ?? top(),behavior});
     let lastTop=top();
     const resize=new ResizeObserver(()=>{

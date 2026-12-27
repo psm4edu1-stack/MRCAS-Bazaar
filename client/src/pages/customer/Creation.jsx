@@ -1,46 +1,44 @@
-import { useState } from 'react';
+import {availability,optionLimit,remainingStock,stockLimit} from '../../utils/catalogue';
+import { useState, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useStore } from '../../context/StoreContext';
 import { formatINR } from '../../utils/formatters';
 import CardGallery from '../../components/shop/CardGallery';
 
-export default function Creation({ product: p }) {
-  const { addToCart, isWishlisted, toggleWishlist } = useStore();
-  const navigate = useNavigate();
+export default function Creation({ product: p, similar=false }) {
+  const { cart, addToCart, isWishlisted, toggleWishlist } = useStore();
+  const options = useRef(null);
   const location = useLocation();
   const [saving, setSaving] = useState(false);
 
-  const saveShopContext = () => {
-    if (!location.pathname.startsWith('/shop')) return;
-    try {
-      sessionStorage.setItem('mrcas:last-shop', JSON.stringify({
-        path: location.pathname + location.search,
-        returnY: window.scrollY,
-      }));
-    } catch {}
-  };
-
-  const linkState = location.pathname.startsWith('/shop')
-    ? { fromShop: location.pathname + location.search }
-    : { fromShop: '/shop' + location.search };
-
-  const limit = p.type === 'ready' ? Math.min(50, Number(p.stockQty) || 0) : 50;
+  const navigate = useNavigate();
+  const linkState = similar ? location.state : { fromShop: '/shop' };
+  function saveShopContext(event) {
+    if (!location.pathname.startsWith('/shop') || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    navigate('/product/'+p.slug, {state:{
+      fromShop: location.pathname + location.search,
+      returnY: window.scrollY,
+      filtersOpen: document.getElementById('shop-controls')?.dataset.open === 'true'
+    }});
+  }
   const saved = isWishlisted(p.id);
-  const needsSelection = (p.colours?.length || 0) > 1 || (p.sizes?.length || 0) > 1 || p.customisable;
+  const choose = p.colours?.length > 1 || p.sizes?.length > 1 || p.customisable;
 
-  async function handleAdd(e) {
-    e.preventDefault();
-    e.stopPropagation();
-    if (needsSelection) {
-      saveShopContext();
-      navigate('/product/' + p.slug, { state: linkState });
-      return;
-    }
+  const remaining = choose ? remainingStock(p,cart) : optionLimit(p,cart,p.colours?.[0],p.sizes?.[0]);
+
+  async function add(form) {
+    if (!remaining || saving) return;
     setSaving(true);
     try {
-      const selectedColour = p.colours?.length === 1 ? p.colours[0] : undefined;
-      const selectedSize = p.sizes?.length === 1 ? p.sizes[0] : undefined;
-      await addToCart(p, { qty: 1, selectedColour, selectedSize });
+      const added = await addToCart(p, {
+        qty: 1,
+        selectedColour:form?.get('colour') || p.colours?.[0] || '',
+        selectedSize:form?.get('size') || p.sizes?.[0] || '',
+        personalisationNote:form?.get('note')?.trim() || '',
+      });
+      if (added) options.current?.close();
     } finally {
       setSaving(false);
     }
@@ -53,7 +51,7 @@ export default function Creation({ product: p }) {
   }
 
   return (
-    <article className="product">
+    <article className={'product shopping-card'+(similar?' pdp-similar-card':'')}>
       <div className="photo-wrap">
         <CardGallery product={p} linkState={linkState} onNavigate={saveShopContext} />
         {!p.readOnly && (
@@ -77,22 +75,27 @@ export default function Creation({ product: p }) {
         <div className="card-price">
           <span className="price">{formatINR(p.price)}</span>
         </div>
-        <div className="card-actions">
-          <Link className="button secondary" to={'/product/' + p.slug} state={linkState} onClick={saveShopContext}>
-            View Details
-          </Link>
-          {!p.readOnly && (
-            <button
-              type="button"
-              className="button primary"
-              aria-busy={saving}
-              disabled={!limit || saving}
-              onClick={handleAdd}
-            >
-              {saving ? 'Adding...' : 'Add to Cart'}
-            </button>
-          )}
-        </div>
+        <span className="card-stock">{availability(p)}</span>
+        {!p.readOnly && <div className="card-actions">
+          <button type="button" className="button primary" aria-busy={saving}
+            disabled={!remaining || saving} onClick={()=>choose ? options.current.showModal() : add()}>
+            {saving ? 'Adding...' : !stockLimit(p) ? 'Unavailable' : !remaining ? 'Cart at limit' : 'Add to Cart'}
+          </button>
+          {choose && <dialog ref={options} className="card-options" aria-label={'Options for '+p.name}>
+            <form onSubmit={e=>{e.preventDefault();add(new FormData(e.currentTarget))}}>
+              <h3>{p.name}</h3>
+              {p.colours?.length>1 && <label>Colour<select className="market-field" name="colour">
+                {p.colours.map(c=><option key={c}>{c}</option>)}
+              </select></label>}
+              {p.sizes?.length>1 && <label>Size<select className="market-field" name="size">
+                {p.sizes.map(size=><option key={size}>{size}</option>)}
+              </select></label>}
+              {p.customisable && <label>Personalisation (optional)<input className="market-field" name="note" maxLength={240}/></label>}
+              <button className="button primary" disabled={saving || !remaining}>Add to Cart</button>
+              <button type="button" className="button secondary" onClick={()=>options.current.close()}>Cancel</button>
+            </form>
+          </dialog>}
+        </div>}
       </div>
     </article>
   );

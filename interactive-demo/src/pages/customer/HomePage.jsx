@@ -139,7 +139,7 @@ function Discover(){
 const questions=[
   ['What is MRCAS Bazaar?', 'MRCAS Bazaar is a student marketplace at Manikam Ramaswami College of Arts & Science. It brings handmade products and student styling services together.'],
   ['Who creates the products?', 'Students at MRCAS create the accessories and home decor in the collection.'],
-  ['How can I browse products?', 'Choose a category or open Shop to see all products. Use the filters to search by name, price or availability. Select View Details for more photos and product information.'],
+  ['How can I browse products?', 'Choose a category or open Shop to see all products. Use the filters to search by name, price or availability. Open a product card for more photos and product information.'],
   ['What styling services are available?', 'Students offer Mehendi, Nail Art, Hair-do and Saree Pre-pleating. Choose Explore to see a service and preview an appointment.'],
   ['How does the demo work?', 'Try the wishlist, add products to your cart or review an appointment request. The demo does not send orders, take payments or reserve appointments.']
 ];

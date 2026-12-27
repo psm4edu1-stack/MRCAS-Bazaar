@@ -6,7 +6,7 @@ const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE);
 const stage=process.argv[2] || 'after';
 const client=stage==='client';
 const catalog=JSON.parse(readFileSync('catalogue.json','utf8'));
-const folder='../qa/phase3';
+const folder='../qa/phase4';
 mkdirSync(folder,{recursive:true});
 const server=await preview({build:{outDir:client?'../client/dist':'dist'},preview:{host:'127.0.0.1',port:4192,strictPort:true}});
 const browser=await chromium.launch({channel:'msedge'});
@@ -73,7 +73,7 @@ try {
    });
    console.log(width,issues);
    if(issues.length)errors.push([width,issues]);
-   if(!client && [1440,390].includes(width)){
+   if(process.env.QA_HOME && !client && [1440,390].includes(width)){
      await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
      await page.waitForTimeout(250);
      await page.screenshot({path:folder+'/'+stage+'-'+width+'-full.png',fullPage:true});
@@ -171,12 +171,18 @@ try {
    const subset=catalog.products.filter(p=>p.price>=199);
    const selected=subset.at(-1);
    await page.route('**/api/v1/storefront',r=>r.fulfill({json:{...catalog,
-     products:subset.map(p=>({...p,featured:p.id===selected.id}))
+     products:subset.map((p,i)=>({...p,featured:p.id===selected.id,stockQty:i===0?0:p.stockQty}))
    }}));
    await page.goto(base+'/');
    await page.locator('#featured').waitFor();
    assert.equal(await page.locator('#gifts').count(),0);
    assert.equal((await names('featured'))[0],selected.name);
+   await page.goto(base+'/shop?availability=out');
+   await page.locator('.shop .shopping-card').waitFor();
+   assert(await page.locator('.shop .card-actions button').first().isDisabled());
+   await page.locator('.shop .product-title-link').first().click();
+   await page.locator('.pdp-cart-btn').waitFor();
+   assert(await page.locator('.pdp-cart-btn').isDisabled());
  }
  assert.deepEqual(errors,[]);
  console.log(stage,'layout checks passed');

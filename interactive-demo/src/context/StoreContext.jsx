@@ -1,9 +1,11 @@
+import {stockLimit} from '../utils/catalogue';
 import {createContext,useContext,useState,useRef,useEffect} from 'react';
 import catalog from '../../catalogue.json';
 import {useToast} from './ToastContext';
 const key='mrcas:interactive:v1';
 const products=new Map(catalog.products.map(p=>[p.id,p]));
 const services=['Mehendi','Nail Art','Hair-do','Saree Pre-pleating'].map((name,i)=>({id:String(i+1),name,demo:true}));
+const lineKey=({id,selectedColour})=>JSON.stringify([id,selectedColour||'']);
 function read(){
  const empty={cart:[],wishlist:[]};
  try{
@@ -15,8 +17,11 @@ function read(){
   const cart=[];
   for(const line of data.cart){
    const p=products.get(line?.id);
-   if(!p||!Number.isInteger(line.qty)||line.qty<1||line.qty>p.stockQty||cart.some(x=>x.id===line.id))continue;
-   cart.push({id:p.id,qty:line.qty,selectedColour:p.colours?.includes(line.selectedColour)?line.selectedColour:''});
+   if(!p || !Number.isSafeInteger(line.qty) || line.qty<1 || line.qty>50)continue;
+   const selectedColour=p.colours?.includes(line.selectedColour)?line.selectedColour:'';
+   const item={id:p.id,qty:line.qty,selectedColour};
+   const used=cart.filter(x=>x.id===p.id).reduce((n,x)=>n+x.qty,0);
+   if(used+line.qty<=stockLimit(p) && !cart.some(x=>lineKey(x)===lineKey(item)))cart.push(item);
   }
   return {cart,wishlist};
  }catch{return empty}
@@ -39,21 +44,40 @@ export function StoreProvider({children}){
   if(message)showToast(message);
   return true;
  }
- function change(id,qty,move=false,message,selectedColour){
-  const p=products.get(id),s=current.current;
-  if(!p||!Number.isInteger(qty)||qty<0||qty>p.stockQty){showToast('Quantity exceeds demo stock.','error');return false}
-  const cart=s.cart.filter(x=>x.id!==id);
-  if(qty)cart.push({id,qty,selectedColour:selectedColour??s.cart.find(x=>x.id===id)?.selectedColour??''});
-  return commit({cart,wishlist:move?s.wishlist.filter(x=>x!==id):s.wishlist},message);
+ function setLine(line,qty,move=false,message){
+  const s=current.current;
+  const other=s.cart.filter(x=>lineKey(x)!==lineKey(line));
+  const used=other.filter(x=>x.id===line.id).reduce((n,x)=>n+x.qty,0);
+  if(!Number.isSafeInteger(qty)||qty<1||qty>50||used+qty>stockLimit(products.get(line.id))){
+   showToast('Choose a quantity within the available stock and 50 per item.','error');
+   return false;
+  }
+  const next={...line,qty};
+  const cart=other.length===s.cart.length?[...other,next]:
+    s.cart.map(x=>lineKey(x)===lineKey(line)?next:x);
+  return commit({cart,wishlist:move?s.wishlist.filter(x=>x!==line.id):s.wishlist},message);
  }
  function addToCart(p,{qty=1,selectedColour}={},move=false){
-  return change(p.id,(current.current.cart.find(x=>x.id===p.id)?.qty||0)+qty,move,move?'Moved to cart':'Added to cart',p.colours?.includes(selectedColour)?selectedColour:undefined);
+  if(!Number.isSafeInteger(qty)||qty<1||!products.has(p.id))return false;
+  const colour=selectedColour||p.colours?.[0]||'';
+  if(colour && !p.colours?.includes(colour))return false;
+  const line={id:p.id,selectedColour:colour};
+  const existing=current.current.cart.find(x=>lineKey(x)===lineKey(line));
+  return setLine(line,(existing?.qty||0)+qty,move,move?'Moved to cart':'Added to cart');
  }
- const cart=state.cart.map(({id,qty,selectedColour})=>({...products.get(id),selectedColour,cartKey:id,productId:id,qty}));
+ function updateCartQty(id,qty){
+  const line=current.current.cart.find(x=>lineKey(x)===id);
+  return line && setLine(line,qty);
+ }
+ function removeFromCart(id){
+  const s=current.current;
+  return commit({...s,cart:s.cart.filter(x=>lineKey(x)!==id)});
+ }
+ const cart=state.cart.map(({id,qty,selectedColour})=>({...products.get(id),selectedColour,cartKey:lineKey({id,selectedColour}),productId:id,qty}));
  const value={...catalog,cart,services,user:null,ready:true,makers:[],reviews:[],blockedDates:[],dataMode:'interactive',
   cartSubtotal:cart.reduce((t,x)=>t+x.qty*x.price,0),cartCount:cart.reduce((t,x)=>t+x.qty,0),
   wishlist:state.wishlist,wishlistCount:state.wishlist.length,
-  addToCart,moveToCart:p=>addToCart(p,{},true),updateCartQty:change,removeFromCart:id=>change(id,0),
+  addToCart,moveToCart:p=>addToCart(p,{},true),updateCartQty,removeFromCart,
   clearCart:()=>commit({...current.current,cart:[]},'Cart cleared'),
   reset:()=>commit({cart:[],wishlist:[]},'Demo data reset',true),
   isWishlisted:id=>state.wishlist.includes(id),

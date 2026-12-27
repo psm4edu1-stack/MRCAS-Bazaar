@@ -1,10 +1,11 @@
+import {productPhotos} from '../../utils/catalogue';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import SmartImage from '../common/SmartImage';
 
 export default function CardGallery({ product, onView, cardMode = true, linkState, onNavigate }) {
-  const photos = product.images?.length ? product.images : [{ url: product.image }];
+  const photos = productPhotos(product);
   const [index, setIndex] = useState(0);
   const start = useRef(null);
   const swiped = useRef(false);
@@ -14,7 +15,7 @@ export default function CardGallery({ product, onView, cardMode = true, linkStat
   }, [product.id]);
 
   const current = index % photos.length;
-  const photo = photos[current];
+  const photo = photos[current] || {};
   const imgSrc = cardMode ? (photo.thumbnail || photo.url || photo.src || product.image) : (photo.url || photo.src || product.image);
 
   function finish(e) {
@@ -47,6 +48,7 @@ export default function CardGallery({ product, onView, cardMode = true, linkStat
       <Link
         to={'/product/' + product.slug}
         state={linkState}
+        tabIndex={onNavigate ? -1 : undefined}
         aria-label={`View ${product.name}`}
         className="block h-full touch-pan-y"
         onPointerDown={() => { swiped.current = false; }}
@@ -55,7 +57,7 @@ export default function CardGallery({ product, onView, cardMode = true, linkStat
         onClick={(e) => {
           if (swiped.current && e.detail) e.preventDefault();
           else if (onView) { e.preventDefault(); onView(); }
-          else if (onNavigate) onNavigate();
+          else if (onNavigate) onNavigate(e);
           swiped.current = false;
         }}
       >

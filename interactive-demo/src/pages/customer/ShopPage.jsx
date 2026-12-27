@@ -1,6 +1,6 @@
 ﻿import { LayoutGrid, Package } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useNavigationType, useParams } from 'react-router-dom';
 
 import { useStore } from '../../context/StoreContext';
 import Creation from './Creation';
@@ -23,18 +23,27 @@ function CategoryRow({categories,selected,onSelect}) {
 }
 
 export default function ShopPage() {
-  const [filtersOpen,setFiltersOpen]=useState(false);
-  const { categorySlug } = useParams();
-  const [searchParams] = useSearchParams();
+  const location=useLocation();
+  const [filtersOpen,setFiltersOpen]=useState(Boolean(location.state?.filtersOpen));
+  const {categorySlug: routeCategory} = useParams();
+  const navigationType = useNavigationType();
+  // Apply each edit immediately. A deferred router render must not undo newer inputs.
+  const [{categorySlug,searchParams},setFilters] = useState(()=>({
+    categorySlug:routeCategory, searchParams:new URLSearchParams(location.search)
+  }));
+  useEffect(()=>{
+    if (navigationType==='POP' || !location.state?.filterEdit) {
+      setFilters({categorySlug:routeCategory,searchParams:new URLSearchParams(location.search)});
+    }
+  },[location,routeCategory,navigationType]);
   const navigate = useNavigate();
   const { products, categories, dataMode, backendError, makers: allMakers } = useStore();
-  const makers = useMemo(() => allMakers.filter((maker) => maker.consentGiven === true), [allMakers]);
-  const urlQuery = searchParams.get('q') || '';
-  const [searchQuery, setSearchQuery] = useState(urlQuery);
-  useEffect(() => setSearchQuery(urlQuery), [urlQuery]);
+  const makers = useMemo(() => allMakers.filter((maker) => maker.consentGiven === true && maker.approved === true), [allMakers]);
+  const searchQuery = searchParams.get('q') || '';
   const PRICE_LIMIT = Math.ceil(Math.max(1,...products.map(p=>Number(p.price)||0)));
   const sortBy = searchParams.get('sort') || 'featured';
-  const maxPrice = Number(searchParams.get('maxPrice') || PRICE_LIMIT);
+  const minPrice = Math.max(0, Number(searchParams.get('minPrice')) || 0);
+  const maxPrice = Math.max(0,Number(searchParams.get('maxPrice') || PRICE_LIMIT));
   const availability = searchParams.get('availability') || '';
   const navigation = useMemo(() => categories
     .filter(c => products.some(p=>p.status==='active' && p.categorySlug===c.slug) && !c.parentId && !['custom-order','services','offers'].includes(c.slug))
@@ -52,7 +61,7 @@ export default function ShopPage() {
         if (!(product.originalPrice > product.price)) return false;
       } else if (activeCategory && product.categorySlug !== activeCategory.slug) return false;
 
-      if (maxPrice < PRICE_LIMIT && Number(product.price) > maxPrice) return false;
+      if (Number(product.price) < minPrice || Number(product.price) > maxPrice) return false;
       const stock=product.type!=='ready' ? 'custom' : Number(product.stockQty)>0 ? 'ready':'out';
       if (availability && availability!==stock) return false;
       if (query) {
@@ -68,25 +77,21 @@ export default function ShopPage() {
     if(sortBy==='newest') return list.sort((a,b)=>(Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0));
     return list.sort((a,b) => Number(!!b.featured)-Number(!!a.featured) ||
       (Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0));
-  }, [products, makers, activeCategory, searchQuery, sortBy, maxPrice, availability,PRICE_LIMIT]);
+  }, [products, makers, activeCategory, searchQuery, sortBy, minPrice, maxPrice, availability,PRICE_LIMIT]);
 
-  const updateParam = (key, value) => {
+  const applyFilters = (slug, params, replace=true) => {
+    setFilters({categorySlug:slug, searchParams:params});
+    navigate({pathname:slug ? '/shop/'+slug : '/shop',search:params.toString()},
+      {replace,state:{filterEdit:true,filtersOpen}});
+  };
+  const updateParam = (key,value) => {
     const next = new URLSearchParams(searchParams);
-    if (value && !(key === 'maxPrice' && Number(value) >= PRICE_LIMIT)) next.set(key, value);
+    if(value!=='') next.set(key,value);
     else next.delete(key);
-    navigate({
-      pathname: categorySlug ? `/shop/${categorySlug}` : '/shop',
-      search: next.toString(),
-    }, { replace:key==='maxPrice'||key==='q', state: { filterEdit: true } });
+    applyFilters(categorySlug,next,['q','minPrice','maxPrice'].includes(key));
   };
-
-  const selectCategory = (slug) => {
-    const queryString = searchParams.toString();
-    navigate({pathname:slug ? '/shop/'+slug : '/shop',search:queryString},
-      {replace:true,state:{filterEdit:true}});
-  };
-  const clearAllFilters = () => navigate('/shop',{replace:true,state:{filterEdit:true}});
-
+  const selectCategory = slug=>applyFilters(slug,searchParams);
+  const clearAllFilters = ()=>applyFilters('',new URLSearchParams());
 
   return <section data-nav-section="/shop" className="shop" id="shop"><div className="wrap">
     <div className="section-head">
@@ -99,15 +104,17 @@ export default function ShopPage() {
         onClick={()=>setFiltersOpen(!filtersOpen)}>Filters <span aria-hidden="true">{filtersOpen?'−':'+'}</span></button>
       <div id="shop-controls" className="filters" data-open={filtersOpen}>
       <label htmlFor="shop-search">Search products</label>
-      <input id="shop-search" aria-label="Search products" type="search" placeholder="Search products…" value={searchQuery} onChange={e=>{setSearchQuery(e.target.value);updateParam('q',e.target.value)}}/>
+      <input id="shop-search" aria-label="Search products" type="search" placeholder="Search products…" value={searchQuery} onChange={e=>updateParam('q',e.target.value)}/>
       <label htmlFor="shop-category">Category</label>
       <select id="shop-category" aria-label="Category" value={activeCategory?.slug||''} onChange={e=>selectCategory(e.target.value)}>
         <option value="">All Products</option>
         {navigation.map(c=><option key={c.id} value={c.slug}>{c.name}</option>)}
         {products.some(p=>p.status==="active" && p.originalPrice>p.price) && <option value="offers">Offers</option>}
       </select>
+      <label htmlFor="shop-min">Minimum price (&#8377;)</label>
+      <input id="shop-min" type="number" min="0" max={PRICE_LIMIT} placeholder="0" value={searchParams.get('minPrice')||''} onChange={e=>updateParam('minPrice',e.target.value)}/>
       <label htmlFor="shop-price">Maximum price (₹)</label>
-      <input id="shop-price" type="number" min="0" max={PRICE_LIMIT} value={maxPrice} onChange={e=>updateParam('maxPrice',e.target.value)}/>
+      <input id="shop-price" type="number" min="0" max={PRICE_LIMIT} placeholder={String(PRICE_LIMIT)} value={searchParams.get('maxPrice')||''} onChange={e=>updateParam('maxPrice',e.target.value)}/>
       <label htmlFor="shop-availability">Availability</label>
       <select id="shop-availability" aria-label="Availability" value={availability} onChange={e=>updateParam('availability',e.target.value)}>
         <option value="">All availability</option><option value="ready">In stock</option>
@@ -124,7 +131,7 @@ export default function ShopPage() {
     <div className="catalogue">
     <CategoryRow categories={navigation} selected={activeCategory?.slug||''} onSelect={selectCategory}/>
     <div role="status" className="resultline">{backendError?'Catalogue unavailable. Retrying…':dataMode==='connecting'?'Loading catalogue…':filteredProducts.length+(filteredProducts.length===1?' product found':' products found')}</div>
-    {!backendError && dataMode!=='connecting' && !filteredProducts.length && <div className="empty">No matching products. Try clearing the filters.</div>}
+    {!backendError && dataMode!=='connecting' && !filteredProducts.length && <div className="empty"><p>{minPrice>maxPrice?'Minimum price exceeds maximum price.':'No products match. Try a different name or a wider price range.'}</p><button className="text-btn" onClick={clearAllFilters}>Clear all filters</button></div>}
     <div className="products">{filteredProducts.map(p=><Creation key={p.id} product={p}/>)}</div>
     </div>
     </div>

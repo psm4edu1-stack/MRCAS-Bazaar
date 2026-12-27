@@ -17,7 +17,8 @@ export function slugify(text) {
 }
 
 export function buildWhatsAppUrl(phoneNumber, message) {
-  const digits = String(phoneNumber || '919000000000').replace(/\D/g, '');
+  const digits = String(phoneNumber || '').replace(/^\+/, '');
+  if (!/^[1-9]\d{7,14}$/.test(digits)) return '';
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 }
 

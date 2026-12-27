@@ -1,10 +1,10 @@
 import { Link } from 'react-router-dom';
 import { Heart } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
-import ProductCard from '../../components/shop/ProductCard';
+import Creation from './Creation';
 
 export default function WishlistPage() {
-  const { products, wishlist, moveToCart, toggleWishlist, dataMode, backendError } = useStore();
+  const { products, wishlist, toggleWishlist, dataMode, backendError } = useStore();
   const savedProducts = products.filter((p) => wishlist.includes(p.id));
 
   if(dataMode==='connecting') return <p className="p-8" role="status">Loading products...</p>;
@@ -41,12 +41,9 @@ export default function WishlistPage() {
           </Link>
         </div>
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
+        <div className="saved-products">
           {savedProducts.map((product) => (
-            <div key={product.id}><ProductCard product={product} />
-              {product.type!=='service' && <button className="market-action mt-2 w-full"
-                disabled={product.type==='ready' && !(product.stockQty>0)} onClick={()=>moveToCart(product)}>Move to cart</button>}
-            </div>
+            <Creation key={product.id} product={product}/>
           ))}
         </div>
       )}

@@ -16,29 +16,26 @@ import { useStore } from '../../context/StoreContext';
 import { formatINR } from '../../utils/formatters';
 import SmartImage from '../../components/common/SmartImage';
 
-function normalizePhotos(product) {
-  const seen = new Set();
-  const list = [];
-  const push = (item) => {
-    const url = typeof item === 'string' ? item : item?.url;
-    if (!url || seen.has(url)) return;
-    seen.add(url);
-    list.push({
-      url,
-      thumbnail: item?.thumbnail || url,
-      thumb: item?.thumb || item?.thumbnail || url,
-      width: item?.width,
-      height: item?.height,
-      alt: item?.alt || product.name,
-    });
-  };
-  for (const photo of product.images || []) push(photo);
-  if (product.image) push({ url: product.image, alt: product.name });
-  return list;
+import Creation from './Creation';
+import {WHATSAPP_NUMBER} from '../../config/constants';
+import {availability, enquiryText, productPhotos, optionLimit, stockLimit} from '../../utils/catalogue';
+
+function Enquiry({product}) {
+  const message = enquiryText(product, formatINR(product.price), window.location.origin);
+  const number = WHATSAPP_NUMBER.replace(/^\+/, '');
+  if (/^[1-9]\d{7,14}$/.test(number)) {
+    return <a className="button secondary" href={'https://wa.me/'+number+'?text='+message}
+      target="_blank" rel="noopener noreferrer">Ask on WhatsApp</a>;
+  }
+  return <details className="enquiry">
+    <summary>Ask on WhatsApp (preview)</summary>
+    <p>Sending is disabled. Your enquiry draft is shown below.</p>
+    <p className="whitespace-pre-wrap wrap-anywhere">{decodeURIComponent(message)}</p>
+  </details>;
 }
 
 function ProductGallery({ product }) {
-  const photos = useMemo(() => normalizePhotos(product), [product]);
+  const photos = useMemo(() => productPhotos(product), [product]);
   const [index, setIndex] = useState(0);
   const viewer = useRef(null);
   const touchStart = useRef(null);
@@ -65,7 +62,7 @@ function ProductGallery({ product }) {
 
   return (
     <div
-      className="pdp-gallery"
+      className="pdp-gallery" role="group"
       tabIndex={0}
       aria-label="Product image gallery"
       onKeyDown={(e) => {
@@ -192,65 +189,12 @@ function ProductGallery({ product }) {
   );
 }
 
-function SimilarCard({ product }) {
-  const { isWishlisted, toggleWishlist } = useStore();
-  const saved = isWishlisted(product.id);
-  const photo = product.images?.[0];
-  const imgSrc = photo?.thumbnail || photo?.url || product.image;
-  const isOut = product.type === 'ready' && Number(product.stockQty) <= 0;
-  const status = product.type === 'custom'
-    ? 'Made to order'
-    : isOut ? 'Out of stock' : 'In stock';
-
-  return (
-    <article className="product pdp-similar-card">
-      <div className="photo-wrap">
-        <Link to={'/product/' + product.slug} className="pdp-similar-media" aria-label={`View ${product.name}`}>
-          <SmartImage
-            src={imgSrc}
-            alt={photo?.alt || product.name}
-            loading="lazy"
-            decoding="async"
-            className="w-full h-full object-contain"
-          />
-        </Link>
-        {!product.readOnly && (
-          <button
-            type="button"
-            className="save"
-            aria-label={'Wishlist ' + product.name}
-            aria-pressed={saved}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              toggleWishlist(product.id);
-            }}
-          >
-            {saved ? '♥' : '♡'}
-          </button>
-        )}
-      </div>
-      <div className="product-info">
-        <h3 title={product.name}>
-          <Link to={'/product/' + product.slug} className="product-title-link">
-            {product.name}
-          </Link>
-        </h3>
-        <div className="pdp-similar-meta">
-          <span className="price">{formatINR(product.price)}</span>
-          <span className={`pdp-similar-stock${isOut ? ' is-out' : ''}`}>{status}</span>
-        </div>
-      </div>
-    </article>
-  );
-}
-
 export default function ProductDetailPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
   const {
-    products,
+    products, cart, makers,
     dataMode,
     backendError,
     addToCart,
@@ -258,7 +202,7 @@ export default function ProductDetailPage() {
     toggleWishlist,
   } = useStore();
 
-  const product = products.find((p) => p.slug === slug);
+  const product = products.find((p) => p.slug === slug && p.status === "active");
 
   const [selectedSize, setSelectedSize] = useState('');
   const [selectedColour, setSelectedColour] = useState('');
@@ -267,23 +211,9 @@ export default function ProductDetailPage() {
   const [selectionError, setSelectionError] = useState('');
 
   function handleBackToShop() {
-    let target = '/shop';
-    let returnY = null;
-    try {
-      const raw = sessionStorage.getItem('mrcas:last-shop');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed?.path && String(parsed.path).startsWith('/shop')) {
-          target = parsed.path;
-          if (typeof parsed.returnY === 'number') returnY = parsed.returnY;
-        }
-      }
-    } catch {}
-    if (location.state?.fromShop && String(location.state.fromShop).startsWith('/shop')) {
-      target = location.state.fromShop;
-      if (typeof location.state.returnY === 'number') returnY = location.state.returnY;
-    }
-    navigate(target, returnY != null ? { state: { returnY } } : undefined);
+    const {fromShop, returnY, filtersOpen} = location.state || {};
+    const target = /^\/shop(?:\/|\?|$)/.test(fromShop) ? fromShop : '/shop';
+    navigate(target, {state:{returnY, filtersOpen}});
   }
 
   useEffect(() => {
@@ -297,18 +227,21 @@ export default function ProductDetailPage() {
     }
   }, [product?.id]);
 
+  const remaining = product ? optionLimit(product, cart, selectedColour, selectedSize, personalisationNote) : 0;
+  useEffect(()=>setQty(q=>Math.max(1, Math.min(q, remaining))),[remaining]);
+
   const similarProducts = useMemo(() => {
     if (!product) return [];
     const active = products.filter(
-      (p) => p.id !== product.id && p.status === 'active' && p.categorySlug !== 'services' && p.type !== 'service'
+      (p) => p.id !== product.id && p.slug !== product.slug && stockLimit(p)>0 && p.categorySlug !== 'services' && p.type !== 'service'
     );
     const sameCat = active.filter((p) => p.categorySlug === product.categorySlug);
     const others = active.filter((p) => p.categorySlug !== product.categorySlug);
     const seen = new Set();
     const out = [];
     for (const item of [...sameCat, ...others]) {
-      if (seen.has(item.id)) continue;
-      seen.add(item.id);
+      if (seen.has(item.id) || seen.has(item.slug)) continue;
+      seen.add(item.id); seen.add(item.slug);
       out.push(item);
       if (out.length === 4) break;
     }
@@ -332,24 +265,20 @@ export default function ProductDetailPage() {
   }
 
   const isService = product.type === 'service';
-  const maxQty = product.type === 'ready' ? Math.max(0, Math.min(20, Number(product.stockQty) || 0)) : 20;
-  const isOutOfStock = product.type === 'ready' && Number(product.stockQty) <= 0;
+  const maxQty = remaining;
+  const isOutOfStock = !stockLimit(product);
   const saved = isWishlisted(product.id);
-
-  const availabilityLabel = product.readOnly
-    ? 'Preview only'
-    : isOutOfStock
-      ? 'Out of stock'
-      : product.type === 'custom'
-        ? `Made to order${product.leadTimeDays == null ? '' : ` (${product.leadTimeDays} days)`}`
-        : isService
-          ? 'Campus appointment'
-          : `In stock (${product.stockQty} available)`;
+  const maker = makers.find(m=>m.id===product.makerId && m.consentGiven===true && m.approved===true);
+  const availabilityLabel = isService ? 'Campus appointment' : availability(product);
 
   const specifications = [
     ['Category', product.category],
     ['Subcategory', product.subcategory],
+    ['Maker', maker?.name],
     ['Material', product.material],
+    ['Sizes', product.sizes?.join(', ')],
+    ['Pickup', product.pickupInfo],
+    ['Returns', product.returnConditions],
     ['Dimensions', product.dimensions],
     ['Weight', product.weight],
     ['Delivery', product.deliveryInfo],
@@ -375,6 +304,7 @@ export default function ProductDetailPage() {
       return;
     }
     setSelectionError('');
+    if (!Number.isInteger(qty) || qty > maxQty || qty < 1) return;
     addToCart(product, {
       qty,
       selectedSize: selectedSize || undefined,
@@ -443,7 +373,7 @@ export default function ProductDetailPage() {
 
           {specifications.length > 0 && (
             <div className="pdp-section">
-              <h2>Specifications</h2>
+              <h2>Product information</h2>
               <dl className="pdp-specs">
                 {specifications.map(([label, value]) => (
                   <div key={label} className="pdp-spec-row">
@@ -569,19 +499,20 @@ export default function ProductDetailPage() {
                   </button>
                   <button
                     type="button"
-                    disabled={isOutOfStock}
+                    disabled={qty>maxQty}
                     className="button primary pdp-cart-btn"
                     onClick={handleAddToCart}
                   >
                     <ShoppingBag size={17} />
-                    {isOutOfStock ? 'Out of Stock' : 'Add to Cart'}
+                    {isOutOfStock ? availabilityLabel : maxQty===0 ? 'Cart at limit' : 'Add to Cart'}
                   </button>
                 </div>
               )
             )}
-            <Link to="/shop" className="button secondary pdp-continue-btn">
+            {!isService && <Enquiry product={product}/>}
+            <button type="button" onClick={handleBackToShop} className="button secondary pdp-continue-btn">
               <ArrowLeft size={16} /> Continue Shopping
-            </Link>
+            </button>
           </div>
         </div>
       </section>
@@ -594,7 +525,7 @@ export default function ProductDetailPage() {
           </div>
           <div className="pdp-similar-grid">
             {similarProducts.map((item) => (
-              <SimilarCard key={item.id} product={item} />
+              <Creation similar key={item.id} product={item} />
             ))}
           </div>
         </section>

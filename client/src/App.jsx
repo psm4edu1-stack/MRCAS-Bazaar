@@ -30,7 +30,7 @@ function CustomerLayout() {
   return (
     <div className="min-h-screen flex flex-col bg-porcelain text-midnight overflow-x-clip">
       <Navbar activePath={activePath} headerRef={headerRef} />
-      <main id="main" className={matchPath('/product/:slug', pathname) ? 'bazaar flex-1' : preserveBackground ? 'flex-1' : 'flex-1 internal-page'}>
+      <main id="main" className={(matchPath('/product/:slug', pathname) || pathname==='/wishlist') ? 'bazaar flex-1' : preserveBackground ? 'flex-1' : 'flex-1 internal-page'}>
         <Outlet />
       </main>
       <FloatingActions />

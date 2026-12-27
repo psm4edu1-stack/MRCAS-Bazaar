@@ -1,4 +1,5 @@
 import WhatsApp, {orderMessage} from '../../WhatsApp';
+import {remainingStock} from '../../utils/catalogue';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Minus, Plus, ShieldAlert, ShoppingBag, Tag, Trash2 } from 'lucide-react';
@@ -74,7 +75,7 @@ export default function CartCheckoutPage() {
                       <button
                         type="button"
                         onClick={() => removeFromCart(item.cartKey)}
-                        className="grid size-10 shrink-0 place-items-center rounded-full text-midnight hover:bg-ivory transition-colors"
+                        className="grid size-11 shrink-0 place-items-center rounded-full text-midnight hover:bg-ivory transition-colors"
                         aria-label={`Remove ${item.name}`}
                       >
                         <Trash2 className="h-4 w-4" />
@@ -95,8 +96,8 @@ export default function CartCheckoutPage() {
                         <button
                           type="button"
                           onClick={() => updateCartQty(item.cartKey, item.qty - 1)}
-                          className="grid size-10 place-items-center text-midnight hover:bg-ivory"
-                          aria-label="Decrease quantity"
+                          className="grid size-11 place-items-center text-midnight hover:bg-ivory"
+                          disabled={item.qty<=1} aria-label="Decrease quantity"
                         >
                           <Minus className="h-3.5 w-3.5" />
                         </button>
@@ -104,8 +105,8 @@ export default function CartCheckoutPage() {
                         <button
                           type="button"
                           onClick={() => updateCartQty(item.cartKey, item.qty + 1)}
-                          className="grid size-10 place-items-center text-midnight hover:bg-ivory"
-                          disabled={item.qty>=item.stockQty} aria-label="Increase quantity"
+                          className="grid size-11 place-items-center text-midnight hover:bg-ivory"
+                          disabled={item.qty>=50 || !remainingStock(item,cart)} aria-label="Increase quantity"
                         >
                           <Plus className="h-3.5 w-3.5" />
                         </button>

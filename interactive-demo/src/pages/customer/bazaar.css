@@ -673,3 +673,42 @@ nav a{padding:12px 0}
     & footer .footer-grid div>a:not(.brand) {min-height:44px;padding-block:11px}
   }
 }
+
+/* One native product link covers the card. Photo and shopping controls stay independent. */
+.bazaar {
+  & .shopping-card {position:relative;container-type:inline-size;isolation:isolate}
+  & .shopping-card .product-title-link::after {content:'';position:absolute;inset:0;z-index:1}
+  & .shopping-card .product-title-link:focus-visible::after {outline:3px solid var(--plum);outline-offset:-4px}
+  & .shopping-card:focus-within {border-color:var(--plum)}
+  & .shopping-card .photo-wrap, & .shopping-card .card-actions>button {position:relative;z-index:2}
+  & .shopping-card .card-actions {grid-template-columns:1fr}
+  & .shopping-card .product-info {padding:16px;gap:8px}
+  & .shopping-card .card-price {margin-top:auto}
+  & .card-stock {font-size:.875rem;line-height:1.4;color:var(--plum2)}
+  & .card-options {
+    margin:auto;width:min(92vw,26rem);max-height:90dvh;border:none;
+    border-radius:12px;padding:24px;color:var(--ink);background:var(--white);
+  }
+  & .card-options form {display:grid;gap:14px}
+  & .card-options label {font-weight:600}
+  & .card-options select {width:100%}
+  & .saved-products {display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  & .saved-products, & .products, & .pdp-similar-grid {gap:24px;grid-auto-rows:1fr}
+  & .enquiry {border-block:1px solid var(--line);padding-block:4px;min-width:0}
+  & .enquiry summary {font-weight:600;color:var(--plum);padding:12px 0;cursor:pointer}
+  & .pdp-gallery:focus-visible {outline:3px solid var(--plum);outline-offset:3px}
+  & .pdp-main-frame {touch-action:pan-y}
+  @media(max-width:1100px){
+    & .products, & .pdp-similar-grid, & .saved-products {gap:16px}
+  }
+  @media(max-width:970px){
+    & .saved-products {grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
+  @media(max-width:720px){
+    & .products, & .pdp-similar-grid, & .saved-products {gap:12px}
+    & .shopping-card .product-info {padding:10px;gap:6px}
+    & .shopping-card .card-stock {font-size:.8125rem}
+    & .shopping-card .photo-wrap>div {aspect-ratio:1}
+    & .shopping-card .save {top:4px;right:4px}
+  }
+}

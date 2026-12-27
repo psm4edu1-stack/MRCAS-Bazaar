@@ -16,6 +16,7 @@ for path in [
     'src/main.jsx',
     'src/context/ToastContext.jsx',
     'src/utils/formatters.js',
+    'src/utils/catalogue.js',
     'src/components/layout/useActiveNavigation.js',
     'src/components/common/SmartImage.jsx',
     'src/components/shop/CardGallery.jsx',
@@ -93,10 +94,7 @@ s = s[:s.index('          {demo && <form')] + """        </div>
   );
 }
 """
-s = s.replace('Saved to your account.', 'Cart and wishlist are saved only in this browser.').replace(
-    'aria-label="Increase quantity"',
-    'disabled={item.qty>=item.stockQty} aria-label="Increase quantity"',
-)
+s = s.replace('Saved to your account.', 'Cart and wishlist are saved only in this browser.')
 s = "import WhatsApp, {orderMessage} from '../../WhatsApp';\n" + s
 s = s.replace(' Checkout is disabled for this demonstration.</p>', '</p><WhatsApp message={orderMessage(cart,cartSubtotal)}>Order on WhatsApp</WhatsApp>')
 save('CartCheckoutPage', s)
