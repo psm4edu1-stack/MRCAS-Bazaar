@@ -6,7 +6,7 @@ import SmartImage from '../../components/common/SmartImage';
 
 export default function MakersPage() {
   const { makers, products, dataMode } = useStore();
-  const consentedMakers = makers.filter((m) => m.consentGiven === true);
+  const consentedMakers = makers.filter((m) => m.consentGiven === true && m.approved === true);
 
   return (
     <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-14">

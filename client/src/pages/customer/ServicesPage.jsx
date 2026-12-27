@@ -6,9 +6,10 @@ import SmartImage from '../../components/common/SmartImage';
 import {useStore} from '../../context/StoreContext';
 import {formatINR} from '../../utils/formatters';
 
-const price=s=>[s.demo||s.startingPrice==null?'Price pending approval':'From '+formatINR(s.startingPrice),!s.demo&&s.durationMinutes?s.durationMinutes+' minutes':'Duration pending approval'].join(' · ');
+const price=s=>!s.demo && s.priceApproved===true && s.startingPrice!=null
+  ? 'From '+formatINR(s.startingPrice) : 'Ask the team for pricing and duration';
 
-function Booking({service,close}) {
+function Booking({service,close,previewOnly}) {
   const navigate=useNavigate();
   const {user,blockedDates,submitServiceBooking}=useStore();
   const dialog=useRef(null), title=useRef(null), lock=useRef(false);
@@ -35,13 +36,14 @@ function Booking({service,close}) {
     event.preventDefault();
     if(lock.current)return;
     setError('');
-    if(!user) return navigate('/login',{state:{from:'/services?book='+service.id,message:'Sign in to request a campus appointment.'}});
+    if(!previewOnly && !user) return navigate('/login',{state:{from:'/services?book='+service.id,message:'Sign in to request a campus appointment.'}});
     if(step===2){
       if(form.customerName.trim().length<2)return setError('Enter at least two letters for your full name.');
       if(blockedDates.some(d=>d.date===form.eventDate))return setError('This date is unavailable. Choose another day.');
       if(Date.parse(form.eventDate+'T'+form.timeSlot+':00+05:30')<=Date.now())return setError('Choose a future time in India.');
     }
     if(step<3){setStep(step+1);return}
+    if(previewOnly)return;
     lock.current=true;setBusy(true);
     try{
       const booking=await submitServiceBooking(form);
@@ -69,7 +71,7 @@ function Booking({service,close}) {
         {step===1 && <>
           <SmartImage src={service.banner || service.image} alt={service.name} className="w-full h-44 object-contain rounded-xl bg-ivory"/>
           <p>{service.description}</p><strong>{price(service)}</strong>
-          <p className="text-sm">Campus appointment. Final pricing and availability are confirmed by the styling team.</p>
+          <p className="text-sm">{previewOnly?'Preview an appointment request. No information will be sent.':'Campus appointment. Final pricing and availability are confirmed by the styling team.'}</p>
         </>}
         {step===2 && <div className="grid gap-4 sm:grid-cols-2">
           <p className="sm:col-span-2 text-sm">All fields are required except additional requirements.</p>
@@ -90,7 +92,8 @@ function Booking({service,close}) {
         {error && <p role="alert" className="text-red-800 text-sm">{error}</p>}
         <div className="flex justify-end items-center gap-5 border-t border-sand pt-4">
           {step>1 && <button type="button" disabled={busy} onClick={()=>{setStep(step-1);setError('')}}>Back</button>}
-          <button type="submit" className="market-action" disabled={busy}>{busy?'Saving...':!user?'Sign in to continue':step===3?'Confirm Booking':'Continue'}<ArrowRight size={16}/></button>
+          {previewOnly && step===3 ? <button type="button" className="market-action" onClick={close}>Close preview</button> :
+          <button type="submit" className="market-action" disabled={busy}>{busy?'Saving...':!previewOnly && !user?'Sign in to continue':step===3?'Confirm Booking':'Continue'}<ArrowRight size={16}/></button>}
         </div>
       </form>}
     </div>
@@ -119,9 +122,9 @@ function presentation(service){
   const art=artwork[service.name];
   if (!art) return service;
   return {...service,image:service.image && !service.image.startsWith('/images/')?service.image:art.image,
-    description:service.demo?art.description:service.description};
+    description:service.demo || !service.description ? art.description : service.description};
 }
-export default function ServicesPage(){
+export default function ServicesPage({previewOnly=false}={}){
   const {services,blockedDates,user,backendError,dataMode}=useStore();
   const [params,setParams]=useSearchParams();
   const [id,setId]=useState('');
@@ -131,16 +134,16 @@ export default function ServicesPage(){
     if(params.has('book'))setParams({},{replace:true,state:{filterEdit:true}});
   }
   return <section id="services" data-nav-section="/services" className="wrap services">
-    <h2>Services</h2>
+    <h2>Our Services</h2>
     {!services.length && <p role="status">{backendError?'Services unavailable. Retrying…':dataMode==='connecting'?'Loading services…':'No active services.'}</p>}
     <div className="service-grid">{services.map(presentation).map(s=><article key={s.id} className="service-card">
       <img loading="lazy" decoding="async" width="580" height="435" src={s.image} alt={s.name+' styling'}/>
       <div className="service-text"><h3>{s.name}</h3><p>{s.description}</p><p>{price(s)}</p>
-        <button className="button secondary" onClick={()=>setId(s.id)}>Request appointment</button>
+        <button className="button secondary" onClick={()=>setId(s.id)} aria-label={'Explore '+s.name}>Explore</button>
       </div>
     </article>)}</div>
-    <p className="notice">All requests are pending until the styling team confirms availability.
+    <p className="notice">{previewOnly?'Preview only. No appointments will be submitted or reserved.':'All requests are pending until the styling team confirms availability.'}
       {blockedDates.length>0 && ' Unavailable dates: '+blockedDates.map(d=>d.date).join(', ')}</p>
-    {selected && createPortal(<Booking key={selected.id+user?.id} service={presentation(selected)} close={close}/>,document.body)}
+    {selected && createPortal(<Booking previewOnly={previewOnly} key={selected.id+user?.id} service={presentation(selected)} close={close}/>,document.body)}
   </section>
 }

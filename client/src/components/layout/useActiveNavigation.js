@@ -31,7 +31,7 @@ export default function useActiveNavigation() {
       if (!sections.length) return setActive(pathname.startsWith('/product/')?'/shop':pathname);
       const mark=height()+(innerHeight-height())*.24;
       const current=sections.filter(el=>el.getBoundingClientRect().top<=mark).at(-1);
-      const contact=footer.getBoundingClientRect().top<=mark || scrollY+innerHeight>=document.documentElement.scrollHeight-3;
+      const contact=footer?.getBoundingClientRect().top<=mark || scrollY+innerHeight>=document.documentElement.scrollHeight-3;
       setActive(contact?'/contact':current?.dataset.navSection || '/');
     };
     let follow=!!target && !state?.filterEdit && !state?.returnY;
@@ -45,7 +45,7 @@ export default function useActiveNavigation() {
       lastTop=next;
       measure();
     });
-    for(const el of [header,...sections,footer]) resize.observe(el);
+    for(const el of [header,...sections,footer]) if(el)resize.observe(el);
     const timer=setTimeout(stop,3500);
     const events=['wheel','touchstart','pointerdown','keydown'];
     events.forEach(type=>window.addEventListener(type,stop,{passive:true}));

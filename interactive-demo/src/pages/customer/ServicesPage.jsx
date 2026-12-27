@@ -8,7 +8,7 @@ import {useStore} from '../../context/StoreContext';
 
 const price=()=> 'Ask the team for pricing and duration';
 
-function Booking({service,close}) {
+function Booking({service,close,previewOnly}) {
   const {blockedDates}=useStore();
   const dialog=useRef(null), title=useRef(null);
   const [step,setStep]=useState(1);
@@ -53,7 +53,7 @@ function Booking({service,close}) {
         {step===1 && <>
           <SmartImage src={service.banner || service.image} alt={service.name} className="w-full h-44 object-contain rounded-xl bg-ivory"/>
           <p>{service.description}</p><strong>{price(service)}</strong>
-          <p className="text-sm">Campus appointment. Final pricing and availability are confirmed by the styling team.</p>
+          <p className="text-sm">{previewOnly?'Preview an appointment request. No information will be sent.':'Campus appointment. Final pricing and availability are confirmed by the styling team.'}</p>
         </>}
         {step===2 && <div className="grid gap-4 sm:grid-cols-2">
           <p className="sm:col-span-2 text-sm">All fields are required except additional requirements.</p>
@@ -108,9 +108,9 @@ function presentation(service){
   const art=artwork[service.name];
   if (!art) return service;
   return {...service,image:service.image && !service.image.startsWith('/images/')?service.image:art.image,
-    description:service.demo?art.description:service.description};
+    description:service.demo || !service.description ? art.description : service.description};
 }
-export default function ServicesPage(){
+export default function ServicesPage({previewOnly=false}={}){
   const {services,blockedDates,user,backendError,dataMode}=useStore();
   const [params,setParams]=useSearchParams();
   const [id,setId]=useState('');
@@ -120,16 +120,16 @@ export default function ServicesPage(){
     if(params.has('book'))setParams({},{replace:true,state:{filterEdit:true}});
   }
   return <section id="services" data-nav-section="/services" className="wrap services">
-    <h2>Services</h2>
+    <h2>Our Services</h2>
     {!services.length && <p role="status">{backendError?'Services unavailable. Retrying…':dataMode==='connecting'?'Loading services…':'No active services.'}</p>}
     <div className="service-grid">{services.map(presentation).map(s=><article key={s.id} className="service-card">
       <img loading="lazy" decoding="async" width="580" height="435" src={s.image} alt={s.name+' styling'}/>
       <div className="service-text"><h3>{s.name}</h3><p>{s.description}</p><p>{price(s)}</p>
-        <button className="button secondary" onClick={()=>setId(s.id)}>Request appointment</button>
+        <button className="button secondary" onClick={()=>setId(s.id)} aria-label={'Explore '+s.name}>Explore</button>
       </div>
     </article>)}</div>
-    <p className="notice">All requests are pending until the styling team confirms availability.
+    <p className="notice">{previewOnly?'Preview only. No appointments will be submitted or reserved.':'All requests are pending until the styling team confirms availability.'}
       {blockedDates.length>0 && ' Unavailable dates: '+blockedDates.map(d=>d.date).join(', ')}</p>
-    {selected && createPortal(<Booking key={selected.id+user?.id} service={presentation(selected)} close={close}/>,document.body)}
+    {selected && createPortal(<Booking previewOnly={previewOnly} key={selected.id+user?.id} service={presentation(selected)} close={close}/>,document.body)}
   </section>
 }

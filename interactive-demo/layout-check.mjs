@@ -6,7 +6,7 @@ const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE);
 const stage=process.argv[2] || 'after';
 const client=stage==='client';
 const catalog=JSON.parse(readFileSync('catalogue.json','utf8'));
-const folder='../qa/phase2';
+const folder='../qa/phase3';
 mkdirSync(folder,{recursive:true});
 const server=await preview({build:{outDir:client?'../client/dist':'dist'},preview:{host:'127.0.0.1',port:4192,strictPort:true}});
 const browser=await chromium.launch({channel:'msedge'});
@@ -31,6 +31,10 @@ try {
    await page.waitForTimeout(200);
    const issues=await page.evaluate(()=>{
      const problems=[];
+     for(const grid of document.querySelectorAll('.collection .products')){
+       const columns=getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+       if(columns!==(innerWidth<=970 || (grid.closest('#gifts') && grid.childElementCount===2)?2:4))problems.push('collection columns '+columns);
+     }
      const luminance=rgb=>rgb.match(/[0-9]+/g).slice(0,3).reduce((sum,n,i)=>{
        const c=n/255;
        return sum+[.2126,.7152,.0722][i]*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4);
@@ -68,18 +72,61 @@ try {
      return problems;
    });
    console.log(width,issues);
-   if(stage!=='before' && issues.length)errors.push([width,issues]);
+   if(issues.length)errors.push([width,issues]);
    if(!client && [1440,390].includes(width)){
+     await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+     await page.waitForTimeout(250);
+     await page.screenshot({path:folder+'/'+stage+'-'+width+'-full.png',fullPage:true});
      for(const id of ['home','shop']){
-       await page.evaluate(id=>window.scrollTo({top:id==='home'?0:document.querySelector('#shop').offsetTop-document.querySelector('header').offsetHeight,behavior:'instant'}),id);
+       await page.evaluate(id=>window.scrollTo({top:id==='home'?0:(document.querySelector('#categories')||document.querySelector('#shop')).offsetTop-document.querySelector('header').offsetHeight,behavior:'instant'}),id);
        await page.waitForTimeout(200);
        await page.screenshot({path:folder+'/'+stage+'-'+width+'-'+id+'.png'});
      }
    }
  }
+ const base='http://127.0.0.1:4192';
+ assert.deepEqual(await page.locator('main > section').evaluateAll(nodes=>nodes.map(n=>n.id)),
+   ['home','categories','featured','gifts','about','services','ordering','questions']);
+ assert.deepEqual(await page.locator('.service-card h3').allTextContents(), ['Mehendi','Nail Art','Hair-do','Saree Pre-pleating']);
+ const names=id=>page.locator('#'+id+' .product-title-link').allTextContents();
+ assert.deepEqual(await names('gifts'),catalog.products.filter(p=>p.price<199).map(p=>p.name));
+ assert.deepEqual(await names('featured'),catalog.products.filter(p=>p.price>=199).slice(0,4).map(p=>p.name));
+ assert.equal(await page.locator('.category-cards a').count(),2);
+ assert(await page.locator('.demo-notice').isVisible());
+ for(const summary of await page.locator('#questions summary').all()){
+   await summary.focus();
+   await page.keyboard.press('Enter');
+   assert(await summary.evaluate(s=>s.parentElement.open));
+   await page.keyboard.press('Space');
+   assert(!await summary.evaluate(s=>s.parentElement.open));
+ }
+ const checkScroll=async id=>{
+   await page.waitForFunction(id=>{
+     const section=document.getElementById(id);
+     if(!section)return false;
+     const y=section.getBoundingClientRect().top;
+     return y>=document.querySelector('header').offsetHeight-2 && y<innerHeight;
+   },id,{timeout:4000});
+ };
+ for(const category of catalog.categories.filter(c=>catalog.products.some(p=>p.categorySlug===c.slug))){
+   await page.locator('.category-cards a[href="/shop/'+category.slug+'"]').click();
+   await checkScroll('shop');
+   assert.equal(await page.locator('#shop-category').inputValue(),category.slug);
+   assert.equal(await page.locator('#shop .product').count(),catalog.products.filter(p=>p.categorySlug===category.slug).length);
+   await page.locator('.brand').first().click();
+   await page.locator('#featured').waitFor();
+ }
+ for(const [selector,id] of [['.collection-heading a','shop'],['.hero-actions .secondary','services'],['.hero-actions .primary','shop'],['header nav a[href="/about"]','about'],['header nav a[href="/contact"]','contact'],['footer a[href="/#questions"]','questions'],['footer a[href="/#ordering"]','ordering']]){
+   await page.locator(selector).click();
+   await checkScroll(id);
+ }
+ await page.locator('#about a').click();
+ await page.waitForURL('**/makers');
+ await page.getByRole('heading',{name:/Meet the Makers/i}).first().waitFor();
+ await page.goto(base+'/');
  await page.locator('.service-card button').first().click();
  await page.locator('dialog[open]').waitFor();
- if(!client){
+ {
    await page.locator('dialog [type=submit]').click();
    await page.locator('dialog [name=customerName]').waitFor();
  }
@@ -87,7 +134,15 @@ try {
    await page.setViewportSize({width,height:800});
    assert(await page.locator('dialog[open]').evaluate(d=>d.scrollWidth<=d.clientWidth+1 && d.offsetWidth<=innerWidth && d.offsetHeight<=innerHeight));
  }
- await page.keyboard.press('Escape');
+ if(client){
+   await page.fill('dialog [name=customerName]','Test Student');
+   await page.fill('dialog [name=phone]','9000000000');
+   await page.fill('dialog [name=email]','test@example.invalid');
+   await page.fill('dialog [name=eventDate]','2030-09-10');
+   await page.fill('dialog [name=timeSlot]','10:30');
+   await page.locator('dialog [type=submit]').click();
+   await page.getByRole('button',{name:'Close preview'}).click();
+ }else await page.keyboard.press('Escape');
  await page.goto('http://127.0.0.1:4192/product/'+catalog.products[0].slug);
  await page.waitForSelector('.pdp-title');
  for(const width of [360,390,430,768,1024,1280,1440,1920]){
@@ -111,6 +166,18 @@ try {
  await page.locator('.pdp-back-btn').click();
  await page.waitForURL('**/shop');
  await page.locator('.products .product').first().waitFor();
+ if(client){
+   // Isolate the threshold and metadata cases without changing any stored prices.
+   const subset=catalog.products.filter(p=>p.price>=199);
+   const selected=subset.at(-1);
+   await page.route('**/api/v1/storefront',r=>r.fulfill({json:{...catalog,
+     products:subset.map(p=>({...p,featured:p.id===selected.id}))
+   }}));
+   await page.goto(base+'/');
+   await page.locator('#featured').waitFor();
+   assert.equal(await page.locator('#gifts').count(),0);
+   assert.equal((await names('featured'))[0],selected.name);
+ }
  assert.deepEqual(errors,[]);
  console.log(stage,'layout checks passed');
 }finally{await browser.close();await server.close()}

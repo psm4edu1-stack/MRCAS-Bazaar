@@ -46,17 +46,27 @@ try {
 
   // 1. Home & slideshow & scroll-down
   await go('/');
-  await count(9);
+  await l('#featured .product').first().waitFor();
+  await click('#featured .save');
+  await l('[aria-label="Wishlist 1"]').waitFor();
+  await click('#featured .save');
+  await l('[aria-label="Wishlist 0"]').waitFor();
+  await click('#gifts .card-actions .primary');
+  await l('[aria-label="Cart 1"]').waitFor();
+  await go('/cart');
+  await p.getByText('Clear cart',{exact:true}).click();
+  await l('[aria-label="Cart 0"]').waitFor();
+  await go('/');
   await p.waitForTimeout(800);
   assert(await p.getByRole('heading',{name:'Handmade by MRCAS students'}).isVisible());
-  for (const href of await l('footer a').evaluateAll(links=>links.map(a=>a.pathname))) {
+  for (const href of await l('footer a[href^="/"]').evaluateAll(links=>links.map(a=>a.pathname+a.hash))) {
     await go(href);
     await l('main').waitFor();
     assert.equal(await p.getByText('Page not found').count(),0);
     if (href==='/makers') await l('main img').first().waitFor();
   }
   await go('/');
-  await count(9);
+  await l('#featured .product').first().waitFor();
   const start = await l('.visible-photo').first().getAttribute('src');
   assert(start && start.endsWith('.webp'), `Expected WebP hero photo, got ${start}`);
   await shot(p, 'after-desktop-home');
@@ -65,6 +75,8 @@ try {
   await click('.scroll-about');
   await p.waitForURL('**/about');
 
+  await go('/shop');
+  await count(9);
   // 2. Responsive checks across 1440, 1024, 768, 390, 360
   for (const width of [1920, 1440, 1280, 1024, 768, 430, 390, 360]) {
     await p.setViewportSize({ width, height: 850 });

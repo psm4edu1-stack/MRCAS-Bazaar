@@ -34,26 +34,20 @@ def original(name):
 def save(name, s):
     (base / pages / (name + '.jsx')).write_text(s, encoding='utf8')
 
-s = original('HomePage')
-s = re.sub(r'<p className="muted">General institutional contact.*?</p>', '', s)
-s = s.replace(
-    '<Introduction/><ShopPage/>',
-    '<Introduction/><p className="wrap text-sm py-3 text-center" role="note">Interactive college demonstration. Prices and stock are illustrative, subject to college approval. Requests require team confirmation. No online payments.</p><ShopPage/>',
-)
-save('HomePage', s)
+copy(pages + 'HomePage.jsx')
 
 s = original('ServicesPage')
 s = s[:s.index('  const navigate=')] + '  const {blockedDates}=useStore();\n' + s[s.index('  const dialog='):]
 s = "import WhatsApp from '../../WhatsApp';\n" + s
 s = s[:s.index('  const [form,')] + """  const [form,setForm]=useState({customerName:'',phone:'',email:'',eventDate:'',timeSlot:'',notes:''});
 """ + s[s.index('  const today='):]
-s = re.sub(r'    if\(!user\) return navigate.*\n', '', s)
-s = s[:s.index('    lock.current=true;')] + '  }\n' + s[s.index('  return <dialog'):]
+s = re.sub(r'    if\(!previewOnly && !user\) return navigate.*\n', '', s)
+s = s[:s.index('    if(previewOnly)return;')] + '  }\n' + s[s.index('  return <dialog'):]
 s = s.replace(', lock=useRef(false)', '').replace('    if(lock.current)return;\n','')
 s = s.replace(',[busy,setBusy]=useState(false)', '').replace(' disabled={busy}', '').replace('if(!busy)close()', 'close()')
 s = s.replace(',[receipt,setReceipt]=useState(null)', '').replace(",'Booking request received'", '')
 s = s.replace('CheckCircle2,','').replace('useNavigate,','').replace("import {formatINR} from '../../utils/formatters';\n",'')
-s = s[:s.index('          <button type="submit"')] + r"""          {step===3 ? <WhatsApp message={[
+s = s[:s.index('          {previewOnly && step===3')] + r"""          {step===3 ? <WhatsApp message={[
             'MRCAS Bazaar appointment request: '+service.name,
             form.eventDate+' '+form.timeSlot+' IST',
             form.customerName, form.phone, form.email, form.notes
