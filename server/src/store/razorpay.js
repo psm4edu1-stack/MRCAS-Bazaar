@@ -16,7 +16,11 @@ function verify(raw,signature,secret){
 
 export function gateway(config){
   const {RAZORPAY_KEY_ID:key,RAZORPAY_KEY_SECRET:secret,RAZORPAY_WEBHOOK_SECRET:webhook}=config;
-  if(config.RAZORPAY_TEST_ENABLED!=='true'||!/^rzp_test_[a-zA-Z0-9]+$/.test(key)||!secret||!webhook||webhook===secret) return null;
+  // Only explicit development configuration may contact the test provider.
+  if(config.NODE_ENV!=='development'||config.RAZORPAY_TEST_ENABLED!=='true'||
+    !/^rzp_test_[a-zA-Z0-9]+$/.test(key)||
+    ![secret,webhook].every(value=>typeof value==='string' && value.trim() && value===value.trim() && !value.startsWith('<'))||
+    webhook===secret) return null;
   async function request(path,body){
     const result=await fetch('https://api.razorpay.com/v1/'+path,{
       method:body?'POST':'GET',signal:AbortSignal.timeout(8000),redirect:'error',
@@ -42,10 +46,12 @@ async function transaction(pool,work){
   }finally{db.release();}
 }
 
+class MissingInventory extends CheckoutError {}
 async function release(db,order,status){
   if(order.status!=='pending')return order.status;
   for(const line of order.items){
-    await db.query('UPDATE bazaar.inventory SET stock=stock+$1 WHERE product=$2',[line.qty,line.product]);
+    const restored=await db.query('UPDATE bazaar.inventory SET stock=stock+$1 WHERE product=$2 RETURNING product',[line.qty,line.product]);
+    if(restored.rows.length!==1)throw new MissingInventory('Inventory reconciliation required.',503);
   }
   await db.query('UPDATE bazaar.payment_orders SET status=$1 WHERE id=$2',[status,order.id]);
   return status;
@@ -53,8 +59,21 @@ async function release(db,order,status){
 export async function expireOrders(pool){
   return transaction(pool,async db=>{
     const {rows}=await db.query("SELECT * FROM bazaar.payment_orders WHERE status='pending' AND expires_at<=now() ORDER BY expires_at LIMIT 25 FOR UPDATE SKIP LOCKED");
-    for(const order of rows)await release(db,order,'expired');
-    return rows.length;
+    let released=0;
+    for(const order of rows){
+      // A retired SKU must not prevent unrelated checkouts or partially restore a cart.
+      await db.query('SAVEPOINT release_order');
+      try{
+        await release(db,order,'expired');
+        released++;
+      }catch(error){
+        if(!(error instanceof MissingInventory))throw error;
+        await db.query('ROLLBACK TO SAVEPOINT release_order');
+        console.warn('Expired test reservation needs inventory reconciliation.');
+      }
+      await db.query('RELEASE SAVEPOINT release_order');
+    }
+    return released;
   });
 }
 const response=order=>({id:order.id,amount:Number(order.amount),providerOrder:order.provider_order,status:order.status});
@@ -62,13 +81,17 @@ export function reserve(pool,api,owner,{requestId,lines,expectedAmount}){
   return transaction(pool,async db=>{
     await db.query('SELECT id FROM bazaar.shoppers WHERE id=$1 FOR UPDATE',[owner]);
     const {rows:[previous]}=await db.query(
-      "SELECT * FROM bazaar.payment_orders WHERE shopper=$1 AND (request_id=$2 OR status='pending') ORDER BY (request_id=$2) DESC LIMIT 1 FOR UPDATE",
+      "SELECT *,expires_at<=clock_timestamp() AS expired FROM bazaar.payment_orders WHERE shopper=$1 AND (request_id=$2 OR status='pending') ORDER BY (request_id=$2) DESC LIMIT 1 FOR UPDATE",
       [owner,requestId]);
     const requested=new Map(lines.map(line=>[line.id,line.qty]));
+    ensure(requested.size===lines.length,'Duplicate cart line.',400);
     const matches=items=>items.length===lines.length && items.every(item=>requested.get(item.id)===item.qty);
     if(previous){
       ensure(matches(previous.items)&&Number(previous.amount)===expectedAmount,'Finish the previous checkout or wait 15 minutes.');
-      return response(previous);
+      if(previous.status==='pending' && previous.expired){
+        previous.status=await release(db,previous,'expired');
+      }
+      return {...response(previous),reused:true};
     }
     const {rows:cart}=await db.query('SELECT * FROM bazaar.cart_lines WHERE shopper=$1 ORDER BY product,id FOR UPDATE',[owner]);
     ensure(cart.length>0 && matches(cart),'Cart changed. Refresh before paying.');
@@ -107,8 +130,9 @@ export function cancel(pool,owner,id){
 
 async function settle(pool,payment,eventHash){
   return transaction(pool,async db=>{
-    const {rows:[order]}=await db.query('SELECT *,expires_at<=now() AS expired FROM bazaar.payment_orders WHERE provider_order=$1 FOR UPDATE',[payment.order_id]);
+    const {rows:[order]}=await db.query('SELECT *,expires_at<=clock_timestamp() AS expired FROM bazaar.payment_orders WHERE provider_order=$1 FOR UPDATE',[payment.order_id]);
     ensure(order && providerId(payment.id) && payment.amount===Number(order.amount) && payment.currency==='INR');
+    ensure(payment.status==='captured' || payment.captured===false);
     if(eventHash){
       const result=await db.query('INSERT INTO bazaar.payment_events(event_hash,order_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING event_hash',[eventHash,order.id]);
       if(!result.rows.length)return {status:order.status};
@@ -143,8 +167,12 @@ export async function confirm(pool,api,owner,id,body){
 }
 
 export async function webhook(pool,api,raw,signature){
+  ensure(Buffer.isBuffer(raw),'Expected a JSON webhook.',400);
   verify(raw,signature,api.webhook);
-  const event=JSON.parse(raw.toString('utf8'));
+  let event;
+  try{event=JSON.parse(raw.toString('utf8'));}
+  catch{throw new CheckoutError('Malformed webhook.',400);}
+  ensure(typeof event?.event==='string','Malformed webhook.',400);
   if(!['payment.captured','payment.failed'].includes(event.event))return {ignored:true};
   const payment=event.payload?.payment?.entity;
   ensure(payment && event.event==='payment.'+payment.status);

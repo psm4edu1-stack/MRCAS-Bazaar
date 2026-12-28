@@ -24,7 +24,7 @@ const run=handler=>async(req,res)=>{
   catch(err){
     if(err instanceof CheckoutError)return res.status(err.status).json({message:err.message});
     if(err instanceof z.ZodError)return res.status(400).json({message:'Please check the order details.'});
-    res.status(503).json({message:'Test checkout unavailable. Check your order history before retrying.'});
+    res.status(503).json({message:'Test checkout unavailable. Retry with the same cart to check for an existing reservation.'});
   }
 };
 router.use((req,res,next)=>{
@@ -32,7 +32,7 @@ router.use((req,res,next)=>{
   if(!api||!pool)return res.status(503).json({message:'Test payments are unavailable.'});
   next();
 });
-if(api&&pool){
+if(api&&pool&&process.env.NODE_ENV!=='test'){
   const sweep=()=>expireOrders(pool).catch(()=>console.warn('Test payment reservation cleanup delayed.'));
   setInterval(sweep,60000).unref();
 }
@@ -49,7 +49,7 @@ router.use(express.json({limit:'16kb'}),shopperSession,(req,res,next)=>{
 router.get('/history',run(async req=>{
   const {rows}=await pool.query('SELECT id,status,amount,items,created_at FROM bazaar.payment_orders WHERE shopper=$1 ORDER BY created_at DESC',[req.shopper.id]);
   return {orders:rows.map(order=>({
-    orderNumber:order.id,orderStatus:'Razorpay test / '+order.status,createdAt:order.created_at,total:Number(order.amount)/100,
+    orderNumber:order.id,status:order.status,orderStatus:'Razorpay test / '+order.status,createdAt:order.created_at,total:Number(order.amount)/100,
     items:order.items.map(({name,qty,unitPrice,options})=>({name,qty,unitPrice,selectedSize:options.selectedSize,selectedColour:options.selectedColour}))
   }))};
 }));

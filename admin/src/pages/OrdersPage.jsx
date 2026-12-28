@@ -34,11 +34,16 @@ export default function OrdersPage() {
 
   const loadOrders = async () => {
     if(import.meta.env.VITE_RAZORPAY_TEST==='true'){
+      setLoading(true);
+      setTestPayments([]);
       try {
-        const result=await adminRequest('/payments/admin');
+        const result=await adminRequest('/payments/admin',{cache:'no-store'});
         setTestPayments(result.orders);
         setPaymentError('');
-      } catch {setPaymentError('Could not load test payments.');}
+      } catch (error){
+        setPaymentError([401,403].includes(error.status)?
+          'Sign in with order viewing permission to see test payments.':'Could not load test payments.');
+      }
       finally {setLoading(false);}
       return;
     }
@@ -107,7 +112,7 @@ export default function OrdersPage() {
     return <section className="space-y-4">
       <h1 className="text-2xl font-bold text-navy-950">Razorpay test orders</h1>
       <p>Most recent 100 orders. Review indicates a capture after stock release. Do not fulfil test orders.</p>
-      <button className="underline" onClick={loadOrders}>Refresh</button>
+      <button className="underline" disabled={loading} onClick={loadOrders}>Refresh</button>
       {paymentError && <p role="alert">{paymentError}</p>}
       {loading ? <p role="status">Loading...</p> : !testPayments.length && !paymentError && <p>No test orders.</p>}
       {testPayments.map(order=><article className="rounded-xl bg-white p-4 break-all" key={order.id}>
