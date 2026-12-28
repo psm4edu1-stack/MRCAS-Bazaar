@@ -6,7 +6,17 @@ import { z } from 'zod';
 // Tests must never target a developer's configured project.
 const localMarket = process.argv.includes('--marketplace') && process.env.NODE_ENV !== 'test';
 const stagingAdmin = process.argv.includes('--staging-admin');
-if (!localMarket && !stagingAdmin && process.env.NODE_ENV !== 'test') {
+function blocked(reason) {
+  console.error('Startup blocked: ' + reason);
+  process.exit(1);
+}
+if (process.env.RENDER === 'true' && process.env.NODE_ENV !== 'production') {
+  blocked('Render requires production mode.');
+}
+if (process.env.NODE_ENV === 'production' && (localMarket || stagingAdmin)) {
+  blocked('Local modes are unavailable in production.');
+}
+if (!localMarket && !stagingAdmin && !['test', 'production'].includes(process.env.NODE_ENV)) {
   dotenv.config({ path: fileURLToPath(new URL('../../.env', import.meta.url)) });
 }
 
@@ -15,7 +25,7 @@ const DEMO_AUTH_SECRET_PLACEHOLDER = 'mrcas-bazaar-local-demo-secret-change-in-p
 const envSchema = z.object({
   MARKET_DATA_DIR: z.string().optional(),
   PRODUCT_IMAGE_MB: z.coerce.number().int().min(1).max(20).default(8),
-  PORT: z.coerce.number().int().positive().default(5000),
+  PORT: z.coerce.number().int().positive().max(65535).default(5000),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   CORS_ORIGIN: z
     .string()
@@ -40,8 +50,7 @@ const parsed = envSchema.safeParse(localMarket ? {
 } : process.env);
 
 if (!parsed.success) {
-  console.error('Invalid environment configuration:', parsed.error.flatten().fieldErrors);
-  process.exit(1);
+  blocked('Invalid settings: ' + Object.keys(parsed.error.flatten().fieldErrors).join(', '));
 }
 
 const raw = parsed.data;
@@ -57,6 +66,38 @@ const isSupabaseConfigured =
   !isPlaceholder(raw.SUPABASE_SERVICE_ROLE_KEY);
 
 const isProduction = raw.NODE_ENV === 'production';
+const corsOrigins = [...raw.CORS_ORIGIN.split(','), ...(process.env.RENDER_EXTERNAL_URL ? [process.env.RENDER_EXTERNAL_URL] : [])]
+  .map(origin => origin.trim());
+
+function secureOrigin(value) {
+  if (!URL.canParse(value)) return false;
+  const url = new URL(value);
+  return url.protocol === 'https:' && url.origin === value && !url.hostname.includes('*');
+}
+
+if (isProduction) {
+  // No file-backed storage or opt-in features on the initial hosted release.
+  delete raw.MARKET_DATA_DIR;
+  const required = {
+    MARKET_POSTGRES: 'true', DISABLE_PURCHASES: 'true', DISABLE_SUBMISSIONS: 'true',
+    ALLOW_DEMO_MODE: 'false', RAZORPAY_TEST_ENABLED: 'false',
+    RESET_TEST_ENABLED: 'false', PRIVATE_PHOTOS_ENABLED: 'false',
+  };
+  for (const [name, expected] of Object.entries(required)) {
+    if (process.env[name] !== expected) blocked('Missing or unsafe ' + name);
+  }
+  if (!/^\d+$/.test(process.env.PORT || '')) blocked('Invalid PORT.');
+  if (!process.env.CORS_ORIGIN || !corsOrigins.every(secureOrigin)) blocked('Invalid HTTPS origin list.');
+  if (!secureOrigin(raw.SUPABASE_URL) || raw.SUPABASE_ANON_KEY === raw.SUPABASE_SERVICE_ROLE_KEY ||
+      /\s/.test(raw.SUPABASE_ANON_KEY + raw.SUPABASE_SERVICE_ROLE_KEY)) blocked('Invalid Supabase settings.');
+
+  // Validate before importing postgres.js so malformed URLs never reach error logs.
+  const connection = process.env.MARKET_DATABASE_URL;
+  if (!connection || !URL.canParse(connection) || /[?#\s\\]/.test(connection)) blocked('Invalid MARKET_DATABASE_URL.');
+  const db = new URL(connection);
+  if (!['postgres:', 'postgresql:'].includes(db.protocol) || !db.hostname || !db.username ||
+      !db.password || !/^\/[^/]+$/.test(db.pathname) || db.port === '0') blocked('Invalid MARKET_DATABASE_URL.');
+}
 const allowDemo = raw.NODE_ENV === 'test' || (
   !isProduction && raw.ALLOW_DEMO_MODE === 'true' &&
   [raw.SUPABASE_URL, raw.SUPABASE_ANON_KEY, raw.SUPABASE_SERVICE_ROLE_KEY].every(isPlaceholder)
@@ -83,7 +124,7 @@ export const env = {
   submissionsDisabled: raw.DISABLE_SUBMISSIONS === 'true' || (isProduction && process.env.DISABLE_SUBMISSIONS === undefined),
   dataMode,
   authMode,
-  corsOrigins: [...(isProduction && !process.env.CORS_ORIGIN ? '' : raw.CORS_ORIGIN).split(','),process.env.RENDER_EXTERNAL_URL || ''].map((origin) => origin.trim()).filter(Boolean),
+  corsOrigins: corsOrigins.filter(Boolean),
 };
 
 if (isSupabaseConfigured) {

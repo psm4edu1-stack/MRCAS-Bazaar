@@ -12,6 +12,7 @@ import apiRoutes from './routes/index.js';
 
 const app = express();
 
+// Trust only the immediate ingress. Never trust an arbitrary forwarded chain.
 app.set('trust proxy', 1);
 
 app.use(helmet({ contentSecurityPolicy:{ directives:{
@@ -28,19 +29,27 @@ app.use(helmet({ contentSecurityPolicy:{ directives:{
 if (env.dataMode === 'demo_store') app.use('/product-media', express.static(folder, {
   immutable:true, maxAge:'1y', setHeaders:res => res.set('Cross-Origin-Resource-Policy','cross-origin'),
 }));
+app.use((req, res, next) => {
+  if (env.isProduction) res.set('Cache-Control', 'private, no-store');
+  const origin = req.get('Origin');
+  if (origin !== undefined && !env.corsOrigins.includes(origin)) {
+    return res.status(403).json({ success: false, message: 'Origin not allowed.' });
+  }
+  next();
+});
 app.use(
   cors({
-    origin(origin, callback) {
-      // Allow non-browser tools (curl, server-to-server) or explicitly whitelisted origins
-      if (!origin || env.corsOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-      return callback(new Error(`Origin ${origin} not allowed by CORS`));
-    },
+    origin: env.corsOrigins,
     credentials: true,
   })
 );
 
+if (env.isProduction) {
+  // public.routes.js still writes legacy design requests to SQLite. The
+  // authenticated PostgreSQL route is separate. Keep admin mail off as well.
+  app.post(['/api/v1/custom-requests', '/api/v1/admin/auth/forgot-password'], (req, res) =>
+    res.status(503).json({ success: false, message: 'Operation unavailable.' }));
+}
 if(!env.stagingAdmin)app.use('/api/v1/payments',apiLimiter,payments);
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
@@ -51,10 +60,13 @@ if (env.NODE_ENV !== 'test') {
 
 app.use('/api/v1', apiLimiter, apiRoutes);
 
-if (env.isProduction || env.localMarket) {
+if (env.localMarket) {
   const root=fileURLToPath(new URL('../../client/dist/',import.meta.url));
   app.use(express.static(root));
   app.get(/^(?!\/api(?:\/|$))[^.]*$/, (req,res)=>res.sendFile('index.html',{root}));
+}
+if (env.isProduction) {
+  app.use((req, res) => res.status(404).json({ success: false, message: 'Route not found.' }));
 }
 app.use(notFoundHandler);
 app.use(errorHandler);

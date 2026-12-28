@@ -1,9 +1,65 @@
-import {market} from './store/market.js';
-import app from './app.js';
-import { env } from './config/env.js';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
 
-if (env.isProduction && !env.MARKET_DATA_DIR) throw Error('Set MARKET_DATA_DIR to a persistent data directory.');
-if(env.isSupabaseConfigured) market();
-app.listen(env.PORT, env.stagingAdmin || env.localMarket ? '127.0.0.1' : undefined, () => {
-  console.log(`MRCAS Bazaar API listening on http://localhost:${env.PORT} (${env.NODE_ENV})`);
-});
+export async function startServer() {
+  const { env } = await import('./config/env.js');
+  const { pool } = await import('./store/postgres.js');
+  let server;
+  let closing;
+  function shutdown() {
+    return closing ??= (async () => {
+      // Bound long-lived streams and any checked-out database clients.
+      const deadline = setTimeout(() => process.exit(1), 20000);
+      deadline.unref();
+      const drain = setTimeout(() => server?.closeAllConnections(), 10000);
+      drain.unref();
+      try {
+        if (server?.listening) await new Promise(resolve => server.close(resolve));
+        await pool?.end();
+      } catch {
+        console.error('API shutdown failed.');
+        process.exitCode = 1;
+        return;
+      } finally {
+        clearTimeout(drain);
+        process.off('SIGTERM', shutdown);
+        process.off('SIGINT', shutdown);
+      }
+      clearTimeout(deadline);
+    })();
+  }
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+  try {
+    const { default: app } = await import('./app.js');
+    if (env.isProduction) {
+      const { productionReady } = await import('./routes/health.routes.js');
+      if (!pool || !await productionReady()) throw Error('Database readiness failed.');
+    } else if (env.isSupabaseConfigured && !pool) {
+      const { market } = await import('./store/market.js');
+      market();
+    }
+    if (closing) return;
+    const host = env.isProduction ? '0.0.0.0' : env.stagingAdmin || env.localMarket ? '127.0.0.1' : undefined;
+    server = createServer(app);
+    server.listen(env.PORT, host);
+    await once(server, 'listening');
+    server.on('error', () => {
+      console.error('API listener failed.');
+      process.exitCode = 1;
+      void shutdown();
+    });
+    console.log(`MRCAS Bazaar API listening on port ${env.PORT} (${env.NODE_ENV})`);
+    return { server, shutdown };
+  } catch (error) {
+    await shutdown();
+    throw error;
+  }
+}
+
+if (import.meta.main) {
+  startServer().catch(() => {
+    console.error('API startup failed. Check configuration, database readiness and port availability.');
+    process.exitCode = 1;
+  });
+}
