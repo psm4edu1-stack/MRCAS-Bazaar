@@ -3,6 +3,9 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { createHash, randomBytes, scrypt } from 'node:crypto';
 import { promisify } from 'node:util';
+import { readFileSync } from 'node:fs';
+import { parse } from 'dotenv';
+import { env } from '../config/env.js';
 import { market } from '../store/market.js';
 import { pool, transaction } from '../store/postgres.js';
 
@@ -18,15 +21,34 @@ const reset = z.object({
 const invalid = 'The reset link is invalid or expired. Request another link.';
 const unavailable = 'Password recovery is temporarily unavailable.';
 
+// Only the recovery route can see these local defaults. Never populate process.env
+// from the MVP file or use it to opt into a database, payment mode or mail delivery.
+const mailFields = ['RESEND_API_KEY', 'RESET_FROM', 'RESET_TEST_TO', 'RESET_ORIGIN'];
+export function localRecoveryDefaults(mode, read) {
+  if (mode !== 'development') return {};
+  try {
+    const parsed = parse(read(new URL('../../.env.mvp.local', import.meta.url)));
+    return Object.fromEntries(mailFields.map(name => [name, parsed[name]]));
+  } catch (error) {
+    if (error.code !== 'ENOENT') console.warn('Local recovery configuration unavailable.');
+    return {};
+  }
+}
+const defaults = env.stagingAdmin || env.isProduction || process.env.NODE_ENV === 'production'
+  ? {} : localRecoveryDefaults(env.NODE_ENV, readFileSync);
+
 // Delivery is gated to one registered test mailbox. Never redirect another user's link.
 function testConfig() {
-  const { RESET_TEST_ENABLED, RESET_ORIGIN, RESET_FROM, RESET_TEST_TO, RESEND_API_KEY } = process.env;
-  if (RESET_TEST_ENABLED !== 'true' || !RESEND_API_KEY?.trim()) return null;
+  if (process.env.RESET_TEST_ENABLED !== 'true') return null;
+  // An explicitly empty hosting value also overrides the local setting.
+  const { RESET_ORIGIN, RESET_FROM, RESET_TEST_TO, RESEND_API_KEY } =
+    Object.fromEntries(mailFields.map(name => [name, process.env[name] ?? defaults[name]]));
+  if (!RESEND_API_KEY?.trim() || /\s/.test(RESEND_API_KEY)) return null;
   const from = email.safeParse(RESET_FROM);
   const to = email.safeParse(RESET_TEST_TO);
   if (!from.success || !to.success || !URL.canParse(RESET_ORIGIN)) return null;
   const url = new URL(RESET_ORIGIN);
-  const local = ['localhost','127.0.0.1'].includes(url.hostname) && url.protocol === 'http:';
+  const local = !env.isProduction && ['localhost','127.0.0.1'].includes(url.hostname) && url.protocol === 'http:';
   if (url.origin !== RESET_ORIGIN || (url.protocol !== 'https:' && !local)) return null;
   return { from: from.data, to: to.data, origin: url.origin, key: RESEND_API_KEY };
 }
