@@ -1,5 +1,5 @@
 import {remainingStock} from '../../utils/catalogue';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Minus, Plus, ShieldAlert, ShoppingBag, Tag, Trash2 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
@@ -18,7 +18,9 @@ export default function CartCheckoutPage() {
     placeOrder,
     dataMode, backendError,
   } = useStore();
-  const demo=dataMode==="demo_store";
+  const [Checkout]=useState(()=>lazy(()=>import('./TestCheckout')));
+  const payments=import.meta.env.VITE_RAZORPAY_TEST==='true' && import.meta.env.VITE_READ_ONLY_PREVIEW!=='true';
+  const demo=!payments && dataMode==="demo_store";
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -380,7 +382,8 @@ export default function CartCheckoutPage() {
         </div>
 
         {/* Right: Order Summary */}
-        {!demo ? <aside className="lg:col-span-5 p-6 border border-sand rounded-xl self-start"><h2 className="font-semibold text-xl">Subtotal {formatINR(cartSubtotal)}</h2><p>Total {formatINR(cartSubtotal)}. Saved to your account. Checkout is disabled for this demonstration.</p></aside> : <div className="lg:col-span-5">
+        {payments ? <Suspense fallback={<p role="status">Loading checkout...</p>}><Checkout cart={cart} subtotal={cartSubtotal}/></Suspense> :
+        !demo ? <aside className="lg:col-span-5 p-6 border border-sand rounded-xl self-start"><h2 className="font-semibold text-xl">Subtotal {formatINR(cartSubtotal)}</h2><p>Total {formatINR(cartSubtotal)}. Saved to your account. Checkout is disabled for this demonstration.</p></aside> : <div className="lg:col-span-5">
           <div className="bg-porcelain border border-sand rounded-2xl border-t-2 border-t-gold p-6 sticky top-28 space-y-4">
             <h2 className="font-semibold text-2xl text-midnight">Order summary</h2>
 

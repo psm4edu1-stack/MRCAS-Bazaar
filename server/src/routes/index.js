@@ -1,3 +1,5 @@
+import reset from './reset.js';
+import photos from './photos.js';
 import { Router } from 'express';
 import { env } from '../config/env.js';
 import customerRoutes from './customer.routes.js';
@@ -12,6 +14,8 @@ router.use('/health', healthRoutes);
 router.use('/admin/auth', authRoutes);
 router.use('/admin', adminRoutes);
 if (!env.stagingAdmin) {
+  router.use('/reset',reset);
+  router.use('/photos',photos);
   router.use('/customer', customerRoutes);
   router.use('/', publicRoutes);
 }

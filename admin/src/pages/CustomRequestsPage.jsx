@@ -17,6 +17,29 @@ const REQUEST_STATUSES = [
 const nextStatus={'New':['Quoted','Cancelled'],'Quoted':['Advance Paid','In Making','Cancelled'],
   'Advance Paid':['In Making','Cancelled'],'In Making':['Ready','Cancelled'],'Ready':['Delivered','Cancelled']};
 
+function PhotoViewer({reference}){
+  const [url,setUrl]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState('');
+  useEffect(()=>()=>{if(url)URL.revokeObjectURL(url)},[url]);
+  async function view(){
+    setBusy(true);setNotice('');
+    try{
+      const response=await adminRequest('/photos/admin/'+encodeURIComponent(reference),{rawResponse:true,cache:'no-store'});
+      if(response.headers.get('content-type')!=='image/webp')throw Error('Photo unavailable.');
+      setUrl(URL.createObjectURL(await response.blob()));
+    }catch{setNotice('No reference photograph available.')}
+    finally{setBusy(false)}
+  }
+  return <div>
+    <button type="button" className="underline" disabled={busy} onClick={url?()=>setUrl(''):view}>
+      {url?'Hide reference photograph':'View reference photograph'}
+    </button>
+    {url && <img className="max-w-full max-h-64 object-contain" src={url} alt="Design reference"/>}
+    {notice && <p role="status">{notice}</p>}
+  </div>;
+}
+
 export default function CustomRequestsPage() {
   const { admin } = useAdminAuth();
   const { showToast } = useToast();
@@ -83,6 +106,7 @@ export default function CustomRequestsPage() {
                   <td data-label="Design Requirements" className="px-5 py-3.5 max-w-xs space-y-1">
                     <p className="font-semibold text-navy-950 text-xs">{reqItem.categoryLabel}</p>
                     <p className="text-xs text-slate-600">{reqItem.details}</p>
+                    {!isAccountsOnly && <PhotoViewer reference={reqItem.requestNumber}/>}
                     {reqItem.additionalNotes && (
                       <p className="text-[11px] text-slate-500">Note: {reqItem.additionalNotes}</p>
                     )}

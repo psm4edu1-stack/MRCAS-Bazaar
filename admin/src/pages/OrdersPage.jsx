@@ -23,6 +23,8 @@ export default function OrdersPage() {
   const { admin } = useAdminAuth();
   const { showToast } = useToast();
   const [orders, setOrders] = useState([]);
+  const [testPayments,setTestPayments]=useState([]);
+  const [paymentError,setPaymentError]=useState('');
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -31,6 +33,15 @@ export default function OrdersPage() {
   const canExportCsv = ['super_admin', 'accounts_admin'].includes(admin?.role);
 
   const loadOrders = async () => {
+    if(import.meta.env.VITE_RAZORPAY_TEST==='true'){
+      try {
+        const result=await adminRequest('/payments/admin');
+        setTestPayments(result.orders);
+        setPaymentError('');
+      } catch {setPaymentError('Could not load test payments.');}
+      finally {setLoading(false);}
+      return;
+    }
     try {
       const res = await adminRequest('/admin/orders');
       setOrders(res.orders || []);
@@ -92,6 +103,19 @@ export default function OrdersPage() {
     }
   };
 
+  if(import.meta.env.VITE_RAZORPAY_TEST==='true'){
+    return <section className="space-y-4">
+      <h1 className="text-2xl font-bold text-navy-950">Razorpay test orders</h1>
+      <p>Most recent 100 orders. Review indicates a capture after stock release. Do not fulfil test orders.</p>
+      <button className="underline" onClick={loadOrders}>Refresh</button>
+      {paymentError && <p role="alert">{paymentError}</p>}
+      {loading ? <p role="status">Loading...</p> : !testPayments.length && !paymentError && <p>No test orders.</p>}
+      {testPayments.map(order=><article className="rounded-xl bg-white p-4 break-all" key={order.id}>
+        <h2>{order.id}</h2>
+        <p>{new Date(order.created_at).toLocaleString('en-IN')} &middot; {formatINR(Number(order.amount)/100)} &middot; <strong>{order.status}</strong></p>
+      </article>)}
+    </section>;
+  }
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">

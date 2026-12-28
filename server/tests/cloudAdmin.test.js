@@ -1,0 +1,44 @@
+import {it,expect,vi} from 'vitest';
+import {PGlite} from '@electric-sql/pglite';
+import {readFileSync} from 'node:fs';
+import request from 'supertest';
+import express from 'express';
+import {seedDemoFixture} from './demoFixture.js';
+import {getDemoStore} from '../src/store/demoStore.js';
+import {signDemoToken} from '../src/utils/demoToken.js';
+
+it('uses the same private records for shoppers and authorized admins',async()=>{
+  const db=new PGlite();
+  try{
+    await db.exec(readFileSync(new URL('../sql/base.sql',import.meta.url),'utf8'));
+    await db.exec(`
+      INSERT INTO bazaar.shoppers VALUES ('a','a@example.invalid','x','x'),('b','b@example.invalid','x','x');
+      INSERT INTO bazaar.design_requests VALUES ('r','a','{"id":"r","status":"New"}');
+      INSERT INTO bazaar.styling VALUES ('srv-1','{"id":"srv-1","name":"Sample","isActive":true}');
+    `);
+    const query=db.query.bind(db);
+    const pool={query,connect:async()=>({query,release(){}})};
+    vi.doMock('../src/store/postgres.js',async original=>{
+      const pg=await original();
+      return {pool,transaction:fn=>pg.transaction(fn,pool),schedule:()=>pg.schedule(pool)};
+    });
+    seedDemoFixture();
+    const admin=(await import('../src/routes/admin.routes.js')).default;
+    const {appointment,cloudSnapshot}=await import('../src/routes/cloudCustomer.js');
+    await appointment('b1','a',{serviceId:'srv-1',phone:'9000000000',eventDate:'2099-01-01',timeSlot:'11:00'},true);
+    const app=express().use(express.json()).use(admin);
+    const auth=signDemoToken(getDemoStore().adminUsers.find(u=>u.role==='super_admin'));
+    const asAdmin=req=>req.set('Authorization','Bearer '+auth);
+    await request(app).get('/custom-requests').expect(401);
+    expect((await asAdmin(request(app).get('/custom-requests')).expect(200)).body.customRequests).toHaveLength(1);
+    await asAdmin(request(app).patch('/custom-requests/r')).send({status:'Quoted'}).expect(200);
+    expect((await query('SELECT data FROM bazaar.design_requests')).rows[0].data.status).toBe('Quoted');
+    expect((await asAdmin(request(app).get('/bookings')).expect(200)).body.bookings).toHaveLength(1);
+    await asAdmin(request(app).patch('/bookings/b1')).send({status:'Confirmed'}).expect(200);
+    expect((await cloudSnapshot({id:'a'})).bookings[0].status).toBe('Confirmed');
+    expect((await cloudSnapshot({id:'b'})).bookings).toEqual([]);
+  }finally{
+    vi.doUnmock('../src/store/postgres.js');
+    await db.close();
+  }
+});

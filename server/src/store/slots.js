@@ -5,8 +5,12 @@ export function unavailable(db, booking) {
       db.prepare('SELECT 1 FROM unavailable_dates WHERE date=?').get(booking.eventDate)) return true;
   const rows=db.prepare(`SELECT data FROM appointments WHERE service=? AND id<>?
     AND json_extract(data,'$.status') IN ('Pending','Confirmed')`).all(booking.serviceId,booking.id);
-  return rows.some(({data})=>{
-    const other=JSON.parse(data), then=start(other);
+  return overlaps(booking,rows.map(row=>JSON.parse(row.data)));
+}
+export function overlaps(booking,rows){
+  const time=start(booking);
+  return rows.some(other=>{
+    const then=start(other);
     // Pending preferences reject exact duplicates. Only confirmations reserve the full interval.
     if(other.status==='Pending')return time===then;
     // No approved duration means the service cannot safely share a day.

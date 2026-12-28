@@ -15,6 +15,7 @@ import HomePage,{Header} from './pages/customer/HomePage';
 import ProductDetailPage from './pages/customer/ProductDetailPage';
 import CustomOrderPage from './pages/customer/CustomOrderPage';
 import AuthPage, { Private } from './pages/customer/AuthPage';
+import PasswordRecoveryPage from './pages/customer/PasswordRecoveryPage';
 import CartCheckoutPage from './pages/customer/CartCheckoutPage';
 import OrderConfirmationPage from './pages/customer/OrderConfirmationPage';
 import TrackOrderPage from './pages/customer/TrackOrderPage';
@@ -81,6 +82,8 @@ export default function App() {
                 <Route path="/makers" element={<MakersPage />} />
                 <Route path="/wishlist" element={<Private><WishlistPage /></Private>} />
                 <Route path="/login" element={<AuthPage />} />
+                <Route path="/forgot-password" element={<PasswordRecoveryPage key="request" />} />
+                <Route path="/reset-password" element={<PasswordRecoveryPage key="confirm" confirm />} />
                 <Route path="/register" element={<AuthPage register />} />
                 <Route path="/account" element={<Private><AccountPage /></Private>} />
                 <Route path="*" element={<NotFoundPage />} />

@@ -10,7 +10,8 @@ export const publicEnvGuard = {
       } catch {
         // Most settings are not legacy JWT keys.
       }
-      if (/SERVICE_ROLE|SUPABASE_SECRET/i.test(name) || value.includes('sb_secret_') || role === 'service_role') {
+      if (/SERVICE_ROLE|SECRET|RESEND_API_KEY|DATABASE_URL|MARKET_CA_PEM/i.test(name) ||
+          value.includes('sb_secret_') || /^postgres(ql)?:\/\//i.test(value) || role === 'service_role') {
         throw Error('Remove private credentials from ' + name + ' before running Vite.');
       }
     }

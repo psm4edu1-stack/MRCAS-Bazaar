@@ -83,13 +83,15 @@ export async function adminCatalogue(req,res,next) {
   } catch (err) { next(err); }
 }
 
+import {pool,schedule} from './postgres.js';
 export async function withCatalogue(req, res, next) {
   try {
     const data = await catalogue(true);
     const consent = new Set(data.makers.filter(m => m.consentGiven && m.status === 'active').map(m => m.id));
     // No campaign, booking or payment configuration is sourced from the demo store in Supabase mode.
+    const calendar=pool ? await schedule() : null;
     const extras = db ? {
-      services:services(), offers:[], banners:[], reviews:[], blockedDates:blockedDates().map(({date})=>({date})), settings:{},
+      services:calendar?.services ?? services(), offers:[], banners:[], reviews:[], blockedDates:(calendar?.blockedDates ?? blockedDates()).map(({date})=>({date})), settings:{},
     } : getDemoStore();
     req.catalogue = { ...extras, ...data, products:data.products.map(p => {
       const item = { ...p };

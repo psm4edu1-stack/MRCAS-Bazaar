@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import {SavedPhoto as ReferencePhoto} from './ReferencePhoto';
 import {Link,useParams} from 'react-router-dom';
 import {useStore} from '../../context/StoreContext';
 import {formatINR} from '../../utils/formatters';
@@ -93,7 +94,8 @@ function Dashboard({user,preview}){
         {history && !history.customRequests.length && <p>No custom requests saved.</p>}
         {history?.customRequests.map(r=><details key={r.requestNumber}><summary>{r.requestNumber} &middot; {r.status}</summary>
           <p>{r.categoryLabel} &times; {r.quantity} &middot; {r.neededBy}</p><p>{r.details}</p>
-          <p>Budget {formatINR(r.budget)} {r.quotedPrice!=null?' / Quote '+formatINR(r.quotedPrice):''}</p></details>)}
+          <p>Budget {formatINR(r.budget)} {r.quotedPrice!=null?' / Quote '+formatINR(r.quotedPrice):''}</p>
+          {!preview && <ReferencePhoto reference={r.requestNumber}/>}</details>)}
         <Link to="/custom-order">Design a custom piece</Link>
       </section>
       <section><h2>My Wishlist</h2><Link to="/wishlist">Saved products ({wishlistCount})</Link> <Link to="/cart">Cart</Link></section>

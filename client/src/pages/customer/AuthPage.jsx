@@ -49,6 +49,7 @@ export default function AuthPage({register=false}) {
       </label>}
       {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
       <button disabled={busy||!ready} className="market-action w-full">{busy?'Please wait...':register?'Create account':'Sign in'}</button>
+      {!register && ready && <p className="text-center text-sm"><Link to="/forgot-password" className="underline">Forgot password?</Link></p>}
       <p className="text-center text-sm">{register?'Already registered? ':'New to MRCAS Bazaar? '}
         <Link state={state} onClick={()=>{setError('');setVisible(false)}} className="font-semibold underline underline-offset-4" to={register?'/login':'/register'}>{register?'Sign in':'Register'}</Link>
       </p>

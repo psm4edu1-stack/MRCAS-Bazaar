@@ -1,3 +1,5 @@
+import {pool,transaction} from '../store/postgres.js';
+import {cloudCustomer,cloudSnapshot} from './cloudCustomer.js';
 import accountRoutes from './account.routes.js';
 import { unavailable } from '../store/slots.js';
 import { Router } from 'express';
@@ -29,11 +31,13 @@ const authLimit = rateLimit({windowMs:15*60*1000,limit:20,skipSuccessfulRequests
 export function shopperSession(req,res,next){
   res.set('Cache-Control','private, no-store');
   // Only same-origin requests or origins approved by the API's CORS middleware may mutate.
-  if (req.method !== 'GET' && (!req.is('application/json') || req.get('X-MRCAS') !== 'shop'))
+  if (req.method !== 'GET' && ((!req.is('application/json') && !(req.baseUrl==='/api/v1/photos' && req.method==='POST' && req.is('multipart/form-data'))) || req.get('X-MRCAS') !== 'shop'))
     return reject(res,'Unsupported request.',403);
   const raw = (req.headers.cookie || '').split(/;\s*/).find(v=>v.startsWith(cookie+'='));
   if (raw) {
     req.sessionDigest=digest(raw.slice(cookie.length+1));
+    if(pool)return pool.query('SELECT id,email FROM bazaar.shoppers JOIN bazaar.sessions ON shopper=id WHERE digest=$1 AND expires>$2',[req.sessionDigest,Date.now()])
+      .then(({rows})=>{req.shopper=rows[0];next()},next);
     req.shopper=market().prepare('SELECT id,email FROM shoppers JOIN sessions ON shopper=id WHERE digest=? AND expires>?')
       .get(req.sessionDigest,Date.now());
   }
@@ -53,26 +57,41 @@ function snapshot(user) {
       .map(row=>JSON.parse(row.data)),
   };
 }
-router.get('/session',(req,res)=>res.json(snapshot(req.shopper)));
+router.get('/session',run(async(req,res)=>res.json(pool&&req.shopper?await cloudSnapshot(req.shopper):snapshot(req.shopper))));
 let hashing=0;
 router.post(['/register','/login'],authLimit,run(async(req,res)=>{
   const input=credentials.safeParse(req.body);
   if (!input.success) return reject(res,'Enter a valid email and a password of 12 to 128 characters.');
   if (hashing>=2) return reject(res,'Sign-in is busy. Try again shortly.',503);
   const {email,password}=input.data;
-  const db=market();
+  const db=pool||market();
   const register=req.path==='/register';
-  const found=db.prepare('SELECT * FROM shoppers WHERE email=?').get(email);
+  const found=pool?(await pool.query('SELECT * FROM bazaar.shoppers WHERE email=$1',[email])).rows[0]:db.prepare('SELECT * FROM shoppers WHERE email=?').get(email);
   const salt=found?.salt || randomBytes(24).toString('hex');
   let hash;
   hashing++;
   try { hash=await derive(password,salt,64,{N:131072,r:8,p:1,maxmem:192*1024*1024}); }
   finally { hashing--; }
   const id=found?.id || randomUUID();
+  if(pool){
+    if(!register && (!found || !timingSafeEqual(hash,Buffer.from(found.password_hash,'hex'))))
+      return reject(res,'Incorrect email or password.',401);
+    const token=randomBytes(32).toString('hex');
+    const saved=await transaction(async c=>{
+      const row=register?await c.query('INSERT INTO bazaar.shoppers VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id',[id,email,salt,hash.toString('hex')]):
+        await c.query('SELECT id FROM bazaar.shoppers WHERE id=$1 AND password_hash=$2 FOR UPDATE',[id,found.password_hash]);
+      if(!row.rows.length)return false;
+      await c.query('DELETE FROM bazaar.sessions WHERE digest=$1 OR expires<=$2',[req.sessionDigest||'',Date.now()]);
+      await c.query('INSERT INTO bazaar.sessions VALUES($1,$2,$3)',[digest(token),id,Date.now()+lifetime]);
+      return true;
+    });
+    if(!saved)return reject(res,'Please sign in again.',register?409:401);
+    return res.cookie(cookie,token,{...flags,maxAge:lifetime}).json(await cloudSnapshot({id,email}));
+  }
   if (register) {
     if (!db.prepare('INSERT OR IGNORE INTO shoppers VALUES (?,?,?,?)').run(id,email,salt,hash.toString('hex')).changes)
       return reject(res,'Unable to register this address. Try signing in.',409);
-  } else if (!found || !timingSafeEqual(hash,Buffer.from(found.password_hash,'hex'))) {
+  } else if (!found || !db.prepare('SELECT 1 FROM shoppers WHERE id=? AND password_hash=?').get(id,found.password_hash) || !timingSafeEqual(hash,Buffer.from(found.password_hash,'hex'))) {
     return reject(res,'Incorrect email or password.',401);
   }
   const token=randomBytes(32).toString('hex');
@@ -80,10 +99,11 @@ router.post(['/register','/login'],authLimit,run(async(req,res)=>{
   db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(digest(token),id,Date.now()+lifetime);
   res.cookie(cookie,token,{...flags,maxAge:lifetime}).json(snapshot({id,email}));
 }));
-router.post('/logout',(req,res)=>{
+router.post('/logout',run(async(req,res)=>{
+  if(pool)await pool.query('DELETE FROM bazaar.sessions WHERE digest=$1',[req.sessionDigest||'']);else
   market().prepare('DELETE FROM sessions WHERE digest=?').run(req.sessionDigest || '');
   res.clearCookie(cookie,flags).json(snapshot(null));
-});
+}));
 
 const bookingInput=z.object({
   id:z.string().uuid(),serviceId:z.string().uuid(),customerName:z.string().trim().min(2).max(100),
@@ -91,6 +111,7 @@ const bookingInput=z.object({
   eventDate:z.string().date(),timeSlot:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   notes:z.string().trim().max(1000),
 }).strict();
+if(pool)router.use(cloudCustomer(()=>({bookingInput,item})));
 router.post('/bookings',blockSubmissions,submissionLimiter,(req,res)=>{
   if (!req.shopper) return reject(res,'Sign in before requesting an appointment.',401);
   const parsed=bookingInput.safeParse(req.body);

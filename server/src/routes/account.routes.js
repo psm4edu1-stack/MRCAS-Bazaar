@@ -91,3 +91,5 @@ router.patch('/bookings/:id',blockSubmissions,(req,res)=>{
   }finally{if(db.isTransaction)db.exec('ROLLBACK')}
 });
 export default router;
+
+export {design,change,requestFields,bookingFields};
