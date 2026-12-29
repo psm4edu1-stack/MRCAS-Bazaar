@@ -17,16 +17,10 @@ import { formatINR } from '../../utils/formatters';
 import SmartImage from '../../components/common/SmartImage';
 
 import Creation from './Creation';
-import {WHATSAPP_NUMBER} from '../../config/constants';
 import {availability, enquiryText, productPhotos, optionLimit, stockLimit} from '../../utils/catalogue';
 
 function Enquiry({product}) {
   const message = enquiryText(product, formatINR(product.price), window.location.origin);
-  const number = WHATSAPP_NUMBER.replace(/^\+/, '');
-  if (/^[1-9]\d{7,14}$/.test(number)) {
-    return <a className="button secondary" href={'https://wa.me/'+number+'?text='+message}
-      target="_blank" rel="noopener noreferrer">Ask on WhatsApp</a>;
-  }
   return <details className="enquiry">
     <summary>Ask on WhatsApp (preview)</summary>
     <p>Sending is disabled. Your enquiry draft is shown below.</p>
@@ -277,11 +271,10 @@ export default function ProductDetailPage() {
     ['Maker', maker?.name],
     ['Material', product.material],
     ['Sizes', product.sizes?.join(', ')],
-    ['Pickup', product.pickupInfo],
     ['Returns', product.returnConditions],
     ['Dimensions', product.dimensions],
     ['Weight', product.weight],
-    ['Delivery', product.deliveryInfo],
+    ['Delivery', 'Delivery only. Cash on Delivery (COD). Charges pending approval.'],
     ['Lead time', product.leadTimeDays == null ? null : `${product.leadTimeDays} days`],
     ['Available quantity', product.type === 'ready' && product.stockQty != null ? String(product.stockQty) : null],
   ].filter(([, val]) => val != null && String(val).trim() !== '');

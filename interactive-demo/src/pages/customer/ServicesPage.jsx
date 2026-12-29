@@ -67,8 +67,8 @@ function Booking({service,close,previewOnly}) {
           </label>
         </div>}
         {step===3 && <dl className="divide-y divide-sand">
-          {[['Service',service.name],['Price',price(service)],['Name',form.customerName],['Phone',form.phone],['Email',form.email],
-            ['Date',form.eventDate],['Time',form.timeSlot+' IST'],['Requirements',form.notes||'None']].map(([key,value])=>
+          {[['Service',service.name],['Price',price(service)],
+            ['Date',form.eventDate],['Time',form.timeSlot+' IST']].map(([key,value])=>
             <div key={key} className="grid grid-cols-[35%_1fr] gap-2 py-2 text-sm"><dt>{key}</dt><dd className="font-semibold wrap-anywhere">{value}</dd></div>)}
         </dl>}
         {error && <p role="alert" className="text-red-800 text-sm">{error}</p>}
@@ -76,8 +76,7 @@ function Booking({service,close,previewOnly}) {
           {step>1 && <button type="button" onClick={()=>{setStep(step-1);setError('')}}>Back</button>}
           {step===3 ? <details><summary>Review sample message</summary><p className="whitespace-pre-wrap wrap-anywhere">{[
             'MRCAS Bazaar appointment request: '+service.name,
-            form.eventDate+' '+form.timeSlot+' IST',
-            form.customerName, form.phone, form.email, form.notes
+            form.eventDate+' '+form.timeSlot+' IST'
           ].join('\n')}</p></details> :
             <button type="submit" className="market-action">Continue<ArrowRight size={16}/></button>}
         </div>

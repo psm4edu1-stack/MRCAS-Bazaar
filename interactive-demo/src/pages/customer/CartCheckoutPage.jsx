@@ -85,11 +85,6 @@ export default function CartCheckoutPage() {
                     <p className="text-xs text-charcoal mt-0.5">
                       {[item.selectedSize, item.selectedColour].filter(Boolean).join(' • ')}
                     </p>
-                    {item.personalisationNote && (
-                      <p className="text-xs text-midnight mt-0.5">
-                        Note: {item.personalisationNote}
-                      </p>
-                    )}
 
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                       <div className="inline-flex items-center border border-sand rounded-lg">
@@ -123,7 +118,15 @@ export default function CartCheckoutPage() {
           </div>
 
         </div>
-        <aside className="lg:col-span-5 p-6 border border-sand rounded-xl self-start"><h2 className="font-semibold text-xl">Subtotal {formatINR(cartSubtotal)}</h2><p>Total {formatINR(cartSubtotal)}. Cart and wishlist are saved only in this browser.</p><WhatsApp message={orderMessage(cart,cartSubtotal)}>Order on WhatsApp</WhatsApp></aside>
+        <aside className="lg:col-span-5 p-6 border border-sand rounded-xl self-start space-y-3">
+          <h2 className="font-semibold text-xl">Subtotal {formatINR(cartSubtotal)}</h2>
+          <p>Delivery only</p>
+          <p className="font-semibold">Cash on Delivery (COD) only</p>
+          <p>Delivery charges: Pending approval</p>
+          <p className="font-semibold">Final payable amount: Pending approval</p>
+          <p>Demonstration only. No order is placed and no payment is due. Cart and wishlist are saved only in this browser.</p>
+          <WhatsApp message={orderMessage(cart,cartSubtotal)} />
+        </aside>
       </div>
     </div>
   );

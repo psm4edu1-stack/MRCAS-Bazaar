@@ -233,7 +233,9 @@ try {
     await l('dialog dl').waitFor();
     const draft = l('dialog a[href^="https://wa.me/"]');
     const message = await draft.count() ? new URL(await draft.getAttribute('href')).searchParams.get('text') : await l('dialog details').textContent();
-    assert(message.includes('Test Student') && message.includes('Test notes'));
+    assert.equal(await draft.count(),0);
+    assert(!/Test Student|Test notes|test@example|9000000000/.test(message));
+    assert.equal(await l('dialog [type=submit]').count(),0);
     await click('[aria-label="Close booking"]');
   }
 
@@ -289,7 +291,10 @@ try {
   const message = await order.count() ? new URL(await order.getAttribute('href')).searchParams.get('text') : await l('aside details').textContent();
   for (const item of catalog.products.slice(0,2)) assert(message.includes(item.name));
   assert.equal(message.match(/Qty 1/g).length,2);
-  assert(message.includes('Total '+(await l('aside h2').innerText()).replace('Subtotal ','')));
+  assert(message.includes(await l('aside h2').innerText()));
+  assert.equal(await order.count(),0);
+  for (const text of ['Delivery only','Cash on Delivery (COD)','Delivery charges: Pending approval','Final payable amount: Pending approval']) assert(message.includes(text));
+  assert(!/pick.?up|razorpay|\bupi\b|qr code/i.test(await l('aside').innerText()));
 
   assert.deepEqual(badRequests, [], `Disallowed requests: ${badRequests.join(', ')}`);
   assert.deepEqual(errors, [], `Page/HTTP errors: ${errors.join(', ')}`);

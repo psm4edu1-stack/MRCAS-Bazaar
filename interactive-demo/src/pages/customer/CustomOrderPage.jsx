@@ -57,8 +57,8 @@ function RequestForm({preview}){
         <label>Required date<input {...bind('neededBy')} type="date" min={today()}/></label>
         <label>Expected budget (&#8377;)<input {...bind('budget')} type="number" min="0.01" step="0.01"/></label>
         <p className="wide">Reference photo uploads are unavailable. Describe the materials, colours and size instead.</p>
-      </div>:<dl>{[['Name',form.customerName],['Phone',form.whatsappNumber],['Category',form.categoryLabel],
-        ['Quantity',form.quantity],['Design',form.details],['Required date',form.neededBy],['Budget',formatINR(Number(form.budget))]]
+      </div>:<dl>{[['Category',form.categoryLabel],
+        ['Quantity',form.quantity],['Required date',form.neededBy],['Budget',formatINR(Number(form.budget))]]
         .map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
       {error && <p role="alert">{error}</p>}
       <div className="customer-heading">

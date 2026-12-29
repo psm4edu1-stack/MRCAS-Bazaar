@@ -150,7 +150,7 @@ function Ordering(){
     <ol className="order-steps">
       <li><h3>Explore products</h3><p>Browse a category or search the full shop.</p></li>
       <li><h3>Add to your cart</h3><p>Choose your items and check the quantities and total in your cart.</p></li>
-      <li><h3>Review your order</h3><p>When ordering opens, use the approved channel shown in the cart to submit your order.</p></li>
+      <li><h3>Review your order</h3><p>Preview delivery only with Cash on Delivery (COD). Ordering is disabled.</p></li>
     </ol>
   </section>;
 }
