@@ -1,6 +1,17 @@
 import {it,expect} from 'vitest';
 import {publicEnvGuard} from '../../publicEnvGuard.mjs';
 
+it('permits blank college settings and only same-origin static QR paths',()=>{
+  const validate=env=>()=>publicEnvGuard.configResolved({env,command:'build',mode:'production'});
+  expect(validate({VITE_UPI_ID:'',VITE_UPI_QR_PATH:'',VITE_WHATSAPP_NUMBER:''})).not.toThrow();
+  expect(validate({VITE_UPI_QR_PATH:'/assets/approved.png'})).not.toThrow();
+  for(const path of ['//outside.invalid/a.png','/../a.png','/a.svg','/a.png?tracking=1','data:image/png']){
+    expect(validate({VITE_UPI_QR_PATH:path})).toThrow();
+  }
+  expect(validate({VITE_UPI_ID:'invalid'})).toThrow();
+  expect(validate({VITE_WHATSAPP_NUMBER:'unapproved'})).toThrow();
+});
+
 it('pins production builds to the API proxy without changing local modes',()=>{
   const build={command:'build',mode:'production'};
   expect(publicEnvGuard.config({},build).define['import.meta.env.VITE_API_URL']).toBe('"/api/v1"');

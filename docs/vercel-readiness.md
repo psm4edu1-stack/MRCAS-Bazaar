@@ -17,6 +17,14 @@ Use two new projects in `psm4edu1-stack/MRCAS-Bazaar`. Leave the interactive dem
 
 Both builds need the repository-level guard and branding assets. Use origins without paths or trailing slashes. Vercel's `VERCEL=1` activates the admin origin requirement. Leave `VITE_CONTACT_PHONE`, `VITE_WHATSAPP_NUMBER`, `VITE_UPI_ID`, `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` unset for this rehearsal. The build controls `VITE_READ_ONLY_PREVIEW`. Use no backend environment group or private values. Rebuild after any public setting change.
 
+## P5D ordering preview
+
+Keep `VITE_WHATSAPP_NUMBER`, `VITE_UPI_ID` and `VITE_UPI_QR_PATH` empty until the college approves the public number, payee and matching static QR image. A number also affects existing product enquiries. The cart only prepares a message. It excludes customer fields and notes. A missing delivery fee leaves the delivery total unconfirmed.
+
+- The storefront response currently omits `settings.whatsappOrderingEnabled`. Before adding it, agree on an explicit server permission that respects purchase and submission restrictions. Check stock, variants, discounts and delivery charges again before accepting any order. Opening WhatsApp cannot establish an order.
+- Manual UPI has no active order source. Coordinate an authenticated persisted order with an ID, method `manual_upi`, status `awaiting_payment`, approved payee and server-calculated integer `amountPaise`. Keep this distinct from Razorpay test records. Require owner checks, expiry, duplicate protection and a staff-only audited settlement process. Never treat a screenshot, client action or draft as payment evidence.
+- Verify the QR decodes to the approved payee before publishing any asset. Keep the image on the storefront origin. Test the complete flow with synthetic orders before approving production changes.
+
 ## Pending project routing rules
 
 Use [project routing rules](https://vercel.com/docs/routing/project-routing-rules) separately in each project. No tracked routing manifest exists in either app. Stage and test the rules before any authorized publication. Replace the placeholder only with the fixed approved Render hostname.
