@@ -147,8 +147,10 @@ export default function OrdersPage() {
       </div>
 
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
-        <div className="overflow-x-auto">
+        <div role="region" aria-label="Orders, scroll horizontally for more columns" tabIndex={0}
+          className="overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-navy-950">
           <table className="w-full text-left text-sm">
+            <caption className="sr-only">Customer orders, payment and fulfilment status</caption>
             <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
               <tr>
                 <th className="px-5 py-3">Order ID</th>
@@ -184,6 +186,7 @@ export default function OrdersPage() {
                     <td className="px-5 py-3.5">
                       {canEditPayment ? (
                         <select
+                          aria-label={`Payment status for ${order.orderNumber}`}
                           value={order.paymentStatus}
                           onChange={(e) => handlePaymentChange(order, e.target.value)}
                           className="text-xs font-medium border border-slate-200 rounded-lg px-2 py-1.5 bg-white"
@@ -201,6 +204,7 @@ export default function OrdersPage() {
                     <td className="px-5 py-3.5">
                       {canEditFulfilment ? (
                         <select
+                          aria-label={`Fulfilment status for ${order.orderNumber}`}
                           value={order.orderStatus}
                           onChange={(e) => handleFulfilmentChange(order, e.target.value)}
                           className="text-xs font-medium border border-slate-200 rounded-lg px-2 py-1.5 bg-white"
@@ -217,6 +221,7 @@ export default function OrdersPage() {
                     </td>
                     <td className="px-5 py-3.5 text-right">
                       <button
+                        aria-label={`View details for ${order.orderNumber}`}
                         type="button"
                         onClick={() => setSelectedOrder(order)}
                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-navy-50 text-navy-800 hover:bg-navy-800 hover:text-white text-xs font-semibold transition-colors"
@@ -243,6 +248,7 @@ export default function OrdersPage() {
                 </h2>
               </div>
               <button
+                aria-label={`Close details for ${selectedOrder.orderNumber}`}
                 type="button"
                 onClick={() => setSelectedOrder(null)}
                 className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"

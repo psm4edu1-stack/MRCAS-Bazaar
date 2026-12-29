@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { apiRequest } from '../../services/apiClient';
 import { PREVIEW } from '../../config/constants';
+import { PrivateMetadata } from './AuthPage';
 
 export default function PasswordRecoveryPage({ confirm = false }) {
   const { hash, pathname } = useLocation();
@@ -59,6 +60,8 @@ export default function PasswordRecoveryPage({ confirm = false }) {
   }
 
   return <div className="mx-auto max-w-lg px-4 py-12 sm:py-20">
+    <PrivateMetadata title={confirm ? 'Reset password' : 'Forgot password'}
+      description={confirm ? 'Choose a new password for your account.' : 'Request a password recovery link for your account.'}/>
     <section className="bg-white rounded-2xl border border-sand shadow-panel p-6 sm:p-10 space-y-5">
       <p className="eyebrow">MRCAS Bazaar</p>
       <h1 className="font-semibold">{confirm ? 'Choose a new password' : 'Forgot your password?'}</h1>

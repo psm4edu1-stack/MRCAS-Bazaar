@@ -1,7 +1,6 @@
 import {remainingStock, stockLimit} from '../../utils/catalogue';
 import { lazy, Suspense, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Helmet } from 'react-helmet-async';
 import { Minus, Plus, ShieldAlert, ShoppingBag, Tag, Trash2 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { useToast } from '../../context/ToastContext';
@@ -179,16 +178,6 @@ function OrderPreview({draft, demo, allowWhatsApp}) {
 }
 
 export default function CartCheckoutPage() {
-  return <>
-    <Helmet>
-      <title>Your cart and delivery details | MRCAS Bazaar</title>
-      <meta name="robots" content="noindex, nofollow" />
-    </Helmet>
-    <CartContents />
-  </>;
-}
-
-function CartContents() {
   const {
     cart,
     cartSubtotal,

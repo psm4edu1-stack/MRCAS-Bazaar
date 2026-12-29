@@ -111,7 +111,7 @@ export default function TestCheckout({cart,subtotal}){
   }
   return <aside className="lg:col-span-5 p-6 border border-sand rounded-xl self-start space-y-4">
     <h2 className="font-semibold text-xl">Test checkout</h2>
-    <p>Total {formatINR(subtotal)} for campus pickup.</p>
+    <p>Test product subtotal {formatINR(subtotal)}. Delivery charges are excluded.</p>
     <p>Use only Razorpay test details. No real charge or fulfilment. Stock is held for 15 minutes.</p>
     {complete?<a className="underline" href="/cart">Refresh cart</a>:
       pending?<button type="button" className="market-action" disabled={busy} onClick={refresh}>Check test payment status</button>:

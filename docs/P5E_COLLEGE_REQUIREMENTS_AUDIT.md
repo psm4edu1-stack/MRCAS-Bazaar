@@ -31,8 +31,8 @@ Reviewed text and rendered boards across 18 pages. Historical issues are test pr
 |---|---:|
 | COMPLETE AND VERIFIED | 29 |
 | IMPLEMENTED BUT NOT VERIFIED | 26 |
-| PARTIALLY COMPLETE | 86 |
-| PENDING IMPLEMENTATION | 32 |
+| PARTIALLY COMPLETE | 88 |
+| PENDING IMPLEMENTATION | 30 |
 | BLOCKED BY SUPABASE | 12 |
 | BLOCKED BY COLLEGE APPROVAL | 48 |
 | DEFERRED TO LATER PHASE | 17 |
@@ -351,21 +351,21 @@ Only the bracelet count had prior confirmation. The rest are demonstration quant
 | R221 | F p.4 | 48/32px headline, 32/26px sections and 16px body | BLOCKED BY COLLEGE APPROVAL | [bazaar.css](../client/src/pages/customer/bazaar.css) · [CampusHero.jsx](../client/src/pages/customer/CampusHero.jsx) | Measured hero and section sizes differ. Body varies | Confirm responsive scale |
 | R222 | F p.4 | Red primary and white navy-outline secondary CTAs | BLOCKED BY COLLEGE APPROVAL | [brand.css](../brand.css) · [bazaar.css](../client/src/pages/customer/bazaar.css) | Existing brand styles deliberately retained | Obtain decision |
 | R223 | F p.4,7 | All controls at least 44px | PARTIALLY COMPLETE | [HomePage.jsx](../client/src/pages/customer/HomePage.jsx) · [Creation.jsx](../client/src/pages/customer/Creation.jsx) | First card CTA 44px, home sample includes 34px button | Inventory small controls and enlarge hit areas |
-| R224 | F p.7 / U §8 | Readable text and colour contrast | PARTIALLY COMPLETE | [LoginPage.jsx](../admin/src/pages/LoginPage.jsx) | Admin login uppercase contrast flagged at two widths | Fix and rescan all states |
-| R225 | U §8 | Keyboard navigation | PARTIALLY COMPLETE | [OrdersPage.jsx](../admin/src/pages/OrdersPage.jsx) · [HomePage.jsx](../client/src/pages/customer/HomePage.jsx) | Mobile menu passed, admin order scroller flagged at 390 | Enable keyboard scrolling and check focus return |
+| R224 | F p.7 / U §8 | Readable text and colour contrast | PARTIALLY COMPLETE | [LoginPage.jsx](../admin/src/pages/LoginPage.jsx) | P5E.2 confirmed admin login contrast at 390 and 1440 | Fix and rescan all states |
+| R225 | U §8 | Keyboard navigation | PARTIALLY COMPLETE | [OrdersPage.jsx](../admin/src/pages/OrdersPage.jsx) · [HomePage.jsx](../client/src/pages/customer/HomePage.jsx) | Order region now focusable, ArrowRight scrolled 40px at 390 | Enable keyboard scrolling and check focus return |
 | R226 | U §8 | Accessible forms and errors | PARTIALLY COMPLETE | [BookingsPage.jsx](../admin/src/pages/BookingsPage.jsx) · [ServicesPage.jsx](../client/src/pages/customer/ServicesPage.jsx) | Customer labels present, admin booking date lacks label | Associate label and test with screen reader |
-| R227 | W p.1 | Editable titles and descriptions per page | PARTIALLY COMPLETE | [index.html](../client/index.html) · [ProductsPage.jsx](../admin/src/pages/ProductsPage.jsx) | SEO fields in admin, common storefront title across routes | Render route-specific tags and inspect HTML |
+| R227 | W p.1 | Editable titles and descriptions per page | PARTIALLY COMPLETE | [index.html](../client/index.html) · [ProductsPage.jsx](../admin/src/pages/ProductsPage.jsx) | Nine distinct private titles and descriptions tested. Public routes still share metadata | Render route-specific tags and inspect HTML |
 | R228 | W p.1 | Clean product and category URLs | PARTIALLY COMPLETE | [App.jsx](../client/src/App.jsx) · [ProductDetailPage.jsx](../client/src/pages/customer/ProductDetailPage.jsx) | Readable /product/:slug rather than nested example | Agree canonical URL and redirects |
 | R229 | W p.1 | Single H1 per page | PARTIALLY COMPLETE | [App.jsx](../client/src/App.jsx) · [ProductDetailPage.jsx](../client/src/pages/customer/ProductDetailPage.jsx) | Home, detail and extra pages sampled, shared headings may be generic | Audit route-specific heading semantics |
 | R230 | W p.1 | Product structured data | PENDING IMPLEMENTATION | [index.html](../client/index.html) · [ProductDetailPage.jsx](../client/src/pages/customer/ProductDetailPage.jsx) | No JSON-LD found | Generate truthful current offers only |
 | R231 | W p.1 | Breadcrumb structured data | PENDING IMPLEMENTATION | [index.html](../client/index.html) · [ProductDetailPage.jsx](../client/src/pages/customer/ProductDetailPage.jsx) | Visual breadcrumbs only | Add validated schema |
 | R232 | W p.1 | LocalBusiness structured data | PENDING IMPLEMENTATION | [index.html](../client/index.html) | No markup identified | Confirm institution identity first |
-| R233 | W p.1 | sitemap.xml | PENDING IMPLEMENTATION | [index.html](../client/index.html) | No tracked storefront sitemap | Generate public canonical URLs |
-| R234 | W p.1 | robots.txt | PENDING IMPLEMENTATION | [index.html](../client/index.html) | No tracked robots file | Set crawl policy for public versus private areas |
+| R233 | W p.1 | sitemap.xml | PARTIALLY COMPLETE | [client/vite.config.js](../client/vite.config.js) | Generated eight public paths with a synthetic production origin | Confirm approved origin and verified public products |
+| R234 | W p.1 | robots.txt | PARTIALLY COMPLETE | [client/vite.config.js](../client/vite.config.js) | Both builds emit crawl policy. Admin and previews include noindex | Verify hosted response and private route headers |
 | R235 | W p.1 | Open Graph images and metadata | PENDING IMPLEMENTATION | [index.html](../client/index.html) | No storefront OG declarations | Use approved social assets |
 | R236 | W p.1 | Required alt text and meaningful output | PARTIALLY COMPLETE | [admin.schemas.js](../server/src/routes/admin.schemas.js) · [SmartImage.jsx](../client/src/components/common/SmartImage.jsx) | Schema validates alt, image components often use product name | Check every upload and gallery alternative |
 | R237 | W p.1 | Optimized WebP, thumbnails and lazy loading | IMPLEMENTED BUT NOT VERIFIED | [productPhotos.js](../server/src/store/productPhotos.js) · [catalogue-verification.md](../docs/catalogue-verification.md) | Prior hashes and local image loading, no hosted waterfall | Check responsive sizes, caching and hero priority |
-| R238 | W p.1 | Mobile LCP under 2.5 seconds | PARTIALLY COMPLETE | [index.html](../client/index.html) · [CampusHero.jsx](../client/src/pages/customer/CampusHero.jsx) | One local narrow sample exceeded threshold | Measure hosted cold mobile p75 |
+| R238 | W p.1 | Mobile LCP under 2.5 seconds | PARTIALLY COMPLETE | [index.html](../client/index.html) · [CampusHero.jsx](../client/src/pages/customer/CampusHero.jsx) | Earlier 2588ms sample. See P5E.2 controlled local medians below | Measure hosted cold mobile p75 |
 | R239 | W p.1 | GA4 via Tag Manager | PENDING IMPLEMENTATION | [index.html](../client/index.html) | No active integration found | Approve analytics consent and container |
 | R240 | W p.1 | Meta Pixel | PENDING IMPLEMENTATION | [index.html](../client/index.html) | No active pixel found | Obtain privacy approval |
 | R241 | W p.1,4 | whatsapp_click | PENDING IMPLEMENTATION | [ProductDetailPage.jsx](../client/src/pages/customer/ProductDetailPage.jsx) · [CartCheckoutPage.jsx](../client/src/pages/customer/CartCheckoutPage.jsx) | No event found | Track once after consent without message contents |
@@ -416,6 +416,39 @@ Planning ranges in engineering hours, assuming access to an isolated hosted rehe
 | **Phase 1 core engineering** | **34–66 h** | Excludes photography, consent, procurement, approvals and later phases |
 
 Allow another 8–16 engineering hours for full SEO, tracking and performance work if required before promotion. Photography and third-party approvals have no verified delivery date. Parallel effort can shorten elapsed time, but safe full launch by 09:00 IST on 30 December is unsupported. The defensible milestone is a non-transactional review.
+
+## P5E.2 · Local verification after delivery-only publication
+
+Baseline `d97adea985a5f64d541ed01d8a9cddc7a4251181` was verified on origin/feature/payments-recovery. This follow-up is local. Historical P5E evidence above remains dated to its original run.
+
+### Browser evidence
+
+- Edge with intercepted network, synthetic account, catalogue, session and administrator responses, local image files and no external fonts. Eleven routes at each of 360, 390, 430, 768, 1024, 1280, 1440 and 1920 by 900. All 88 checks rendered content at the requested path without document-level overflow or missing img alt attributes. No physical-device or screen-reader claim. The initial account mock omitted history arrays. Repeated all widths with orders, bookings and customRequests arrays.
+- axe-core WCAG 2.0 and 2.1 A/AA at 390 and 1440, eleven routes each. With catalogue photographs, remaining findings were login contrast and missing date label at both sizes. With missing photographs, the fallback link text also mismatched accessible names in home, shop, product and services views. Coordinate CardGallery.jsx and SmartImage.jsx to align visible fallback text with the accessible name. Verify genuine photo descriptions manually.
+- OrdersPage.jsx now provides a labelled scroll region, caption, per-order status labels, view and close names. At 390 the focused region showed a 2px outline and ArrowRight moved it 40px. The order scroll violation cleared. Developer 2 must associate an explicit Blocked date label with the input at BookingsPage.jsx:223. The read-only LoginPage.jsx:73 needs an approved darker brand foreground for Administration Portal and a measured contrast retest.
+- Nine private and auth screens had distinct titles and descriptions and rendered noindex, nofollow. Local synthetic production configuration emitted only the eight static public sitemap entries. Previews emitted no sitemap. Unknown path displayed the recovery page with a generic title and a soft 404. Coordinate App.jsx, public views and hosting for canonical, Open Graph, verified product data, public titles, tracking privacy and real 404 responses. See [hosting checks](vercel-readiness.md).
+
+### Homepage performance
+
+The historical 2588ms observation lacks a resource trace. It cannot be attributed conclusively. In the new baseline the LCP element was the CSS background of the hero section. On direct home visits an early hint now selects the same portrait WebP as CampusHero.css. A first experiment before the viewport declaration loaded both images on mobile. Moving the hint after viewport configuration yielded one matching background request per run. No hint fired on the nine private routes. No photography, layout or slideshow implementation changed.
+
+| Width | Baseline LCP ms | Revised LCP ms | Median before → after | Median background request start ms |
+|---|---|---|---|---|
+| 360 | 304, 348, 288 | 300, 336, 288 | 304 → 300 | 147 → 63 |
+| 390 | 304, 1336, 364 | 228, 316, 300 | 364 → 300 | 166 → 62 |
+| 1440 | 496, 580, 392 | 372, 276, 360 | 496 → 360 | 154 → 77 |
+
+One warm-up followed by three paired fresh contexts per width, alternating build order. Same local fixtures, Edge, 900px height, unthrottled browser and PerformanceObserver, sampled one second after the background appeared as LCP. These early medians are sensitive to machine load, especially at 390. Do not infer production p75 or a meaningful 360 improvement. Retest cold on hosted mobile with approved assets. Further slideshow rendering changes require ownership coordination.
+
+### Regression stability and handoff
+
+The P5D.2 health assertion saw a null child exit status. The shared health.test.js checks fourteen invalid configurations with synchronous child launches, a five-second per-process limit and a sixty-second test limit. Null means no normal numeric exit was observed. The assertion discards the spawn error and signal, so it cannot distinguish a timeout from another launch failure. Capture sanitized error code, signal and elapsed time per case during the next failure. Do not print environment values. Developer 2's cloudAdmin.test.js initializes PGlite, applies the isolated schema and exercises the API within the default 30-second test limit.
+
+P5D.3 saw 97/100 while builds and tests overlapped, with failures in cloudAdmin, payments and photos. The same suite passed 100/100 alone in 66.46 seconds. A subsequent P5E.2 sequential run passed 100/100 with default deadlines. Cloud admin took 3.06s, the whole invalid-input loop 5.28s, HTTP payment simulation 2.43s and private photos 3.83s. Load-sensitive timing is plausible. The original failures lack enough diagnostics to prove a common cause. Keep test and build jobs separate and instrument fixture readiness before changing any timeout. No backend, test or startup safeguards changed.
+
+Both local production builds and two storefront tests passed. No live gateway, email, hosted database, persistent submission, deployment or physical device was used. Continue to require delivery-only COD, pending fee handling and staff cash verification. Review pickup wording in the public information, product and tracking views outside the D1 edit list. The dormant test checkout now describes only a test subtotal.
+
+The normal two-worker configuration also passed 100/100 with no competing builds. The cloud admin case took 2.88s and the invalid-input loop took 5.88s. Worker count alone did not reproduce the issue. The final preview and synthetic production checks each found a single noindex directive on checkout after deduplicating the preview tag.
 
 ## Original P5E Git status before P5D.2
 

@@ -1,10 +1,44 @@
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
+import {Helmet} from 'react-helmet-async';
 import {Link,Navigate,useLocation} from 'react-router-dom';
 import {Eye,EyeOff} from 'lucide-react';
 import {useStore} from '../../context/StoreContext';
 import {PREVIEW} from '../../config/constants';
 
+// Preview builds already carry a static site-wide noindex directive.
+const shellNoIndex = document.querySelector('meta[name="robots"]')?.content.includes('noindex');
+
+// Reuse the shell's single description and restore it on public navigation.
+export function PrivateMetadata({title, description}) {
+  useEffect(() => {
+    const meta = document.querySelector('meta[name="description"]');
+    if (!meta) return;
+    const previous = meta.content;
+    meta.content = description;
+    return () => { meta.content = previous; };
+  }, [description]);
+  return <Helmet>
+    <title>{title + ' | MRCAS Bazaar'}</title>
+    {!shellNoIndex && <meta name="robots" content="noindex, nofollow" />}
+  </Helmet>;
+}
+
 export function Private({children}) {
+  const {pathname} = useLocation();
+  const [title, description] = ({
+    cart: ['Your cart', 'Review items and delivery details for cash on delivery.'],
+    checkout: ['Delivery details', 'Check your delivery details and preview the payable amount.'],
+    account: ['Your account', 'Review your private account and activity.'],
+    wishlist: ['Your wishlist', 'Review your saved items.'],
+    'order-confirmation': ['Order details', 'Review your private order details.'],
+  })[pathname.split('/')[1].toLowerCase()] || ['Account', 'Private customer area.'];
+  return <>
+    <PrivateMetadata title={title} description={description}/>
+    <SessionGate>{children}</SessionGate>
+  </>;
+}
+
+function SessionGate({children}) {
   const {ready,user,sessionError,reload}=useStore();
   const location=useLocation();
   if(!ready) return <p role="status" className="p-10">Checking your session...</p>;
@@ -32,6 +66,8 @@ export default function AuthPage({register=false}) {
     catch(err){setBusy(false);setError(err.message)}
   }
   return <div className="mx-auto max-w-lg px-4 py-12 sm:py-20">
+    <PrivateMetadata title={register ? 'Create an account' : 'Sign in'}
+      description={register ? 'Register to save items and manage your account.' : 'Sign in to manage your cart and saved items.'}/>
     <form className="bg-white rounded-2xl border border-sand shadow-panel p-6 sm:p-10 space-y-5" onSubmit={submit}>
       <p className="eyebrow">MRCAS Bazaar</p>
       <h1 className="font-semibold">{register?'Create an account':'Welcome back'}</h1>
@@ -40,7 +76,7 @@ export default function AuthPage({register=false}) {
       <div><label htmlFor="password" className="market-label">Password</label>
         <div className="relative"><input id="password" className="market-field !pr-12" name="password" required
           type={visible?'text':'password'} autoComplete={register?'new-password':'current-password'} minLength={12} maxLength={128}/>
-          <button type="button" className="absolute right-0 inset-y-0 px-3" onClick={()=>setVisible(!visible)}
+          <button type="button" className="absolute right-0 inset-y-0 px-3 focus-visible:ring-2 focus-visible:ring-midnight" onClick={()=>setVisible(!visible)}
             aria-label={visible?'Hide password':'Show password'}>{visible?<EyeOff size={19}/>:<Eye size={19}/>}</button>
         </div><p className="mt-2 text-xs">Use at least 12 characters.</p>
       </div>
