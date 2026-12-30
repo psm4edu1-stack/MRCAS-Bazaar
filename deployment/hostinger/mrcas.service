@@ -1,0 +1,20 @@
+[Unit]
+Description=MRCAS Bazaar protected preview
+After=network-online.target postgresql.service
+Requires=postgresql.service
+[Service]
+User=bazaar_api
+WorkingDirectory=/opt/mrcas/current/server
+EnvironmentFile=/etc/mrcas/api.env
+ExecStart=/usr/local/bin/node src/server.js
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+LimitCORE=0
+[Install]
+WantedBy=multi-user.target

@@ -5,11 +5,14 @@ import {env} from '../config/env.js';
 function configuredPool(){
   if(env.NODE_ENV==='test'||process.env.MARKET_POSTGRES!=='true') return null;
   const connectionString=process.env.MARKET_DATABASE_URL;
-  if(!connectionString || !/^postgres(ql)?:$/.test(new URL(connectionString).protocol) ||
-     new URL(connectionString).search || !env.isSupabaseConfigured)
+  if(!env.vpsPeer && (!connectionString || !/^postgres(ql)?:$/.test(new URL(connectionString).protocol) ||
+     new URL(connectionString).search || !env.isSupabaseConfigured))
     throw Error('A dedicated PostgreSQL connection and Supabase catalogue are required.');
-  const db=new pg.Pool({connectionString,max:6,connectionTimeoutMillis:6000,idleTimeoutMillis:15000,
-    statement_timeout:10000,ssl:{rejectUnauthorized:true,ca:process.env.MARKET_CA_PEM?.replace(/\\n/g,'\n')}});
+  const endpoint=env.vpsPeer
+    ? {host:'/var/run/postgresql',port:5432,database:'mrcas_stage',user:'bazaar_api',ssl:false}
+    : {connectionString,ssl:{rejectUnauthorized:true,ca:process.env.MARKET_CA_PEM?.replace(/\\n/g,'\n')}};
+  const db=new pg.Pool({...endpoint,max:6,connectionTimeoutMillis:6000,idleTimeoutMillis:15000,
+    statement_timeout:10000});
   db.on('error',()=>console.error('PostgreSQL connection interrupted.'));
   return db;
 }

@@ -1,0 +1,7 @@
+[Unit]
+Description=Back up the restricted Bazaar database
+After=postgresql.service
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/mrcas/current/deployment/hostinger/backup.sh backup
+UMask=0077

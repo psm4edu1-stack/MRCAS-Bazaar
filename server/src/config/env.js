@@ -102,31 +102,36 @@ if (isProduction) {
   if (raw.PAYMENT_MODE!=='cod' || process.env.COD_CHECKOUT_ENABLED!=='false' ||
       process.env.ALLOW_COD_CANCELLATION!==undefined) blocked('Invalid COD release settings.');
 
-  // Validate before importing postgres.js so malformed URLs never reach error logs.
-  const connection = process.env.MARKET_DATABASE_URL;
-  if (!connection || !URL.canParse(connection) || /[?#\s\\]/.test(connection)) blocked('Invalid MARKET_DATABASE_URL.');
-  const db = new URL(connection);
-  if (!['postgres:', 'postgresql:'].includes(db.protocol) || !db.hostname || !db.username ||
-      !db.password || !/^\/[^/]+$/.test(db.pathname) || db.port === '0') blocked('Invalid MARKET_DATABASE_URL.');
-  if (/\.pooler\.supabase\.com\.?$/i.test(db.hostname)) {
-    // A shared session pooler routes by login suffix. The backup role is never an API account.
-    try{
-      const pem=process.env.MARKET_CA_PEM?.replace(/\\n/g,'\n');
-      if(!pem || pem.includes('PRIVATE KEY') || !new X509Certificate(pem).ca)throw Error();
-    }catch{blocked('Invalid MARKET_CA_PEM.')}
-    const project = /^https:\/\/([a-z0-9]{20})\.supabase\.co$/.exec(raw.SUPABASE_URL)?.[1];
-    let login;
-    try {
-      login = decodeURIComponent(db.username);
-      decodeURIComponent(db.password);
-    } catch {
-      blocked('Invalid credential encoding in MARKET_DATABASE_URL.');
-    }
-    const [role, suffix, ...extra] = login.split('.');
-    if (!project || suffix !== project || extra.length || !role || /\s/.test(role) ||
-        /^(postgres|supabase_admin|service_role|anon|authenticated)$/i.test(role) ||
-        db.port !== '5432' || db.pathname !== '/postgres' || db.hostname.endsWith('.')) {
-      blocked('Invalid Supabase session pooler settings in MARKET_DATABASE_URL.');
+  if(process.env.MRCAS_VPS_PEER==='true'){
+    if(process.env.RENDER==='true'||process.env.MARKET_DATABASE_URL||process.env.PORT!=='5050'||
+       process.env.CORS_ORIGIN.includes('<'))blocked('Invalid VPS configuration.');
+  }else{
+    // Validate before importing postgres.js so malformed URLs never reach error logs.
+    const connection = process.env.MARKET_DATABASE_URL;
+    if (!connection || !URL.canParse(connection) || /[?#\s\\]/.test(connection)) blocked('Invalid MARKET_DATABASE_URL.');
+    const db = new URL(connection);
+    if (!['postgres:', 'postgresql:'].includes(db.protocol) || !db.hostname || !db.username ||
+        !db.password || !/^\/[^/]+$/.test(db.pathname) || db.port === '0') blocked('Invalid MARKET_DATABASE_URL.');
+    if (/\.pooler\.supabase\.com\.?$/i.test(db.hostname)) {
+      // A shared session pooler routes by login suffix. The backup role is never an API account.
+      try{
+        const pem=process.env.MARKET_CA_PEM?.replace(/\\n/g,'\n');
+        if(!pem || pem.includes('PRIVATE KEY') || !new X509Certificate(pem).ca)throw Error();
+      }catch{blocked('Invalid MARKET_CA_PEM.')}
+      const project = /^https:\/\/([a-z0-9]{20})\.supabase\.co$/.exec(raw.SUPABASE_URL)?.[1];
+      let login;
+      try {
+        login = decodeURIComponent(db.username);
+        decodeURIComponent(db.password);
+      } catch {
+        blocked('Invalid credential encoding in MARKET_DATABASE_URL.');
+      }
+      const [role, suffix, ...extra] = login.split('.');
+      if (!project || suffix !== project || extra.length || !role || /\s/.test(role) ||
+          /^(postgres|supabase_admin|service_role|anon|authenticated)$/i.test(role) ||
+          db.port !== '5432' || db.pathname !== '/postgres' || db.hostname.endsWith('.')) {
+        blocked('Invalid Supabase session pooler settings in MARKET_DATABASE_URL.');
+      }
     }
   }
 }
@@ -150,6 +155,7 @@ export const env = {
   ...raw,
   stagingAdmin, localMarket,
   isProduction,
+  vpsPeer:isProduction && process.env.MRCAS_VPS_PEER==='true',
   allowDemo,
   isSupabaseConfigured,
   purchasesDisabled: raw.DISABLE_PURCHASES === 'true' || (isProduction && process.env.DISABLE_PURCHASES === undefined),

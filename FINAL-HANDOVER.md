@@ -51,3 +51,7 @@ All 44 errors are genuine native restore failures. The evidence identifies no in
 4. Obtain approval for protected Render and both Vercel previews. Verify 200 health, CORS rejections, same-origin cookies, TLS, Auth, email, Storage and disabled writes. Then obtain separate staging-only approval for isolated COD lifecycle, stock and cancellation, service overlap, moderation and rollback tests.
 5. Obtain production approval with writes disabled. Confirm exact rollback IDs and database compatibility first. Smoke-test the customer and admin revision. Require explicit activation approval and final college launch sign-off.
 6. On failure close writes and ingress, restore previously verified Render and Vercel revisions and corresponding secret references. Reconfirm last known customer deployment dpl_BnCjWuR1pUcvDmsUHKQGgZE6Hwfj before use. Recheck health, sessions, inventory and disabled writes. Never reverse database changes or restore over the source without an approved data reconciliation plan.
+
+## Optional VPS hold
+
+[Hostinger commands](HOSTINGER-DEPLOYMENT.md) are for a separate, approved read-only staging rehearsal only. Vercel, Render and Supabase remain primary. Confirm hosting, recovery, private source visibility, operator IP and DNS before any provisioning. The disposable PG17 migration, rollback, tamper detection, native dump and separate restore passed locally. Shell syntax passed. Ubuntu provisioning, firewall, TLS, encrypted timer jobs and live admin creation remain unexecuted.

@@ -40,7 +40,7 @@ export async function startServer() {
       market();
     }
     if (closing) return;
-    const host = env.isProduction ? '0.0.0.0' : env.stagingAdmin || env.localMarket ? '127.0.0.1' : undefined;
+    const host = env.vpsPeer ? '127.0.0.1' : env.isProduction ? '0.0.0.0' : env.stagingAdmin || env.localMarket ? '127.0.0.1' : undefined;
     server = createServer(app);
     server.listen(env.PORT, host);
     await once(server, 'listening');

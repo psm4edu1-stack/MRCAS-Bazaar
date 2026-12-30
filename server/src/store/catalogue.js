@@ -19,6 +19,13 @@ const columns = {
 for (const key of 'id name slug price sku material dimensions weight colours sizes status subcategory'.split(' ')) columns[key] = key;
 
 async function rows(table, select, published, includeDeleted = false) {
+  if(env.vpsPeer && ['products','categories','makers'].includes(table)){
+    const items=(await pool.query('SELECT payload FROM bazaar.source_'+table+" ORDER BY payload->>'id'")).rows.map(r=>r.payload);
+    if(table!=='products')return items;
+    const media=(await pool.query('SELECT payload FROM bazaar.source_product_media')).rows.map(r=>r.payload);
+    return items.filter(p=>includeDeleted||(!p.deleted_at&&(!published||p.status==='active')))
+      .map(p=>({...p,product_media:media.filter(m=>m.product_id===p.id)}));
+  }
   const result = [];
   for (;;) {
     let query = db.from(table).select(select).order('id').range(result.length, result.length + 499);

@@ -51,6 +51,8 @@ if (env.isProduction) {
   app.post('/api/v1/custom-requests', (req, res) =>
     res.status(503).json({ success: false, message: 'Operation unavailable.' }));
 }
+if(env.vpsPeer)app.use((req,res,next)=>['GET','HEAD'].includes(req.method)
+  ? next() : res.status(503).json({message:'Read-only preview.'}));
 if(!env.stagingAdmin)app.use('/api/v1/payments',apiLimiter,payments);
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));

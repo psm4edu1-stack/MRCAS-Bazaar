@@ -1,0 +1,7 @@
+[Unit]
+Description=Nightly encrypted Bazaar database backup
+[Timer]
+OnCalendar=*-*-* 02:10:00 UTC
+Persistent=true
+[Install]
+WantedBy=timers.target
