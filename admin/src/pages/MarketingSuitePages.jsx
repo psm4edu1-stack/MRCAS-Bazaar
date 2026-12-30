@@ -520,82 +520,56 @@ export function CouponsAdminPage() {
   );
 }
 
-export function ReviewsAdminPage() {
-  const { showToast } = useToast();
-  const [reviews, setReviews] = useState([]);
-
-  useEffect(() => {
-    adminRequest('/admin/reviews')
-      .then((res) => setReviews(res.reviews || []))
-      .catch((err) => showToast(err.message, 'error'));
-  }, []);
-
-  const toggleApprove = async (rev) => {
-    try {
-      const res = await adminRequest(`/admin/reviews/${rev.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ approved: !rev.approved }),
-      });
-      setReviews((prev) => prev.map((r) => (r.id === rev.id ? res.review : r)));
-      showToast(res.review.approved ? 'Review approved' : 'Review hidden');
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
-  };
-
-  const removeReview = async (id) => {
-    try {
-      await adminRequest(`/admin/reviews/${id}`, { method: 'DELETE' });
-      setReviews((prev) => prev.filter((r) => r.id !== id));
-      showToast('Review deleted');
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
-  };
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-navy-950">Review Moderation</h1>
-        <p className="text-sm text-slate-600 mt-0.5">
-          Approve verified customer feedback before displaying it on product pages.
-        </p>
-      </div>
-      <div className="space-y-3">
-        {reviews.map((rev) => (
-          <div
-            key={rev.id}
-            className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4"
-          >
-            <div className="space-y-1 max-w-2xl">
-              <p className="font-bold text-sm text-navy-950">
-                {rev.reviewerName} &bull; {rev.rating}/5 Stars
-              </p>
-              <p className="text-sm text-slate-600">&ldquo;{rev.text}&rdquo;</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => toggleApprove(rev)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border ${
-                  rev.approved
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                    : 'bg-amber-50 text-amber-800 border-amber-200'
-                }`}
-              >
-                {rev.approved ? 'Approved' : 'Pending Approval'}
-              </button>
-              <button
-                type="button"
-                onClick={() => removeReview(rev.id)}
-                className="p-2 text-slate-400 hover:text-rose-600"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
+export function ReviewsAdminPage(){
+  const [list,setList]=useState([]);
+  const [message,setMessage]=useState('Loading…');
+  const [search,setSearch]=useState(''),[product,setProduct]=useState('');
+  const [rating,setRating]=useState(''),[status,setStatus]=useState('');
+  const [busy,setBusy]=useState(false);
+  async function refresh(){
+    try{
+      const {reviews}=await adminRequest('/admin/reviews');
+      setList(reviews);setMessage('');
+    }catch(e){setMessage(e.message)}
+  }
+  useEffect(()=>{refresh()},[]);
+  async function decide(row,next){
+    const reason=window.prompt('Record the moderation reason. Never hide feedback solely for a low rating.');
+    if(!reason?.trim())return;
+    setBusy(true);
+    try{
+      await adminRequest('/admin/reviews/'+row.id,{method:'PATCH',
+        body:JSON.stringify({reason,status:next,version:row.version})});
+      await refresh();
+    }catch(e){setMessage(e.message)}finally{setBusy(false)}
+  }
+  const matches=list.filter(r=>(!rating||String(r.rating)===rating)&&(!status||r.status===status)
+    &&(!product||product===r.product)&&[r.body,r.name,r.reviewer].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
+  return <section className="space-y-4">
+    <h1 className="text-2xl font-bold">Review Moderation</h1>
+    <p>Publish honest feedback regardless of rating. Hide privacy violations or abuse and record the reason.</p>
+    <div className="flex flex-wrap gap-3">
+      <input aria-label="Search reviews" placeholder="Product, reviewer or text" value={search} onChange={e=>setSearch(e.target.value)}/>
+      <select aria-label="Product" value={product} onChange={e=>setProduct(e.target.value)}>
+        <option value="">All products</option>
+        {[...new Map(list.map(r=>[r.product,r.name]))].map(([id,name])=><option key={id} value={id}>{name}</option>)}
+      </select>
+      <select aria-label="Rating" value={rating} onChange={e=>setRating(e.target.value)}>
+        <option value="">All ratings</option>{[1,2,3,4,5].map(n=><option key={n}>{n}</option>)}
+      </select>
+      <select aria-label="Status" value={status} onChange={e=>setStatus(e.target.value)}>
+        <option value="">All statuses</option>{['pending','published','hidden'].map(s=><option key={s}>{s}</option>)}
+      </select>
     </div>
-  );
+    <p role="status">{message||(!matches.length?'No matching reviews.':'')}</p>
+    {matches.map(r=><article key={r.id} className="p-4 bg-white rounded-lg break-words">
+      <strong>{r.name} · {r.rating}/5 ★ · {r.status}</strong>
+      <p>Reviewer {r.reviewer} · Verified Purchase</p><p>{r.body}</p>
+      {['published','hidden'].filter(s=>s!==r.status).map(s=><button key={s} disabled={busy} className="p-3 underline"
+        onClick={()=>decide(r,s)}>{s==='hidden'?'Hide':r.status==='hidden'?'Restore':'Approve and publish'}</button>)}
+      <details><summary>Moderation history ({r.history.length})</summary>
+        {r.history.map((h,i)=><p key={i}>{h.happened} · {h.actor} · {h.decision} · {h.reason}</p>)}
+      </details>
+    </article>)}
+  </section>;
 }

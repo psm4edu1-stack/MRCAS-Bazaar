@@ -1,3 +1,4 @@
+import {MyReviews} from './Reviews';
 import {useEffect,useState} from 'react';
 import {Link,useParams} from 'react-router-dom';
 import {useStore} from '../../context/StoreContext';
@@ -97,6 +98,7 @@ function Dashboard({user,preview}){
         {history && !history.orders.length && <p>No orders linked to this account. Opening a draft does not place an order.</p>}
         {history?.orders.map(o=><p key={o.orderNumber}><Link to={'/order-confirmation/'+encodeURIComponent(o.orderNumber)}>{o.orderNumber}</Link> &middot; {o.orderStatus} &middot; {formatINR(o.total)}</p>)}
       </section>
+      {!preview&&<MyReviews/>}
       <section><h2>My Bookings</h2>
         {history && !history.bookings.length && <p>No bookings saved.</p>}
         {history?.bookings.map(b=><BookingRow key={b.id} item={b} refresh={refresh}/>)}

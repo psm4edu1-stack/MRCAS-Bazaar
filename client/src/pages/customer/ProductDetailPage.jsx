@@ -1,3 +1,4 @@
+import Reviews from './Reviews';
 import {Guide,Price} from './Guide';
 import {listed} from '../../../../shopping.mjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -482,6 +483,7 @@ export default function ProductDetailPage() {
         </div>
       </section>
 
+      <Reviews key={product.id} product={product.id}/>
       {similarProducts.length > 0 && (
         <section className="pdp-similar" aria-labelledby="similar-heading">
           <div className="pdp-similar-head">

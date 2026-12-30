@@ -1,3 +1,4 @@
+import {published,summary} from './reviews.js';
 import {pool} from '../store/postgres.js';
 import {trackCodOrder} from '../store/codOrders.js';
 import {shopperSession} from './customer.routes.js';
@@ -76,13 +77,6 @@ const bookingSchema = z.object({
   customerName: z.string().trim().min(2).max(120),
   whatsappNumber: z.string().trim().min(10).max(20),
   notes: z.string().trim().max(1000).optional().default(''),
-});
-
-const reviewSchema = z.object({
-  productId: z.string().min(1),
-  reviewerName: z.string().trim().min(2).max(80),
-  rating: z.coerce.number().int().min(1).max(5),
-  text: z.string().trim().min(4).max(600),
 });
 
 function nextOrderNumber(orders) {
@@ -170,11 +164,7 @@ function publicProduct(product,store){
   return result;
 }
 
-function publicReview({ customerAuthId, shopperId, email, phone, whatsappNumber, ...review }) {
-  return review;
-}
-
-router.get('/storefront', withCatalogue, (req, res, next) => {
+router.get('/storefront', withCatalogue, summary, (req, res, next) => {
   const store = req.catalogue;
   const purchasesDisabled = isPurchasesDisabled();
   const submissionsDisabled = isSubmissionsDisabled();
@@ -192,7 +182,7 @@ router.get('/storefront', withCatalogue, (req, res, next) => {
     offers: store.offers.filter((o) => o.isActive),
     banners: store.banners.filter((b) => b.isActive),
     makers: store.makers.filter(approvedMaker).map(({id,name,photoUrl,department,bio,approved,consentGiven})=>({id,name,photoUrl,department,bio,approved,consentGiven})),
-    reviews: store.reviews.filter((r) => r.approved).map(publicReview),
+    reviews: req.ratings || [],
     blockedDates: store.blockedDates.map(({date})=>({date})),
     settings: {
       storeName: store.settings.storeName,
@@ -244,7 +234,7 @@ router.get('/products/:slug', withCatalogue, (req, res, next) => {
   if (!product) {
     return res.status(404).json({ success: false, message: 'Product not found.' });
   }
-  const reviews = store.reviews.filter((r) => r.productId === product.id && r.approved).map(publicReview);
+  const reviews = [];
   return res.json({ success: true, product: publicProduct(product,store), reviews });
 });
 
@@ -565,21 +555,7 @@ router.post('/bookings', blockSubmissions, shopperSession, (req,res,next)=>req.s
   return res.status(201).json({ success: true, booking: record });
 });
 
-router.post('/reviews', blockSubmissions, submissionLimiter, validate(reviewSchema), (req, res) => {
-  const store = getDemoStore();
-  const { productId, reviewerName, rating, text } = req.body;
-  const review = {
-    id: `rev-${Date.now()}`,
-    productId,
-    reviewerName,
-    rating,
-    text,
-    approved: false,
-    createdAt: new Date().toISOString(),
-  };
-  store.reviews.unshift(review);
-  saveDemoStore();
-  res.status(201).json({ success: true, review });
-});
+router.get('/reviews', (req,res,next)=>published(req,res).catch(next));
+router.post('/reviews', blockSubmissions, (req,res)=>res.status(403).json({message:'Use your purchase history.'}));
 
 export default router;

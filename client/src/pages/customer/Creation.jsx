@@ -6,7 +6,8 @@ import { useStore } from '../../context/StoreContext';
 import CardGallery from '../../components/shop/CardGallery';
 
 export default function Creation({ product: p, similar=false }) {
-  const { cart, addToCart, isWishlisted, toggleWishlist } = useStore();
+  const { cart, addToCart, isWishlisted, toggleWishlist, reviews } = useStore();
+  const score=reviews?.find(r=>r.product===String(p.id));
   const location = useLocation();
   const [saving, setSaving] = useState(false);
 
@@ -69,6 +70,7 @@ export default function Creation({ product: p, similar=false }) {
             {p.name}
           </Link>
         </h3>
+        {score&&<small>★ {score.average.toFixed(1)} ({score.count})</small>}
         <div className="card-price">
           <span className="price"><Price item={p}/></span>
         </div>

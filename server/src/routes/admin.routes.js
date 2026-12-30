@@ -1,3 +1,4 @@
+import {adminReviews} from './reviews.js';
 import {adminOrders,changeCod,recordWhatsAppOrder} from '../store/codOrders.js';
 import {approvedPolicy} from '../store/delivery.js';
 import {pool,schedule,transaction} from '../store/postgres.js';
@@ -35,7 +36,6 @@ import {
   offerCreateSchema,
   offerUpdateSchema,
   paymentUpdateSchema,
-  reviewUpdateSchema,
   servicePriceUpdateSchema,
   serviceSchema,
   serviceId,
@@ -955,28 +955,7 @@ router.patch('/coupons/:id', requireRole(...PERMISSIONS.MANAGE_COUPONS), validat
   return res.json({ success: true, coupon: cpn });
 });
 
-router.get('/reviews', requireRole(...PERMISSIONS.MODERATE_REVIEWS), (req, res) => {
-  const store = getDemoStore();
-  res.json({ success: true, reviews: store.reviews });
-});
-
-router.patch('/reviews/:id', requireRole(...PERMISSIONS.MODERATE_REVIEWS), validate(reviewUpdateSchema), (req, res) => {
-  const store = getDemoStore();
-  const rev = store.reviews.find((r) => r.id === req.params.id);
-  if (!rev) return res.status(404).json({ success: false, message: 'Review not found.' });
-  if (req.body.approved !== undefined) rev.approved = Boolean(req.body.approved);
-  saveDemoStore();
-  return res.json({ success: true, review: rev });
-});
-
-router.delete('/reviews/:id', requireRole(...PERMISSIONS.MODERATE_REVIEWS), (req, res) => {
-  const store = getDemoStore();
-  const idx = store.reviews.findIndex((r) => r.id === req.params.id);
-  if (idx === -1) return res.status(404).json({ success: false, message: 'Review not found.' });
-  store.reviews.splice(idx, 1);
-  saveDemoStore();
-  return res.json({ success: true });
-});
+adminReviews(router,requireRole(...PERMISSIONS.MODERATE_REVIEWS),handler);
 
 router.get(
   '/customers',

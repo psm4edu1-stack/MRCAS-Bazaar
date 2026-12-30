@@ -1,0 +1,10 @@
+.review-box {margin:1.5rem auto;max-width:72rem;padding:1rem;overflow-wrap:anywhere}
+.review-box article {border-top:1px solid #e7dfdc;padding:1rem 0}
+.review-box h2 {font:600 1.5rem Georgia,serif;margin-bottom:1rem}
+.review-box textarea {display:block;width:100%;border:1px solid #947c80;border-radius:6px;padding:.5rem}
+.review-box button,.review-box select {min-height:44px;padding:.5rem;margin:.25rem;border:1px solid #947c80;border-radius:6px}
+.review-box button:disabled {opacity:.6}
+.review-box .rating-stars button {border:0;min-width:40px;padding:0;margin:0}
+.review-box .rating-stars {display:block;font-size:1.5rem;color:#a16a00}
+.review-box meter {width:min(60%,14rem)}
+.review-box a {text-decoration:underline}

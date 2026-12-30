@@ -1,3 +1,4 @@
+import {customerReviews} from './reviews.js';
 import {publicShopper} from '../store/shopperIdentity.js';
 import {Router} from 'express';
 import {randomUUID} from 'node:crypto';
@@ -74,6 +75,7 @@ export async function appointment(id,owner,fields,create=false,db=pool,actor=own
 export function cloudCustomer(schemas,cod=null){
   const r=Router();
   r.use((req,res,next)=>req.shopper?next():res.status(401).json({message:'Sign in to continue.'}));
+  customerReviews(r,handler);
   // The application mounts this router without a writer. Preview flags alone cannot enable ordering.
   const enabled=()=>cod?.enabled===true&&!isPurchasesDisabled()&&!isSubmissionsDisabled();
   r.get('/checkout',handler(async(req,res)=>{
