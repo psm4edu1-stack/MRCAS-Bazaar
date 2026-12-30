@@ -25,26 +25,47 @@ try{
   const page=await browser.newPage({viewport:{width:390,height:844}});
   page.setDefaultTimeout(9000);
   await page.route('**/*',route=>route.request().url().startsWith(url+'/')?route.continue():route.abort());
-  const email=randomBytes(8).toString('hex')+'@example.invalid';
+  const mobile='9876543210';
   const field=name=>page.locator('input[name="'+name+'"]').first();
   const click=name=>page.getByRole('button',{name,exact:true}).first().click();
   page.on('response',r=>{if(r.url().includes('/api/')&&r.status()>=400)console.log('API response',r.status())});
   for(const register of [true,false]){
     await page.goto(url+(register?'/register':'/login'));
-    await field('email').fill(email);
+    await field('mobile').fill(mobile);
+    if(register){
+      await field('fullName').fill('Test Shopper');
+      await field('confirmPassword').fill(password);
+      await field('consent').check();
+    }
     await field('password').fill(password);
     await click(register?'Create account':'Sign in');
-    await page.waitForURL(url+'/account');
+    await page.waitForURL(url+(register?'/account':'/cart'));
+    if(!register)await page.goto(url+'/account');
     await field('name').waitFor();
     if(register){
       await field('name').fill('Synthetic Shopper');
       await field('phone').fill('9876543210');
-      const saved=page.waitForResponse(r=>r.url().includes('/api/')&&['PATCH','PUT'].includes(r.request().method()));
+      const saved=page.waitForResponse(r=>r.url().endsWith('/customer/profile')&&r.request().method()==='POST');
       await click('Save profile');
       assert.ok((await saved).ok());
     }else assert.equal(await field('name').inputValue(),'Synthetic Shopper');
+    const apiRoot=url+'/api/v1/customer/';
+    if(register){
+      const product=state.products.find(p=>p.status==='active'&&p.stockQty>0);
+      assert.ok(product,'Fixture needs available product');
+      for(const path of ['cart','wishlist']){
+        const res=await page.request.post(apiRoot+path,{headers:{'X-MRCAS':'shop'},data:{productId:product.id}});
+        assert.equal(res.status(),200);
+      }
+    }else{
+      const snapshot=await (await page.request.get(apiRoot+'session')).json();
+      assert.equal(snapshot.cart.length,1);
+      assert.equal(snapshot.wishlist.length,1);
+      assert.equal(snapshot.otpEnabled,false);
+    }
     await click('Log out');
     await page.waitForURL(url+'/');
+    await page.setViewportSize({width:1366,height:768});
     await page.goto(url+'/cart');
     await page.waitForURL(url+'/login');
     console.log(register?'Registration, profile and logout passed':'Login, saved profile and cart protection passed');

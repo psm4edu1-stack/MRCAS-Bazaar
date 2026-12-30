@@ -2,8 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { afterEach, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import app from '../src/app.js';
-const claims = { sub:'admin', session_id:'fixture', exp:Math.floor(Date.now()/1000)+3600 };
-const sessionHeader = 'Bearer mock.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.mock';
+import {adminSessions} from '../src/store/adminSessions.js';
+import {beforeEach} from 'vitest';
+const adminId='00000000-0000-4000-8000-000000000001';
+const claims={sub:adminId,session_id:'00000000-0000-4000-8000-000000000002',role:'authenticated',aud:'authenticated',exp:Math.floor(Date.now()/1000)+3600};
+const session={access_token:'mock.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.mock',refresh_token:'fixture'};
+let sessionHeader;
+beforeEach(()=>{sessionHeader='Bearer '+adminSessions.issue(session,adminId)});
 
 const { demo, rpc, audit, records } = vi.hoisted(() => ({
   demo: vi.fn(() => { throw Error('Unexpected demo store access'); }),
@@ -31,38 +36,61 @@ vi.mock('../src/store/demoStore.js', () => ({
 }));
 vi.mock('../src/config/supabase.js', () => ({
   supabasePublic:{ auth:{ getUser:async () => ({ data:{user:{id:'admin'}} }) } },
+  isolatedAdminAuth:()=>({
+    signInWithPassword:async()=>({data:{session,user:{id:adminId}}}),
+    refreshSession:async()=>revoked?{error:true}:{data:{session}},
+    getUser:async()=>({data:{user:{id:adminId}}}),
+  }),
   supabaseAdmin:{
     storage:{ from:() => ({}) },
     auth:{admin:{signOut:async (token,scope) => {
-      if ('Bearer '+token !== sessionHeader || scope !== 'local') return {error:true};
+      if (token !== session.access_token || scope !== 'local') return {error:true};
       revoked = true;
       return {error:null};
     }}},
-    rpc(name,args) {
-      if (name !== 'admin_session_active') return rpc(name,args);
-      return {data:!revoked && args.user_uuid === 'admin' && args.session_uuid === 'fixture'};
-    },
+    rpc,
     from(table) {
       if (table === 'audit_logs') return { insert:audit };
       return {
         select(){return this}, eq(){return this}, is(){return this}, order(){return this},
         range(){return this}, then(resolve){resolve(records(table))},
-        single:async () => ({data:{ id:'admin', is_active:true, role:'super_admin' }}),
+        single:async () => ({data:{ id:adminId, is_active:active, role:'super_admin' }}),
       };
     },
   },
 }));
 
+let active=true;
 let revoked = false;
-it('rejects a signed token after Supabase session removal', async () => {
+it('exchanges a password for a handle and immediately rechecks administrator status',async()=>{
+  const root='/api/v1/admin/auth/';
+  const {body}=await request(app).post(root+'login').send({email:'admin@example.invalid',password:randomUUID()}).expect(200);
+  expect(body.token).toMatch(/^[a-f0-9]{64}$/);
+  expect(JSON.stringify(body)).not.toContain(session.access_token);
+  expect(JSON.stringify(body)).not.toContain(session.refresh_token);
+  const auth={Authorization:'Bearer '+body.token};
+  await request(app).get(root+'me').set(auth).expect(200);
+  await request(app).get(root+'me').set('Authorization','Bearer '+session.access_token).expect(401);
+  active=false;
+  await request(app).get(root+'me').set(auth).expect(403);
+  active=true;
+  await request(app).get(root+'me').set(auth).expect(401);
+});
+it('rejects remote revocation before checking admin privileges',async()=>{
+  revoked=true;
+  await request(app).get('/api/v1/admin/auth/me').set('Authorization',sessionHeader).expect(401);
+});
+it('rejects a handle after local and provider logout', async () => {
   const auth = { Authorization:sessionHeader };
   const root = '/api/v1/admin/auth/';
   await request(app).get(root+'me').set(auth).expect(200);
   await request(app).post(root+'logout').set(auth).expect(200);
+  expect(revoked).toBe(true);
   await request(app).get(root+'me').set(auth).expect(401);
 });
 
 afterEach(() => {
+  active=true;
   revoked = false;
   expect(demo).not.toHaveBeenCalled();
   vi.clearAllMocks();
@@ -96,7 +124,7 @@ it('audits product saves in PostgreSQL', async () => {
     .set('Authorization',sessionHeader).send({name:'New draft'}).expect(201);
   expect(rpc).toHaveBeenCalledWith('save_catalogue_product',expect.any(Object));
   expect(audit).toHaveBeenCalledWith(expect.objectContaining({
-    action:'PRODUCT_CREATED', entity_id:body.product.id, admin_id:'admin',
+    action:'PRODUCT_CREATED', entity_id:body.product.id, admin_id:adminId,
   }));
 });
 

@@ -509,7 +509,7 @@ router.get(
   '/orders/export/csv',
   requireRole(...PERMISSIONS.EXPORT_FINANCIAL_CSV),
   handler(async(req,res)=>{
-    const store=pool?{orders:await adminOrders(pool,req.admin.role)}:getDemoStore();
+    const store=pool?{orders:await adminOrders(pool,req.admin.role,null,isPurchasesDisabled())}:getDemoStore();
     const header = [
       'Order Number',
       'Date',

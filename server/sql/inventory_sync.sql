@@ -137,15 +137,7 @@ BEGIN
 END;
 $$;
 
-ALTER FUNCTION bazaar.sync_inventory_metadata(
-  text, text, integer, numeric, boolean, numeric, date, date, text, text, timestamptz, text[], text[]
-) OWNER TO bazaar_owner;
-
-ALTER FUNCTION bazaar.set_inventory_physical_stock(text, integer)
-  OWNER TO bazaar_owner;
-
-REVOKE CREATE ON SCHEMA bazaar FROM bazaar_owner;
-
+-- Set ACLs as creator before transferring to the non-inherited definer.
 REVOKE ALL ON FUNCTION bazaar.sync_inventory_metadata(
   text, text, integer, numeric, boolean, numeric, date, date, text, text, timestamptz, text[], text[]
 ) FROM PUBLIC, bazaar_runtime, bazaar_admin_stock;
@@ -159,3 +151,12 @@ GRANT EXECUTE ON FUNCTION bazaar.sync_inventory_metadata(
 
 GRANT EXECUTE ON FUNCTION bazaar.set_inventory_physical_stock(text, integer)
   TO bazaar_admin_stock;
+
+ALTER FUNCTION bazaar.sync_inventory_metadata(
+  text, text, integer, numeric, boolean, numeric, date, date, text, text, timestamptz, text[], text[]
+) OWNER TO bazaar_owner;
+
+ALTER FUNCTION bazaar.set_inventory_physical_stock(text, integer)
+  OWNER TO bazaar_owner;
+
+REVOKE CREATE ON SCHEMA bazaar FROM bazaar_owner;

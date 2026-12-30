@@ -17,9 +17,11 @@ export const supabaseAdmin = env.isSupabaseConfigured
   ? createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, clientOptions)
   : null;
 
-/**
- * Public anon Supabase client — used to verify incoming Bearer JWT tokens via auth.getUser().
- */
+// Never share a refresh lock or signed-in SDK state across administrators.
+export function isolatedAdminAuth() {
+  return createClient(env.SUPABASE_URL,env.SUPABASE_ANON_KEY,clientOptions).auth;
+}
+
 export const supabasePublic = env.isSupabaseConfigured
   ? createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, clientOptions)
   : null;

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { getHealth } from '../controllers/health.controller.js';
 import { env } from '../config/env.js';
 import { supabaseAdmin } from '../config/supabase.js';
+import { runtimeProbe } from '../store/runtimeProbe.js';
 import { pool } from '../store/postgres.js';
 
 const router = Router();
@@ -25,12 +26,14 @@ async function checkPrivateSchema(signal) {
   client.once('error', discard);
   signal.addEventListener('abort', discard, { once: true });
   try {
+    const {rows}=await client.query(runtimeProbe);
+    if(released || rows[0]?.restricted!==true)return false;
     await client.query(`SELECT s.id, t.digest, i.stock, c.qty, a.service, d.shopper,
-        p.shopper, w.product, b.date, y.data
+        p.shopper, w.product, b.date, y.data, o.items, o.status, o.collected_at, f.approved, f.active
       FROM bazaar.shoppers s, bazaar.sessions t, bazaar.inventory i,
            bazaar.cart_lines c, bazaar.appointments a, bazaar.design_requests d,
            bazaar.shopper_profiles p, bazaar.wishes w, bazaar.unavailable_dates b,
-           bazaar.styling y LIMIT 0`);
+           bazaar.styling y, bazaar.cod_orders o, bazaar.delivery_draft f LIMIT 0`);
     return !released;
   } finally {
     signal.removeEventListener('abort', discard);

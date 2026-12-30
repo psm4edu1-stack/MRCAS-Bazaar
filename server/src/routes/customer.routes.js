@@ -1,3 +1,4 @@
+import {mobileKey,contactEmail,publicShopper} from '../store/shopperIdentity.js';
 import {pool,transaction} from '../store/postgres.js';
 import {cloudCustomer,cloudSnapshot} from './cloudCustomer.js';
 import accountRoutes from './account.routes.js';
@@ -22,10 +23,10 @@ const run = handler => (req,res,next) => Promise.resolve(handler(req,res)).catch
 const reject = (res,message,status=400) => res.status(status).json({message});
 const normalizeIndianPhone = raw => {
   const digits = String(raw || '').replace(/[\s-]/g, '').replace(/^\+91/, '');
-  return /^[6-9]\d{9}$/.test(digits) ? { digits, e164: '+91' + digits, key: `phone.${digits}@mobile.mrcas.invalid` } : null;
+  return /^[6-9]\d{9}$/.test(digits) ? { digits, e164: '+91' + digits, key: mobileKey(digits) } : null;
 };
 const emailCredentials = z.object({
-  email:z.string().trim().toLowerCase().max(254).email(),
+  email:z.string().trim().toLowerCase().max(254).email().refine(contactEmail),
   password:z.string().min(12).max(128),
 }).strict();
 const mobileLoginCredentials = z.object({
@@ -64,7 +65,7 @@ function snapshot(user) {
   if (!user) return {user:null,cart:[],wishlist:[],bookings:[]};
   const db=market();
   const profile=db.prepare('SELECT name,phone FROM shopper_profiles WHERE shopper=?').get(user.id);
-  return {user:{...user,...profile},
+  return {user:publicShopper(user,profile),
     cart:db.prepare('SELECT id AS cartKey,product AS productId,qty,options FROM cart_lines WHERE shopper=?').all(user.id)
       .map(({options,...line})=>({...line,...JSON.parse(options)})),
     wishlist:db.prepare('SELECT product FROM wishes WHERE shopper=?').all(user.id).map(row=>row.product),

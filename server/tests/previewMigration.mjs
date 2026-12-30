@@ -12,7 +12,7 @@ export async function testMigration(db){
     CREATE SCHEMA auth;
     CREATE TABLE auth.users(id int PRIMARY KEY);
     INSERT INTO auth.users VALUES(1);
-    CREATE TABLE auth.sessions(id uuid,user_id uuid,not_after timestamptz);
+    CREATE TABLE auth.sessions(id uuid,user_id uuid,not_after timestamptz,private_fixture text);
     INSERT INTO auth.sessions VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002',NULL);
     CREATE TABLE storage.buckets(id text,public boolean);
     INSERT INTO storage.buckets VALUES('custom-references',false),('product-media',true),('site-assets',true);
@@ -29,7 +29,11 @@ export async function testMigration(db){
   `);
   for(let i=0;i<13;i++)await db.query('CREATE TABLE public.fixture_'+i+'(id int)');
   const sql=candidate();
-  await db.query(sql);
+  const warnings=[];
+  const capture=n=>{if(n.severity==='WARNING')warnings.push(n.code)};
+  db.on('notice',capture);
+  try{await db.query(sql)}finally{db.off('notice',capture)}
+  assert.deepEqual(warnings,[]);
   const empty=await db.query("SELECT to_regnamespace('bazaar') IS NULL AND NOT EXISTS(SELECT FROM pg_roles WHERE left(rolname,7)='bazaar_') ok");
   assert(empty.rows[0].ok);
   await db.query(sql.replace(/ROLLBACK;$/,'COMMIT;'));
@@ -47,17 +51,20 @@ export async function testMigration(db){
     'SELECT delivery FROM bazaar.cod_orders','DELETE FROM bazaar.appointments',
     'SELECT * FROM bazaar.payment_orders','SELECT * FROM auth.sessions'])
       await assert.rejects(db.query(statement),{code:'42501'});
-  const check="SELECT public.admin_session_active('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002') ok";
-  for (const role of ['anon','authenticated']){
-    await db.query('RESET ROLE; SET ROLE '+role);
-    await assert.rejects(db.query(check),{code:'42501'});
-  }
-  await db.query('RESET ROLE; SET ROLE service_role');
-  assert.equal((await db.query(check)).rows[0].ok,true);
-  await db.query('RESET ROLE; DELETE FROM auth.sessions; SET ROLE service_role');
-  assert.equal((await db.query(check)).rows[0].ok,false);
   await db.query('RESET ROLE');
+  assert.equal((await db.query("SELECT to_regprocedure('public.admin_session_active(uuid,uuid)') IS NULL AS absent")).rows[0].absent,true);
   if(process.env.NODE_ENV==='test'){
+    const {runtimeProbe}=await import('../src/store/runtimeProbe.js');
+    await db.query('BEGIN');
+    try{
+      await db.query('CREATE ROLE bazaar_api_stage LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 6');
+      await db.query('GRANT bazaar_runtime TO bazaar_api_stage WITH INHERIT TRUE, SET FALSE, ADMIN FALSE');
+      await db.query('SET SESSION AUTHORIZATION bazaar_api_stage');
+      assert.equal((await db.query(runtimeProbe)).rows[0].restricted,true);
+      await db.query('RESET SESSION AUTHORIZATION; GRANT UPDATE ON bazaar.inventory TO bazaar_api_stage; SET SESSION AUTHORIZATION bazaar_api_stage');
+      assert.equal((await db.query(runtimeProbe)).rows[0].restricted,false);
+      console.log('Restricted login accepted and excess inventory permission rejected.');
+    }finally{await db.query('ROLLBACK')}
     // Exercise simultaneous purchases against the disposable local cluster only.
     const {default:pg}=await import('pg');
     const {randomUUID}=await import('node:crypto');
@@ -83,5 +90,5 @@ export async function testMigration(db){
       console.log('Concurrent COD last-stock and replay checks passed.');
     }finally{await clients.end()}
   }
-  console.log('Preview migration, rollback, sync, restricted access and session removal passed.');
+  console.log('Preview migration, rollback, sync, restricted access and managed access denial passed.');
 }

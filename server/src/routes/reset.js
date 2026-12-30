@@ -1,3 +1,4 @@
+import {contactEmail} from '../store/shopperIdentity.js';
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
@@ -13,7 +14,7 @@ const router = Router();
 const derive = promisify(scrypt);
 const digest = value => createHash('sha256').update(value).digest('hex');
 const lifetime = 15 * 60 * 1000;
-const email = z.string().trim().toLowerCase().max(254).email();
+const email = z.string().trim().toLowerCase().max(254).email().refine(contactEmail);
 const password = z.string().min(12).max(128);
 const reset = z.object({
   token: z.string().regex(/^[a-f0-9]{64}$/), password, confirmation: password,

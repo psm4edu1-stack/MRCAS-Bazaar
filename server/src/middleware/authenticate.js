@@ -1,24 +1,13 @@
+import { ALL_ADMIN_ROLES } from '../config/roles.js';
 import { env } from '../config/env.js';
-import { supabaseAdmin, supabasePublic } from '../config/supabase.js';
+import { supabaseAdmin, supabasePublic, isolatedAdminAuth } from '../config/supabase.js';
 import { getDemoStore } from '../store/demoStore.js';
 import { verifyDemoToken } from '../utils/demoToken.js';
 
-// Call only after Supabase has authenticated the JWT or issued it at login.
-export async function activeSession(token, userId) {
-  try {
-    const { session_id, sub, exp } = JSON.parse(Buffer.from(token.split('.')[1], 'base64url'));
-    if (sub !== userId || !session_id || !Number.isFinite(exp) || exp * 1000 <= Date.now()) return false;
-    const { data, error } = await supabaseAdmin.rpc('admin_session_active', {
-      session_uuid: session_id, user_uuid: userId,
-    });
-    return !error && data === true;
-  } catch {
-    return false;
-  }
-}
+import { adminSessions } from '../store/adminSessions.js';
 
 /**
- * Verifies the caller's authentication token (Supabase Auth JWT when configured,
+ * Verifies the caller's authentication token (opaque handle for Supabase Auth,
  * or server-signed Demo Admin token in presentation mode) and resolves the active
  * admin user and role strictly from the server-side store.
  */
@@ -36,8 +25,8 @@ export async function authenticateAdmin(req, res, next) {
 
     // Mode A: Live Supabase Auth
     if (env.isSupabaseConfigured && supabasePublic && supabaseAdmin) {
-      const { data: userData, error: authError } = await supabasePublic.auth.getUser(token);
-      if (authError || !userData?.user || !await activeSession(token, userData.user.id)) {
+      const session=await adminSessions.verify(token,isolatedAdminAuth());
+      if (!session) {
         return res.status(401).json({
           success: false,
           message: 'Invalid or expired Supabase authentication token.',
@@ -47,10 +36,11 @@ export async function authenticateAdmin(req, res, next) {
       const { data: adminRecord, error: adminError } = await supabaseAdmin
         .from('admin_users')
         .select('id, full_name, email, department, role, is_active')
-        .eq('id', userData.user.id)
+        .eq('id', session.id)
         .single();
 
-      if (adminError || !adminRecord || !adminRecord.is_active) {
+      if (adminError || !adminRecord || adminRecord.id!==session.id || !adminRecord.is_active || !ALL_ADMIN_ROLES.includes(adminRecord.role) || !session.valid()) {
+        session.revoke();
         return res.status(403).json({
           success: false,
           message: 'Access denied. Active administrator privileges are required.',
@@ -65,6 +55,7 @@ export async function authenticateAdmin(req, res, next) {
         role: adminRecord.role,
         isActive: adminRecord.is_active,
       };
+      req.adminSession=session;
       req.authMode = 'supabase';
       return next();
     }

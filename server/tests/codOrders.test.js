@@ -162,3 +162,21 @@ it('requires distinct fulfilment and COD collection permissions and never auto-c
   await expect(changeCod(pool,staff,id,'Cancelled',{allowCancellation:true})).rejects.toMatchObject({status:409});
   expect(await available()).toBe(1);
 });
+
+it('runs restricted order and export reads without private column access',async()=>{
+  const {adminOrders}=await import('../src/store/codOrders.js');
+  await db.exec('SET ROLE bazaar_runtime');
+  try{
+    await expect(query('SELECT delivery FROM bazaar.cod_orders')).rejects.toMatchObject({code:'42501'});
+    for(const role of ['super_admin','cdft_admin','accounts_admin']){
+      const orders=await adminOrders(pool,role,null,true);
+      expect(orders.length).toBeGreaterThan(0);
+      for(const row of orders){
+        expect(row.readOnly).toBe(true);
+        expect(row).not.toHaveProperty('phone');
+        expect(row).not.toHaveProperty('address');
+        expect(row).not.toHaveProperty('customerName');
+      }
+    }
+  }finally{await db.exec('RESET ROLE')}
+});

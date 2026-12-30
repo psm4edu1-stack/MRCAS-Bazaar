@@ -2,8 +2,13 @@ import { existsSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import request from 'supertest';
 import app from '../src/app.js';
-const claims = { sub:'admin', session_id:'fixture', exp:Math.floor(Date.now()/1000)+3600 };
-const sessionHeader = 'Bearer mock.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.mock';
+import {adminSessions} from '../src/store/adminSessions.js';
+import {beforeEach} from 'vitest';
+const adminId='00000000-0000-4000-8000-000000000001';
+const claims={sub:adminId,session_id:'00000000-0000-4000-8000-000000000002',role:'authenticated',aud:'authenticated',exp:Math.floor(Date.now()/1000)+3600};
+const session={access_token:'mock.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.mock',refresh_token:'fixture'};
+let sessionHeader;
+beforeEach(()=>{sessionHeader='Bearer '+adminSessions.issue(session,adminId)});
 import { previewApp } from '../src/preview.js';
 import { normalizeStorefront } from '../../client/src/services/storefront.js';
 
@@ -19,6 +24,10 @@ vi.mock('../src/config/env.js', async importOriginal => {
 
 vi.mock('../src/config/supabase.js', () => ({
   supabasePublic:{auth:{getUser:async () => ({data:{user:{id:'admin'}}})}},
+  isolatedAdminAuth:()=>({
+    refreshSession:async()=>({data:{session}}),
+    getUser:async()=>({data:{user:{id:adminId}}}),
+  }),
   supabaseAdmin:{
     storage:{from:()=>({
       upload:async (key,bytes)=>{state.uploads.push(bytes.length);return {}},
@@ -28,7 +37,7 @@ vi.mock('../src/config/supabase.js', () => ({
       return {
         select(){return this}, eq(){return this}, is(){return this}, order(){return this},
         range(){return this}, insert:async()=>({}),
-        single:async()=>({data:{id:'admin',is_active:true,role:state.role}}),
+        single:async()=>({data:{id:adminId,is_active:true,role:state.role}}),
         then(resolve){resolve({data:{
           products:state.rows, makers:[],
           categories:[{id:'a',name:'Accessories',slug:'accessories',is_active:true}],
@@ -36,7 +45,6 @@ vi.mock('../src/config/supabase.js', () => ({
       };
     },
     async rpc(name,{item,photos}) {
-      if (name === 'admin_session_active') return {data:true};
       expect(name).toBe('save_catalogue_product');
       state.rows.push({...item,category:{name:'Accessories'},product_media:photos.map((p,i)=>({
         media_type:'image',media_url:p.url,alt_text:p.alt,display_order:i,

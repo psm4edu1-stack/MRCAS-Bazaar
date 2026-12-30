@@ -185,13 +185,16 @@ export async function adminOrders(db,role,id=null,restricted=false){
   const fulfil=['super_admin','cdft_admin'].includes(role);
   ensure(fulfil||role==='accounts_admin','Access denied.',403);
   const {rows}=await db.query(
-    "SELECT id,created_at,status,items,collected_at,total_paise,shipping_paise,COALESCE(to_jsonb(cod_orders)->>'channel','website') AS channel"+(fulfil&&!restricted?',delivery':'')+
+    // A whole-row conversion requires SELECT on private columns even if only channel is extracted.
+    'SELECT id,created_at,status,items,collected_at,total_paise,shipping_paise'+
+    (restricted?'':",COALESCE(to_jsonb(cod_orders)->>'channel','website') AS channel")+
+    (fulfil&&!restricted?',delivery':'')+
     ' FROM bazaar.cod_orders'+(id?' WHERE id=$1':'')+' ORDER BY created_at DESC,id DESC',id?[id]:[]);
   return rows.map(row=>{
     const d=row.delivery;
     return {
       id:row.id,orderNumber:row.id,createdAt:row.created_at,method:'COD',paymentMethod:'COD',
-      channel:row.channel==='whatsapp'?'whatsapp':'website',
+      channel:restricted?null:row.channel==='whatsapp'?'whatsapp':'website',
       orderStatus:Object.keys(uiStatuses).find(k=>uiStatuses[k]===row.status),
       paymentStatus:paymentLabel(row),cod:true,readOnly:restricted,
       subtotal:(Number(row.total_paise)-Number(row.shipping_paise))/100,

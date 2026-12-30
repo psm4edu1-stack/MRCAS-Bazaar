@@ -3,8 +3,9 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { env } from '../config/env.js';
 import { ROLE_META } from '../config/roles.js';
-import { supabaseAdmin, supabasePublic } from '../config/supabase.js';
-import { activeSession, authenticateAdmin } from '../middleware/authenticate.js';
+import { supabaseAdmin, supabasePublic, isolatedAdminAuth } from '../config/supabase.js';
+import { adminSessions } from '../store/adminSessions.js';
+import { authenticateAdmin } from '../middleware/authenticate.js';
 import { validate } from '../middleware/validate.js';
 import { appendAuditLog, getDemoStore, verifyDemoPassword } from '../store/demoStore.js';
 import { revokeDemoSession, signDemoToken } from '../utils/demoToken.js';
@@ -79,7 +80,7 @@ router.post('/login', validate(loginSchema), async (req, res, next) => {
     const normalizedEmail = email.trim().toLowerCase();
 
     if (env.isSupabaseConfigured && supabasePublic && supabaseAdmin) {
-      const { data, error } = await supabasePublic.auth.signInWithPassword({
+      const { data, error } = await isolatedAdminAuth().signInWithPassword({
         email: normalizedEmail,
         password,
       });
@@ -97,21 +98,25 @@ router.post('/login', validate(loginSchema), async (req, res, next) => {
         .eq('id', data.user.id)
         .single();
 
-      if (adminErr || !adminRecord || !adminRecord.is_active) {
+      if (adminErr || !adminRecord || adminRecord.id!==data.user.id || !adminRecord.is_active || !Object.hasOwn(ROLE_META,adminRecord.role)) {
         return res.status(403).json({
           success: false,
           message: 'This account does not have active administrator access.',
         });
       }
 
-      if (!await activeSession(data.session.access_token, data.user.id)) {
+      let handle;
+      try{
+        handle=adminSessions.issue(data.session,data.user.id);
+        if(!await adminSessions.verify(handle,isolatedAdminAuth()))throw Error();
+      }catch {
         return res.status(503).json({ success: false, message: 'Cannot verify session.' });
       }
       return res.json({
         success: true,
         authMode: 'supabase',
         dataMode: 'supabase',
-        token: data.session.access_token,
+        token: handle,
         admin: {
           id: adminRecord.id,
           fullName: adminRecord.full_name,
@@ -216,7 +221,8 @@ router.get('/me', authenticateAdmin, (req, res) => {
 router.post('/logout', authenticateAdmin, async (req, res, next) => {
   if (req.authMode === 'supabase') {
     try {
-      const token = req.headers.authorization.slice(7).trim();
+      const token = req.adminSession.access;
+      req.adminSession.revoke();
       const { error } = await supabaseAdmin.auth.admin.signOut(token, 'local');
       if (error) throw error;
     } catch {

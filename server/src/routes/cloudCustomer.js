@@ -1,3 +1,4 @@
+import {publicShopper} from '../store/shopperIdentity.js';
 import {Router} from 'express';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
@@ -25,7 +26,7 @@ export async function cloudSnapshot(user){
     q('SELECT name,phone FROM bazaar.shopper_profiles WHERE shopper=$1'),
     q('SELECT id,product,qty,options FROM bazaar.cart_lines WHERE shopper=$1'),
     q('SELECT product FROM bazaar.wishes WHERE shopper=$1'),owned('appointments',user.id)]);
-  return {user:{...user,...p[0]},cart:cart.map(r=>({...r.options,cartKey:r.id,productId:r.product,qty:r.qty})),
+  return {user:publicShopper(user,p[0]),cart:cart.map(r=>({...r.options,cartKey:r.id,productId:r.product,qty:r.qty})),
     wishlist:wishes.map(r=>r.product),bookings};
 }
 

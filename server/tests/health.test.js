@@ -94,7 +94,7 @@ describe('Production startup guard', () => {
   async function fixture() {
     vi.resetModules();
     const client = Object.assign(new EventEmitter(), {
-      query:vi.fn().mockResolvedValue({rows:[]}), release:vi.fn(),
+      query:vi.fn().mockResolvedValue({rows:[{restricted:true}]}), release:vi.fn(),
     });
     const pool = {connect:vi.fn().mockResolvedValue(client), end:vi.fn().mockResolvedValue()};
     const catalogue = {
@@ -114,6 +114,14 @@ describe('Production startup guard', () => {
     const {productionReady} = await import('../src/routes/health.routes.js');
     return {client,pool,catalogue,startServer,productionReady};
   }
+
+  it('rejects elevated runtime credentials before touching application tables',async()=>{
+    const {client,productionReady}=await fixture();
+    client.query.mockResolvedValueOnce({rows:[{restricted:false}]});
+    expect(await productionReady()).toBe(false);
+    expect(client.query).toHaveBeenCalledOnce();
+    expect(client.release).toHaveBeenCalledOnce();
+  });
 
   it('drains the pool without listening on a failed private schema probe', async () => {
     const {client,pool,startServer} = await fixture();

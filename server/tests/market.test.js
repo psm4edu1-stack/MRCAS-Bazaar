@@ -53,3 +53,16 @@ it('protects mutations and isolates persistent cart, wishlist and bookings',asyn
   await post(a,'wishlist/one',{},'delete').expect(200);
   expect(await session(a)).toMatchObject({cart:[],wishlist:[]});
 },30000);
+
+it('keeps the mobile credential namespace private and disallows email impersonation',async()=>{
+  const a=request.agent(app);
+  const password=randomUUID(),phone='9876543211';
+  const reserved={email:'phone.'+phone+'@MOBILE.MRCAS.INVALID',password};
+  await post(a,'register',reserved).expect(400);
+  const created=await post(a,'register',{fullName:'Demo Shopper',phone,password,confirmPassword:password,consent:true}).expect(200);
+  expect(created.body.user).not.toHaveProperty('email');
+  expect((await session(a)).user.phone).toBe(phone);
+  await post(a,'logout',{}).expect(200);
+  await post(a,'login',reserved).expect(400);
+  await post(a,'login',{phone,password}).expect(200);
+});
