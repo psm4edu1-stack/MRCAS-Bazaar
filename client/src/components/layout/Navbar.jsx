@@ -93,7 +93,7 @@ export default function Navbar({ activePath, headerRef }) {
               alt="MRCAS Bazaar - From the House of Manikam Ramaswami College of Arts and Science"
               width="2301"
               height="888"
-              className="h-[clamp(2.75rem,12vw,3.25rem)] w-auto max-w-full object-contain lg:h-14"
+              className="h-[clamp(2.75rem,12vw,3.25rem)] w-auto max-w-full object-contain lg:h-16 xl:h-[68px]"
             />
           </Link>
         </div>
@@ -103,7 +103,7 @@ export default function Navbar({ activePath, headerRef }) {
           {NAV_ITEMS.map((item) => renderDesktopNavLink(item))}
         </nav>
 
-        <form role="search" onSubmit={handleSearch} className="navbar-search relative order-last w-full min-w-0 md:order-none md:flex-1">
+        <form role="search" onSubmit={handleSearch} className="navbar-search relative order-last w-full min-w-0 md:order-none md:flex-1 md:max-w-[290px]">
           <Search aria-hidden="true" size={18} strokeWidth={1.65}
             className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-midnight/70" />
           <input type="search" enterKeyHint="search" aria-label="Search for products"
@@ -120,7 +120,7 @@ export default function Navbar({ activePath, headerRef }) {
             title="Wishlist"
           >
             <Heart className="h-[20px] w-[20px]" strokeWidth={1.75} />
-            <span className="absolute -top-1 left-1/2 -translate-x-1/2 inline-flex items-center justify-center min-w-[19px] h-[19px] px-1 rounded-full bg-[#532b40] text-white text-[10px] font-bold leading-none tabular-nums border-2 border-white shadow-sm pointer-events-none">
+            <span className="absolute -top-0.5 -right-0.5 inline-flex items-center justify-center min-w-[19px] h-[19px] px-1 rounded-full bg-[#532b40] text-white text-[10px] font-bold leading-none tabular-nums border-2 border-white shadow-sm pointer-events-none">
               {wishlistCount}
             </span>
           </Link>
@@ -132,7 +132,7 @@ export default function Navbar({ activePath, headerRef }) {
             title="Shopping cart"
           >
             <ShoppingBag className="h-[20px] w-[20px]" strokeWidth={1.75} />
-            <span className="absolute -top-1 left-1/2 -translate-x-1/2 inline-flex items-center justify-center min-w-[19px] h-[19px] px-1 rounded-full bg-[#532b40] text-white text-[10px] font-bold leading-none tabular-nums border-2 border-white shadow-sm pointer-events-none">
+            <span className="absolute -top-0.5 -right-0.5 inline-flex items-center justify-center min-w-[19px] h-[19px] px-1 rounded-full bg-[#532b40] text-white text-[10px] font-bold leading-none tabular-nums border-2 border-white shadow-sm pointer-events-none">
               {cartCount}
             </span>
           </Link>

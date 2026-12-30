@@ -142,6 +142,13 @@ export function Assistant(){
   },[open,modeInfo.mode]);
   useEffect(()=>{
     function check(){
+      // On short screens, let the trigger scroll into view below the hero text.
+      const hero=document.querySelector('#home.hero');
+      if(trigger.current){
+        const bottom=hero && innerWidth<=980 ? hero.getBoundingClientRect().bottom : 0;
+        trigger.current.parentElement.style.bottom=bottom>innerHeight-60
+          ? (innerHeight-bottom+18)+'px' : '';
+      }
       const rect=trigger.current?.getBoundingClientRect();
       if(!rect)return;
       setBlocked([8,25,42].some(x=>[8,25,42].some(y=>

@@ -162,3 +162,21 @@ main.bazaar #home.hero .playback {bottom:auto;right:3%}
   main.bazaar #home.hero .hero-copy h1 {font-size:min(2.05vw,28px);text-wrap:nowrap}
   main.bazaar #home.hero .hero-actions {margin:0;height:48px}
 }
+
+/* Keep the paired slides proportional independently of the copy and controls. */
+main.bazaar #home.hero .playback {background:white;color:#651831}
+main.bazaar #home.hero .hero-copy {text-shadow:0 2px 4px #170606,0 0 12px #180202}
+main.bazaar #home.hero .hero-copy h1 {font-weight:700;line-height:1.16}
+main.bazaar #home.hero .hero-copy h2 {font-size:clamp(17px,1.55vw,23px);font-weight:600;letter-spacing:0;margin:6px 0}
+main.bazaar #home.hero .hero-copy p {font-size:clamp(13px,1.12vw,16px);margin:0}
+@media(min-width:981px){
+  .campaign-brand .navbar-row {min-height:82px}
+  main.bazaar #home.hero .hero-showcase {width:min(100%,clamp(455px,38.4vw,590px))}
+  main.bazaar #home.hero .hero-copy h1 {font-size:min(2.06vw,30px)}
+  main.bazaar #home.hero .hero-right {gap:4px}
+}
+@media(max-width:767px){
+  .navbar-row > div:first-child {flex:1}
+  main.bazaar #home.hero .hero-copy h1 {font-size:clamp(21px,5.8vw,26px)}
+  main.bazaar #home.hero .hero-right {gap:10px}
+}

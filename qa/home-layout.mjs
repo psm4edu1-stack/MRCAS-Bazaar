@@ -32,10 +32,19 @@ try{
   for(const width of [1920,1440,1366,1024,768,430,390,320]){
     await page.setViewportSize({width,height:width===1920?1080:width===1366||width===1024?768:width===320?568:900});
     await page.waitForTimeout(350);
+    if(process.env.QA_SHOTS)await page.screenshot({path:process.env.QA_SHOTS+'/'+width+'.jpg',quality:85});
     const issues=await page.evaluate(()=>{
       const rect=s=>document.querySelector(s).getBoundingClientRect();
       const mid=s=>rect(s).y+rect(s).height/2;
       const errors=[];
+      if(innerWidth===1366){
+        for(const [s,w,h] of [['.arch',415,305],['.inset-photo',240,160]]){
+          const r=rect(s);
+          if(Math.abs(r.width-w)>15||Math.abs(r.height-h)>15)errors.push([s,r.width,r.height]);
+        }
+      }
+      if(document.documentElement.scrollWidth>innerWidth)errors.push('horizontal overflow');
+      if(rect('.hero-copy').top<rect('.playback').bottom)errors.push('pause overlaps copy');
       if(document.querySelectorAll('.navbar-row').length!==1||document.querySelectorAll('.topline').length!==1)errors.push('navbar');
       for(const s of ['.navbar-row','.hero-copy','.hero-actions .secondary','.arch','.inset-photo','.playback']){
         const r=rect(s);
@@ -43,12 +52,19 @@ try{
       }
       if(rect('.playback').top<rect('.arch').bottom||rect('.inset-photo').right<=rect('.arch').left)errors.push('overlap');
       if(innerWidth>980){
+        if(rect('.hero-actions .primary').bottom>innerHeight)errors.push('actions clipped');
+        if(rect('.hero-copy').bottom>rect('.hero-actions').top)errors.push('actions overlap');
         const y=mid('.hero-actions .primary');
         for(const s of ['.scroll-about','.hero-actions .secondary','.assistant-trigger'])if(Math.abs(mid(s)-y)>2)errors.push([s,mid(s),y]);
         if(rect('.hero-copy h1').height>parseFloat(getComputedStyle(document.querySelector('.hero-copy h1')).lineHeight)+1)errors.push('headline');
       }
       return errors;
     });
+    if(width===320){
+      await page.locator('.scroll-about').scrollIntoViewIfNeeded();
+      await page.locator('.assistant-trigger').click({trial:true,timeout:8000});
+      await page.evaluate(()=>scrollTo(0,0));
+    }
     console.log(width,issues);
     failed ||= !!issues.length;
   }
