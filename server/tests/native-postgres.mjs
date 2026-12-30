@@ -129,7 +129,13 @@ try {
   } finally {
     await adminStockDb.end();
   }
-  console.log('PASS PostgreSQL', (await db.query('SHOW server_version')).rows[0].server_version,'schemas, role, ownership, booking and stock races');
+  // Restart persistence: close pool, open fresh pool to same cluster, verify persisted state
+  await db.end();
+  db=new pg.Pool({...options,options:'-c role=bazaar_runtime'});
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM bazaar.shoppers')).rows[0].n,2);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM bazaar.appointments')).rows[0].n,4);
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM bazaar.payment_orders WHERE status='pending'")).rows[0].n,1);
+  console.log('PASS PostgreSQL', (await db.query('SHOW server_version')).rows[0].server_version,'schemas, role, ownership, booking, stock races and restart persistence');
 } finally {
   await db?.end();
   await owner?.end();
