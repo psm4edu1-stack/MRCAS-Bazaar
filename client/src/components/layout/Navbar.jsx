@@ -28,8 +28,12 @@ export default function Navbar({ activePath, headerRef }) {
     };
   },[drawerOpen]);
   const navigate = useNavigate();
-  const {search}=useLocation();
-  useEffect(()=>setSearchQuery(new URLSearchParams(search).get('q') || ''),[search]);
+  const { pathname, search } = useLocation();
+  useEffect(() => {
+    if (pathname.startsWith('/shop')) {
+      setSearchQuery(new URLSearchParams(search).get('q') || '');
+    }
+  }, [pathname, search]);
   const handleSearch = (e) => {
     e.preventDefault();
     const trimmed = searchQuery.trim();
@@ -83,7 +87,7 @@ export default function Navbar({ activePath, headerRef }) {
             aria-label="MRCAS Bazaar home"
           >
             <img
-              src="/brand/mrcas-bazaar-logo-full.png"
+              src="/brand/mrcas-bazaar-logo-full.webp"
               alt="MRCAS Bazaar - From the House of Manikam Ramaswami College of Arts and Science"
               width="2301"
               height="888"
@@ -100,9 +104,9 @@ export default function Navbar({ activePath, headerRef }) {
         <form role="search" onSubmit={handleSearch} className="navbar-search relative order-last w-full min-w-0 md:order-none md:flex-1">
           <Search aria-hidden="true" size={18} strokeWidth={1.65}
             className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-midnight/70" />
-          <input type="search" enterKeyHint="search" aria-label="Search the collection"
+          <input type="search" enterKeyHint="search" aria-label="Search for products"
             value={searchQuery} onChange={event => setSearchQuery(event.target.value)}
-            placeholder="Search for Products, Brands and More"
+            placeholder="Search for products..."
             className="h-11 w-full rounded-full border border-gold/50 bg-white pl-10 pr-3 text-base text-midnight placeholder:text-[13px] placeholder:text-midnight/65 focus:border-gold md:h-11 md:text-sm" />
         </form>
 
@@ -158,7 +162,7 @@ export default function Navbar({ activePath, headerRef }) {
           <div className="w-[18rem] max-w-[84vw] bg-midnight text-beige h-full flex flex-col p-5 shadow-2xl">
             <div className="flex items-center justify-between pb-4 border-b border-white/15">
               <img
-                src="/brand/mrcas-bazaar-logo-full.png"
+                src="/brand/mrcas-bazaar-logo-full.webp"
                 alt="MRCAS Bazaar"
                 className="h-14 w-auto object-contain bg-porcelain p-1"
               />
@@ -194,13 +198,13 @@ export default function Navbar({ activePath, headerRef }) {
             </nav>
 
             <div className="pt-4 border-t border-white/15 space-y-1">
-              {dataMode==="demo_store" && <Link
+              <Link
                 to="/track-order"
                 onClick={() => setDrawerOpen(false)}
                 className="block text-sm text-soft-sand hover:text-white px-3 py-2.5 rounded-md hover:bg-white/5"
               >
                 Track Order
-              </Link>}
+              </Link>
               <Link
                 to="/account"
                 onClick={() => setDrawerOpen(false)}

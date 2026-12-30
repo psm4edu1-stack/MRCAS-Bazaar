@@ -60,7 +60,12 @@ export default function AdminLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const navigate = useNavigate();
 
-  const visibleNav = ADMIN_NAV_ITEMS.filter((item) => hasRoleAccess(admin?.role, item.roles));
+  // Hide nonessential JSON-only modules in live Supabase mode to prevent dead 503 screens.
+  const DEMO_ONLY_IDS = new Set(['offers', 'banners', 'coupons', 'reviews', 'customers', 'reports', 'users', 'audit-logs']);
+  const visibleNav = ADMIN_NAV_ITEMS.filter((item) =>
+    hasRoleAccess(admin?.role, item.roles) &&
+    !(dataMode === 'supabase' && DEMO_ONLY_IDS.has(item.id))
+  );
   const roleMeta = ROLE_BADGES[admin?.role] || {
     label: admin?.role,
     dept: admin?.department,

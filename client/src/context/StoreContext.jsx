@@ -17,6 +17,7 @@ export function StoreProvider({ children }) {
   const [makers, setMakers] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [blockedDates, setBlockedDates] = useState([]);
+  const [canBook,setCanBook]=useState(false);
   const [canRequest,setCanRequest]=useState(false);
   const [settings,setSettings]=useState({});
   const shopper=useShopper();
@@ -31,7 +32,8 @@ export function StoreProvider({ children }) {
     refreshing.current=true;
     try {
       const data = normalizeStorefront(await apiRequest('/storefront',{signal:AbortSignal.timeout(20000)}));
-      setCanRequest(data.isDemoOnly===true && data.previewFlags?.submissionsDisabled===false && !PREVIEW);
+      setCanBook(data.previewFlags?.submissionsDisabled===false && !PREVIEW);
+      setCanRequest(false);
       setDataMode(data.dataMode || 'demo_store');
       setBackendError(null);
       if (Array.isArray(data.categories)) setCategories(data.categories);
@@ -44,7 +46,7 @@ export function StoreProvider({ children }) {
       if (data.settings) setSettings(data.settings);
     } catch (err) {
       setBackendError(err.message);
-      setDataMode('offline');
+      setCanBook(false);setDataMode('offline');
     } finally {refreshing.current=false}
   }, []);
 
@@ -52,7 +54,8 @@ export function StoreProvider({ children }) {
     refreshStorefront();
     const onFocus = () => refreshStorefront();
     window.addEventListener('focus', onFocus);
-    const interval = setInterval(refreshStorefront, 10000);
+    // Avoid campus-NAT rate-limit spikes: SSE + focus handle instant updates; poll every 2 min as fallback.
+    const interval = setInterval(refreshStorefront, 120000);
     const events = !PREVIEW && typeof EventSource !== 'undefined' ? new EventSource(`${API_URL}/pricing-events`) : null;
     if (events) events.onmessage = refreshStorefront;
     return () => {
@@ -161,7 +164,7 @@ export function StoreProvider({ children }) {
   const loadHistory=useCallback(()=>apiRequest('/customer/history'),[]);
   const changeBooking=useCallback((id,body)=>apiRequest('/customer/bookings/'+encodeURIComponent(id),
     {method:'PATCH',body:JSON.stringify(body)}),[]);
-  const value = { ...shopper, canRequest, dataMode, backendError, categories, products, services, offers, makers,
+  const value = { ...shopper, canRequest, canBook, dataMode, backendError, categories, products, services, offers, makers,
     reviews, blockedDates, settings, cart, cartCount, cartSubtotal, wishlistCount, loadHistory, changeBooking,
     refreshStorefront, validateCoupon, placeOrder, trackOrder, submitCustomRequest, submitServiceBooking };
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

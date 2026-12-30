@@ -1,3 +1,4 @@
+import { provisionSuperAdmin } from './provisionSuperAdmin.js';
 /**
  * Secure Initial Super Admin Bootstrap CLI Script.
  *
@@ -54,34 +55,13 @@ async function bootstrapSuperAdmin() {
     process.exit(0);
   }
 
-  const { data: authCreated, error: createAuthError } = await supabaseAdmin.auth.admin.createUser({
-    email: INITIAL_SUPER_ADMIN_EMAIL,
-    password: INITIAL_SUPER_ADMIN_PASSWORD,
-    email_confirm: true,
-    user_metadata: {
-      full_name: INITIAL_SUPER_ADMIN_NAME,
-    },
-  });
-
-  if (createAuthError || !authCreated?.user) {
-    console.error('Failed creating Supabase Auth user:', createAuthError?.message);
-    process.exit(1);
-  }
-
-  const { error: insertError } = await supabaseAdmin.from('admin_users').insert({
-    id: authCreated.user.id,
-    full_name: INITIAL_SUPER_ADMIN_NAME,
-    email: INITIAL_SUPER_ADMIN_EMAIL,
-    department: 'CS',
-    role: 'super_admin',
-    is_active: true,
-  });
-
-  if (insertError) {
-    // Roll back auth user if admin_users insert fails
-    await supabaseAdmin.auth.admin.deleteUser(authCreated.user.id);
-    console.error('Failed creating admin_users row:', insertError.message);
-    process.exit(1);
+  try {
+    await provisionSuperAdmin(supabaseAdmin, INITIAL_SUPER_ADMIN_NAME,
+      INITIAL_SUPER_ADMIN_EMAIL, INITIAL_SUPER_ADMIN_PASSWORD);
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+    return;
   }
 
   console.log(`Initial Super Admin created successfully: ${INITIAL_SUPER_ADMIN_EMAIL}`);

@@ -137,7 +137,6 @@ export default function OffersPage() {
           >
             <option value="/shop">Link: All Products</option>
             <option value="/shop/offers">Link: Offers</option>
-            <option value="/custom-order">Link: Custom Order</option>
             <option value="/shop/home-decor">Link: Home Décor</option>
             <option value="/shop/accessories">Link: Accessories</option>
             <option value="/shop/others">Link: Others</option>

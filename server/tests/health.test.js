@@ -13,7 +13,7 @@ describe('Phase 0 Backend Health & Security Foundation', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.service).toBe('mrcas-bazaar-api');
-    expect(res.body.paymentMode).toBe('upi_manual');
+    expect(res.body.paymentMode).toBe('cod');
     expect(res.body.database).toBeDefined();
     expect(['not_configured', 'connected']).toContain(res.body.database.status);
     // Helmet security header verification
@@ -42,6 +42,25 @@ describe('Production startup guard', () => {
     SUPABASE_ANON_KEY:'fixture-anon', SUPABASE_SERVICE_ROLE_KEY:'fixture-private',
     MARKET_DATABASE_URL:'malformed-fixture-private',
   };
+
+  it('validates the shared session pooler before connecting and never prints credentials',()=>{
+    const entry=fileURLToPath(new URL('../src/config/env.js',import.meta.url));
+    const ref='abcdefghijklmnopqrst';
+    const user='shop_runtime.'+ref;
+    const run=(login=user,port=5432,name='postgres',password='fixture-private%40')=>{
+      const url='postgresql://'+login+':'+password+'@aws-0-ap-south-1.pooler.supabase.com:'+port+'/'+name;
+      const result=spawnSync(process.execPath,[entry],{encoding:'utf8',timeout:5000,env:{
+        ...config,SUPABASE_URL:'https://'+ref+'.supabase.co',MARKET_DATABASE_URL:url,
+      }});
+      expect(result.stdout+result.stderr).not.toContain('fixture-private');
+      return result.status;
+    };
+    expect(run()).toBe(0);
+    for(const args of [[user,6543],[user,5432,'other'],['shop_runtime'],['postgres.'+ref],
+      ['%70ostgres.'+ref],['shop_runtime.'+'x'.repeat(20)],[user,5432,'postgres','fixture-private%ZZ']]){
+      expect(run(...args)).toBe(1);
+    }
+  },30000);
 
   it('rejects unsafe production inputs without printing values or listening', () => {
     const main = fileURLToPath(new URL('../src/server.js', import.meta.url));

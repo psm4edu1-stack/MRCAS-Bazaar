@@ -38,9 +38,10 @@ it('authorizes private reads, replacement, deletion and cleanup using isolated P
       async connect(){return db},release(){}
     };
     const files=new Map();
-    let isPublic=false;
+    const bucket={id:'custom-references',public:false,file_size_limit:5242880,allowed_mime_types:['image/webp']};
     const storage={
-      getBucket:async id=>({data:{id,public:isPublic}}),from:()=>storage,
+      getBucket:async id=>{expect(id).toBe('custom-references');return {data:bucket}},
+      from:id=>{expect(id).toBe('custom-references');return storage},
       upload:async(key,buffer)=>{files.set(key,buffer);return {}},
       download:async key=>({data:new Blob([files.get(key)])}),
       remove:async keys=>{keys.forEach(key=>files.delete(key));return {}}
@@ -70,9 +71,13 @@ it('authorizes private reads, replacement, deletion and cleanup using isolated P
     await upload(b,png).expect(404);
     await upload(a,Buffer.alloc(5242881)).expect(400);
     await upload(a,Buffer.from('not a photo')).expect(400);
-    isPublic=true;
-    await upload(a,png).expect(503);
-    isPublic=false;
+    for(const [field,value] of [['public',true],['id','product-media'],['file_size_limit',null],
+      ['file_size_limit',10485760],['allowed_mime_types',['image/webp','image/png']],['allowed_mime_types',null]]){
+      const saved=bucket[field];
+      bucket[field]=value;
+      await upload(a,png).expect(503);
+      bucket[field]=saved;
+    }
     expect(files.size).toBe(0);
     await upload(a,png).expect(201);
     await a.get(url).expect(200).expect('Content-Type','image/webp').expect('Cache-Control',/no-store/);

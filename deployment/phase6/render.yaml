@@ -1,0 +1,41 @@
+services:
+  - type: web
+    name: mrcas-bazaar-api
+    runtime: node
+    branch: integration/phase6-combined
+    rootDir: server
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --omit=dev
+    startCommand: node src/server.js
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_VERSION
+        value: ">=24.16.0 <25"
+      - key: NODE_ENV
+        value: "production"
+      - key: MARKET_POSTGRES
+        value: "true"
+      - key: ALLOW_DEMO_MODE
+        value: "false"
+      - key: DISABLE_PURCHASES
+        value: "true"
+      - key: DISABLE_SUBMISSIONS
+        value: "true"
+      - key: RAZORPAY_TEST_ENABLED
+        value: "false"
+      - key: RESET_TEST_ENABLED
+        value: "false"
+      - key: PRIVATE_PHOTOS_ENABLED
+        value: "false"
+      - key: MARKET_DATABASE_URL
+        sync: false
+      - key: MARKET_CA_PEM
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false

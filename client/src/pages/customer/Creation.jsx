@@ -1,13 +1,12 @@
-import {availability,optionLimit,remainingStock,stockLimit} from '../../utils/catalogue';
-import { useState, useRef } from 'react';
+import {Price} from './Guide';
+import {optionLimit,remainingStock,stockLimit} from '../../utils/catalogue';
+import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useStore } from '../../context/StoreContext';
-import { formatINR } from '../../utils/formatters';
 import CardGallery from '../../components/shop/CardGallery';
 
 export default function Creation({ product: p, similar=false }) {
   const { cart, addToCart, isWishlisted, toggleWishlist } = useStore();
-  const options = useRef(null);
   const location = useLocation();
   const [saving, setSaving] = useState(false);
 
@@ -24,21 +23,19 @@ export default function Creation({ product: p, similar=false }) {
     }});
   }
   const saved = isWishlisted(p.id);
-  const choose = p.colours?.length > 1 || p.sizes?.length > 1 || p.customisable;
+  const choose = p.colours?.length > 1 || p.sizes?.length > 1;
 
   const remaining = choose ? remainingStock(p,cart) : optionLimit(p,cart,p.colours?.[0],p.sizes?.[0]);
 
-  async function add(form) {
+  async function add() {
     if (!remaining || saving) return;
     setSaving(true);
     try {
-      const added = await addToCart(p, {
+      await addToCart(p, {
         qty: 1,
-        selectedColour:form?.get('colour') || p.colours?.[0] || '',
-        selectedSize:form?.get('size') || p.sizes?.[0] || '',
-        personalisationNote:form?.get('note')?.trim() || '',
+        selectedColour: p.colours?.[0] || '',
+        selectedSize: p.sizes?.[0] || '',
       });
-      if (added) options.current?.close();
     } finally {
       setSaving(false);
     }
@@ -73,29 +70,17 @@ export default function Creation({ product: p, similar=false }) {
           </Link>
         </h3>
         <div className="card-price">
-          <span className="price">{formatINR(p.price)}</span>
+          <span className="price"><Price item={p}/></span>
         </div>
-        <span className="card-stock">{availability(p)}</span>
-        {!p.readOnly && <div className="card-actions">
+        {!stockLimit(p)&&<span className="card-stock">Out of stock</span>}
+        <div className="card-actions">
+          <Link className="button secondary" to={'/product/'+p.slug} state={linkState} onClick={saveShopContext}>View Details</Link>
           <button type="button" className="button primary" aria-busy={saving}
-            disabled={!remaining || saving} onClick={()=>choose ? options.current.showModal() : add()}>
+            disabled={p.readOnly || !remaining || saving}
+            onClick={() => choose ? navigate('/product/' + p.slug, { state: linkState }) : add()}>
             {saving ? 'Adding...' : !stockLimit(p) ? 'Unavailable' : !remaining ? 'Cart at limit' : 'Add to Cart'}
           </button>
-          {choose && <dialog ref={options} className="card-options" aria-label={'Options for '+p.name}>
-            <form onSubmit={e=>{e.preventDefault();add(new FormData(e.currentTarget))}}>
-              <h3>{p.name}</h3>
-              {p.colours?.length>1 && <label>Colour<select className="market-field" name="colour">
-                {p.colours.map(c=><option key={c}>{c}</option>)}
-              </select></label>}
-              {p.sizes?.length>1 && <label>Size<select className="market-field" name="size">
-                {p.sizes.map(size=><option key={size}>{size}</option>)}
-              </select></label>}
-              {p.customisable && <label>Personalisation (optional)<input className="market-field" name="note" maxLength={240}/></label>}
-              <button className="button primary" disabled={saving || !remaining}>Add to Cart</button>
-              <button type="button" className="button secondary" onClick={()=>options.current.close()}>Cancel</button>
-            </form>
-          </dialog>}
-        </div>}
+        </div>
       </div>
     </article>
   );

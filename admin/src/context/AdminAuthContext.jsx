@@ -23,6 +23,7 @@ export function AdminAuthProvider({ children }) {
       }
 
       const me = await adminRequest('/admin/auth/me');
+      if (getStoredToken() !== token) return;
       setAdmin(me.admin);
       setAuthMode(me.authMode);
       setDataMode(me.dataMode);
@@ -56,7 +57,7 @@ export function AdminAuthProvider({ children }) {
         await adminRequest('/admin/auth/logout', { method: 'POST' });
       }
     } catch {
-      // ignore logout audit failure on network drop
+      window.alert('Server sign-out could not be confirmed. Contact your administrator.');
     } finally {
       setStoredToken('');
       setAdmin(null);

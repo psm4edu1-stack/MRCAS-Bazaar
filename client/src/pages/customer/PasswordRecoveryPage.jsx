@@ -77,14 +77,14 @@ export default function PasswordRecoveryPage({ confirm = false }) {
               <input required autoComplete="new-password" className="market-field" type="password" name="confirmation" minLength={12} maxLength={128}/>
             </label>
           </> : <>
-            <p className="text-sm">During testing, only the approved test inbox can receive a reset link.</p>
-            <label className="market-label">Registered email address
-              <input required className="market-field" autoComplete="email" type="email" name="email" maxLength={254}/>
+            <p className="text-sm">Mobile OTP password recovery is currently disabled until an approved SMS OTP provider is configured. Do not share your password or OTP with anyone.</p>
+            <label className="market-label">Registered mobile number (+91)
+              <input disabled className="market-field opacity-60" autoComplete="tel-national" type="tel" maxLength={14} placeholder="10-digit mobile number"/>
             </label>
           </>}
           {error && <p role="alert">{error}</p>}
-          <button className="market-action w-full" disabled={busy}>
-            {busy ? 'Please wait...' : confirm ? 'Update password' : 'Request reset link'}
+          <button className="market-action w-full disabled:opacity-60" disabled={busy || !confirm}>
+            {busy ? 'Please wait...' : confirm ? 'Update password' : 'SMS OTP unavailable'}
           </button>
         </form>}
       {confirm && !done && <p><Link className="underline" to="/forgot-password">Request a new link</Link></p>}

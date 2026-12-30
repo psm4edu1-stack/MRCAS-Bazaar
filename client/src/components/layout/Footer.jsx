@@ -1,3 +1,4 @@
+import {Guide} from '../../pages/customer/Guide';
 import {useStore} from '../../context/StoreContext';
 ﻿import { Link } from 'react-router-dom';
 import { Mail, MapPin, Phone } from 'lucide-react';
@@ -11,7 +12,7 @@ export default function Footer() {
         <div className="space-y-4">
           <div className="inline-flex rounded-sm bg-porcelain p-3.5">
             <img
-              src="/brand/mrcas-bazaar-logo-full.png"
+              src="/brand/mrcas-bazaar-logo-full.webp"
               alt="MRCAS Bazaar - From the House of Manikam Ramaswami College of Arts and Science"
               className="h-14 sm:h-16 w-auto object-contain"
               loading="lazy"
@@ -39,7 +40,7 @@ export default function Footer() {
               <a href="mailto:info@mrcas.edu.in">info@mrcas.edu.in</a>
             </li>
             <li className="text-xs text-ivory pt-1 leading-relaxed">
-              <Link to="/#questions">FAQs</Link> &middot; <Link to="/#ordering">How to order</Link>
+              <Link to="/#questions">FAQs</Link> &middot; <Guide/>
             </li>
           </ul>
         </div>
@@ -50,9 +51,8 @@ export default function Footer() {
             <li><Link to="/" className="hover:text-champagne transition-colors">Home</Link></li>
             <li><Link to="/shop" className="hover:text-champagne transition-colors">Shop Collection</Link></li>
             <li><Link to="/services" className="hover:text-champagne transition-colors">Services</Link></li>
-            <li><Link to="/custom-order" className="hover:text-champagne transition-colors">Custom Order</Link></li>
             <li><Link to="/about" className="hover:text-champagne transition-colors">About &amp; Makers</Link></li>
-            <li>{dataMode==="demo_store" && <Link to="/track-order" className="hover:text-champagne transition-colors">Track Order</Link>}</li>
+            <li><Link to="/track-order" className="hover:text-champagne transition-colors">Track Order</Link></li>
           </ul>
         </div>
 

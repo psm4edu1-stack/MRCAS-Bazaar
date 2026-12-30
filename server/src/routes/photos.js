@@ -11,7 +11,9 @@ import {PERMISSIONS} from '../config/roles.js';
 import {blockSubmissions, isSubmissionsDisabled} from '../middleware/previewGuard.js';
 import {submissionLimiter} from '../middleware/rateLimiter.js';
 
-const bucket='design-references';
+// Bind reads, uploads and orphan cleanup to one existing private bucket.
+// Never fall back to the public catalogue or site assets.
+const bucket='custom-references';
 const limit=5*1024*1024;
 const formats=new Map([['image/jpeg','jpeg'],['image/png','png'],['image/webp','webp']]);
 const receive=multer({storage:multer.memoryStorage(),limits:{fileSize:limit+1,files:1,fields:0,parts:2}}).single('photo');
@@ -34,7 +36,11 @@ export async function normalisePhoto(file){
 
 async function privateBucket(storage){
   const {data,error}=await storage.getBucket(bucket);
-  if(error || data?.public!==false || data.id!==bucket)throw Error('Private bucket required');
+  if(error || data?.public!==false || data.id!==bucket ||
+    data.file_size_limit!==limit || !Array.isArray(data.allowed_mime_types) ||
+    data.allowed_mime_types.length!==1 || data.allowed_mime_types[0]!=='image/webp'){
+    throw Error('Restricted private WebP bucket required');
+  }
   return storage.from(bucket);
 }
 
@@ -117,6 +123,7 @@ export function photoRouter(db,storage){
 
 const enabled=process.env.PRIVATE_PHOTOS_ENABLED==='true' && pool && supabaseAdmin;
 if(enabled)setInterval(async()=>{
+  if(isSubmissionsDisabled())return;
   try{await cleanupPhotos(pool,await privateBucket(supabaseAdmin.storage))}
   catch{console.warn('Reference photo cleanup requires retry.')}
 },15*60*1000).unref();

@@ -2,10 +2,11 @@ import {Router} from 'express';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {pool,transaction} from '../store/postgres.js';
+import {codHistory,persistCodOrder,quoteCodOrder,deliveryAddress} from '../store/codOrders.js';
 import {catalogue} from '../store/catalogue.js';
 import {overlaps,allowedBookingChange} from '../store/slots.js';
 import {design,change,requestFields,bookingFields} from './account.routes.js';
-import {blockSubmissions,isSubmissionsDisabled} from '../middleware/previewGuard.js';
+import {blockPurchases,blockSubmissions,isSubmissionsDisabled,isPurchasesDisabled} from '../middleware/previewGuard.js';
 import {submissionLimiter} from '../middleware/rateLimiter.js';
 
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
@@ -67,12 +68,44 @@ export async function appointment(id,owner,fields,create=false,db=pool){
   },db);
 }
 
-export function cloudCustomer(schemas){
+export function cloudCustomer(schemas,cod=null){
   const r=Router();
   r.use((req,res,next)=>req.shopper?next():res.status(401).json({message:'Sign in to continue.'}));
+  // The application mounts this router without a writer. Preview flags alone cannot enable ordering.
+  const enabled=()=>cod?.enabled===true&&!isPurchasesDisabled()&&!isSubmissionsDisabled();
+  r.get('/checkout',handler(async(req,res)=>{
+    res.set('Cache-Control','private, no-store');
+    if(!enabled())return res.json({available:false});
+    const result=await cod.db.query('SELECT 1 FROM bazaar.delivery_draft WHERE singleton AND active AND approved=draft');
+    res.json({available:result.rowCount===1});
+  }));
+  r.route('/delivery-address').all((req,res,next)=>{
+    res.set('Cache-Control','private, no-store');
+    if(!enabled())return res.status(503).json({message:'Delivery details will be announced soon'});
+    next();
+  }).get(handler(async(req,res)=>{
+    const result=await cod.db.query('SELECT details FROM bazaar.delivery_addresses WHERE shopper=$1',[req.shopper.id]);
+    res.json({address:result.rows[0]?.details??null});
+  })).put(handler(async(req,res)=>{
+    const address=read(deliveryAddress,req.body);
+    await cod.db.query('INSERT INTO bazaar.delivery_addresses(shopper,details) VALUES($1,$2) ON CONFLICT(shopper) DO UPDATE SET details=excluded.details',[req.shopper.id,address]);
+    res.sendStatus(204);
+  })).delete(handler(async(req,res)=>{
+    await cod.db.query('DELETE FROM bazaar.delivery_addresses WHERE shopper=$1',[req.shopper.id]);
+    res.sendStatus(204);
+  }));
+  r.post('/orders/quote',blockPurchases,blockSubmissions,submissionLimiter,handler(async(req,res)=>{
+    if(!enabled())return res.status(503).json({message:'Delivery details will be announced soon'});
+    res.set('Cache-Control','no-store').json(await quoteCodOrder(cod.db,req.shopper.id,req.body));
+  }));
+  r.post('/orders',blockPurchases,blockSubmissions,submissionLimiter,handler(async(req,res)=>{
+    if(!enabled())return res.status(503).json({message:'Delivery checkout is not enabled.'});
+    const order=await persistCodOrder(cod.db,req.shopper.id,req.body);
+    res.status(order.reused?200:201).json({order});
+  }));
   r.get('/history',handler(async(req,res)=>{
     const id=req.shopper.id;
-    res.json({orders:[],bookings:(await owned('appointments',id)).map(b=>({...bookingFields(b),
+    res.json({orders:await codHistory(pool,id),bookings:(await owned('appointments',id)).map(b=>({...bookingFields(b),
       editable:!isSubmissionsDisabled()&&future(b)&&b.status==='Pending'})),
       customRequests:(await owned('design_requests',id)).map(requestFields)});
   }));
@@ -112,12 +145,13 @@ export function cloudCustomer(schemas){
       await c.query('SELECT id FROM bazaar.shoppers WHERE id=$1 FOR UPDATE',[owner]);
       const lines=(await c.query('SELECT * FROM bazaar.cart_lines WHERE shopper=$1 FOR UPDATE',[owner])).rows;
       const current=cartKey&&lines.find(l=>l.id===cartKey);
+      if(cartKey&&!current)fail(404,'Cart item unavailable.');
       const p=products.find(p=>p.id===(current?.product||productId)&&p.status==='active');
       if(!p)fail(404,'Product unavailable.');
       if(req.path==='/wishlist')return c.query('INSERT INTO bazaar.wishes VALUES($1,$2) ON CONFLICT DO NOTHING',[owner,p.id]);
       const options=current?.options||{selectedSize,selectedColour,personalisationNote};
       if((options.selectedSize&&!p.sizes?.includes(options.selectedSize))||(options.selectedColour&&!p.colours?.includes(options.selectedColour)))fail(400,'Invalid product option.');
-      const line=lines.find(l=>l.product===p.id&&Object.keys(options).every(k=>options[k]===l.options[k]));
+      const line=current||lines.find(l=>l.product===p.id&&Object.keys(options).every(k=>(options[k]??'')===(l.options[k]??'')));
       const count=qty+(cartKey?0:line?.qty||0);
       const total=lines.filter(l=>l.product===p.id&&l!==line).reduce((n,l)=>n+l.qty,count);
       if(count>50||(p.type==='ready'&&!(total<=p.stockQty)))fail(409,'Insufficient stock.');

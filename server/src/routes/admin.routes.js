@@ -1,3 +1,5 @@
+import {adminOrders,changeCod,recordWhatsAppOrder} from '../store/codOrders.js';
+import {approvedPolicy} from '../store/delivery.js';
 import {pool,schedule,transaction} from '../store/postgres.js';
 import {appointment,handler} from './cloudCustomer.js';
 const cloudBookings=async()=> (await pool.query("SELECT data FROM bazaar.appointments ORDER BY data->>'createdAt' DESC")).rows.map(row=>row.data);
@@ -13,7 +15,7 @@ import { env } from '../config/env.js';
 import { ALL_ADMIN_ROLES, PERMISSIONS, ROLE_META } from '../config/roles.js';
 import { authenticateAdmin } from '../middleware/authenticate.js';
 import { requireRole } from '../middleware/authorize.js';
-import { blockPurchases, blockSubmissions } from '../middleware/previewGuard.js';
+import { blockPurchases, blockSubmissions, isPurchasesDisabled } from '../middleware/previewGuard.js';
 import { validate } from '../middleware/validate.js';
 import {
   bannerCreateSchema,
@@ -39,6 +41,7 @@ import {
   serviceId,
   serviceUpdateSchema,
   settingsUpdateSchema,
+  deliveryDraftSchema,
   userCreateSchema,
   userUpdateSchema,
 } from './admin.schemas.js';
@@ -77,12 +80,10 @@ function slugify(text) {
     .replace(/^-+|-+$/g, '');
 }
 
-function escapeCsv(val) {
-  const str = String(val ?? '');
-  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
+export function escapeCsv(val) {
+  const text = String(val ?? '').replace(/[\r\n\t]/g, ' ');
+  const prefix = /^[\s\p{Cc}\p{Cf}]*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20]/u.test(text) ? "'" : '';
+  return '"' + prefix + text.replaceAll('"', '""') + '"';
 }
 
 // =========================================================================
@@ -344,16 +345,107 @@ router.delete('/offers/:id', requireRole(...PERMISSIONS.MANAGE_OFFERS), (req, re
 // =========================================================================
 // 5. ORDERS (Fulfilment vs. Payment Role Separation + CSV Export)
 // =========================================================================
-router.get('/orders', requireRole(...PERMISSIONS.VIEW_ORDERS), (req, res) => {
+router.get('/orders', requireRole(...PERMISSIONS.VIEW_ORDERS), handler(async(req, res) => {
+  res.set('Cache-Control','private, no-store');
+  if(pool){
+    const restricted=isPurchasesDisabled();
+    const orders=await adminOrders(pool,req.admin.role,null,restricted);
+    return res.json({success:true,orders});
+  }
   const store = getDemoStore();
   res.json({ success: true, orders: store.orders });
-});
+}));
+
+router.post('/orders/whatsapp',blockPurchases,blockSubmissions,requireRole(...PERMISSIONS.UPDATE_ORDER_FULFILMENT),
+  handler(async(req,res)=>{
+    if(pool){
+      const result=await recordWhatsAppOrder(pool,req.admin,req.body);
+      return res.status(result.reused?200:201).set('Cache-Control','private, no-store').json(result);
+    }
+    const store=getDemoStore();
+    const {requestId,delivery,lines}=req.body||{};
+    if(!delivery?.name||!/^[6-9]\d{9}$/.test(String(delivery?.phone||'').replace(/\D/g,'').slice(-10))||!Array.isArray(lines)||!lines.length){
+      return res.status(400).json({success:false,message:'Check customer details and selected products.'});
+    }
+    if(requestId){
+      const existing=store.orders.find(o=>o.requestId===requestId);
+      if(existing)return res.status(200).json({success:true,order:existing,reused:true});
+    }
+    const items=[];
+    let subtotal=0;
+    const decrements=[];
+    for(const line of lines){
+      const qty=Number(line.qty);
+      const product=store.products.find(p=>p.id===line.productId&&p.status==='active'&&p.type==='ready');
+      if(!product||!Number.isInteger(qty)||qty<1||qty>50||Number(product.stockQty)<qty){
+        return res.status(409).json({success:false,message:'Product unavailable or insufficient stock.'});
+      }
+      decrements.push([product,qty]);
+      const unitPrice=Number(product.price);
+      subtotal+=unitPrice*qty;
+      items.push({productId:product.id,name:product.name,qty,unitPrice,selectedSize:line.selectedSize||'',selectedColour:line.selectedColour||''});
+    }
+    for(const [product,qty] of decrements)product.stockQty=Number(product.stockQty)-qty;
+    const fee=Number.isFinite(store.settings.deliveryFee)?Number(store.settings.deliveryFee):0;
+    const now=new Date();
+    const prefix=`MB-WA-${String(now.getFullYear()).slice(-2)}${String(now.getMonth()+1).padStart(2,'0')}-`;
+    const seq=store.orders.filter(o=>o.orderNumber?.startsWith(prefix)).length+1;
+    const order={
+      id:`ord-${Date.now()}-${seq}`,
+      requestId:requestId||null,
+      orderNumber:`${prefix}${String(seq).padStart(4,'0')}`,
+      channel:'whatsapp',
+      customerName:String(delivery.name).trim(),
+      phone:String(delivery.phone).replace(/\D/g,'').slice(-10),
+      address:[delivery.house,delivery.street,delivery.area,delivery.city,delivery.state,delivery.pin].filter(Boolean).join(', '),
+      notes:String(delivery.instructions||'').trim(),
+      pickupOnCampus:false,
+      paymentMethod:'COD',
+      paymentStatus:'COD pending',
+      orderStatus:'New',
+      items,
+      subtotal,
+      discountAmount:0,
+      shippingFee:fee,
+      total:subtotal+fee,
+      createdAt:now.toISOString(),
+    };
+    store.orders.unshift(order);
+    appendAuditLog(req.admin,'WHATSAPP_ORDER_RECORDED','order',order.orderNumber,`Recorded confirmed WhatsApp COD order ${order.orderNumber}.`);
+    saveDemoStore();
+    return res.status(201).json({success:true,order,reused:false});
+  }));
+
+router.patch('/orders/:id/collection',blockPurchases,blockSubmissions,requireRole(...PERMISSIONS.UPDATE_ORDER_PAYMENT),
+  handler(async(req,res)=>{
+    if(req.body?.cashReceived!==true||Object.keys(req.body).length!==1)
+      return res.status(400).json({message:'Confirm cash was received.'});
+    if(!pool){
+      const store=getDemoStore();
+      const order=store.orders.find(o=>o.id===req.params.id);
+      if(!order)return res.status(404).json({success:false,message:'Order not found.'});
+      if(order.orderStatus!=='Delivered')return res.status(409).json({success:false,message:'Mark order Delivered before recording COD cash collection.'});
+      order.paymentStatus='COD collected';
+      order.collectedAt=new Date().toISOString();
+      appendAuditLog(req.admin,'COD_CASH_COLLECTED','order',order.orderNumber,`COD cash collected for ${order.orderNumber}.`);
+      saveDemoStore();
+      return res.json({success:true,order});
+    }
+    const order=await changeCod(pool,req.admin,req.params.id,'collect');
+    res.set('Cache-Control','private, no-store').json({order});
+  }));
 
 router.patch(
   '/orders/:id/fulfilment',
   blockPurchases,
   requireRole(...PERMISSIONS.UPDATE_ORDER_FULFILMENT),
   validate(fulfilmentUpdateSchema),
+  (req,res,next)=>pool?blockSubmissions(req,res,next):next(),
+  (req,res,next)=>{
+    if(!pool)return next();
+    return changeCod(pool,req.admin,req.params.id,req.body.orderStatus,{allowCancellation:process.env.ALLOW_COD_CANCELLATION==='true'})
+      .then(order=>res.set('Cache-Control','private, no-store').json({order}),next);
+  },
   (req, res) => {
     const store = getDemoStore();
     const order = store.orders.find((o) => o.id === req.params.id);
@@ -363,7 +455,6 @@ router.patch(
       'New',
       'Confirmed',
       'Packed',
-      'Ready for pick-up',
       'Shipped',
       'Delivered',
       'Cancelled',
@@ -417,8 +508,8 @@ router.patch(
 router.get(
   '/orders/export/csv',
   requireRole(...PERMISSIONS.EXPORT_FINANCIAL_CSV),
-  (req, res) => {
-    const store = getDemoStore();
+  handler(async(req,res)=>{
+    const store=pool?{orders:await adminOrders(pool,req.admin.role)}:getDemoStore();
     const header = [
       'Order Number',
       'Date',
@@ -438,7 +529,7 @@ router.get(
         o.createdAt,
         o.customerName,
         o.phone,
-        o.pickupOnCampus ? 'Campus Pick-up' : 'Delivery',
+        o.pickupOnCampus ? 'Legacy' : 'Delivery',
         o.subtotal,
         o.discountAmount || 0,
         o.shippingFee,
@@ -450,7 +541,7 @@ router.get(
         .join(',')
     );
 
-    appendAuditLog(
+    if(!pool)appendAuditLog(
       req.admin,
       'CSV_EXPORTED',
       'report',
@@ -459,8 +550,8 @@ router.get(
     );
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="mrcas-bazaar-orders.csv"');
-    res.send([header, ...rows].join('\n'));
-  }
+    res.set('Cache-Control','private, no-store').send([header, ...rows].join('\n'));
+  })
 );
 
 // =========================================================================
@@ -1071,6 +1162,40 @@ router.patch('/users/:id', requireRole(...PERMISSIONS.MANAGE_USERS), validate(us
   const { passwordHash, ...safe } = user;
   return res.json({ success: true, user: safe });
 });
+
+// A draft cannot authorize delivery or change the fee charged at checkout.
+const settingsAdmin=requireRole(...PERMISSIONS.MANAGE_SETTINGS);
+router.get('/settings/delivery',settingsAdmin,handler(async(req,res)=>{
+  const info=pool ? (await pool.query('SELECT draft,active,approved=draft AS approved FROM bazaar.delivery_draft WHERE singleton')).rows[0]
+    : {draft:getDemoStore().settings.deliveryDraft};
+  res.set('Cache-Control','no-store').json({draft:info?.draft??null,orderingEnabled:false,
+    ...(pool?{active:info?.active===true,approved:info?.approved===true}:{})});
+}));
+router.put('/settings/delivery',settingsAdmin,validate(deliveryDraftSchema),handler(async(req,res)=>{
+  if(pool){
+    const saved=await pool.query('UPDATE bazaar.delivery_draft SET draft=$1, active=false, changed_at=now() WHERE singleton',[req.body]);
+    if(saved.rowCount!==1)return res.status(503).json({message:'Delivery settings unavailable.'});
+  }else{
+    getDemoStore().settings.deliveryDraft=req.body;
+    appendAuditLog(req.admin,'DELIVERY_DRAFT_UPDATED','settings','global','Updated delivery draft.');
+    saveDemoStore();
+  }
+  res.json({draft:req.body,orderingEnabled:false});
+}));
+
+router.patch('/settings/delivery/availability',settingsAdmin,handler(async(req,res)=>{
+  if(typeof req.body?.active!=='boolean'||Object.keys(req.body).length!==1)
+    return res.status(400).json({message:'Choose the delivery availability.'});
+  if(!pool)return res.status(503).json({message:'Requires an approved database policy.'});
+  const active=req.body.active;
+  await transaction(async client=>{
+    const row=(await client.query('SELECT approved,approved=draft AS matches FROM bazaar.delivery_draft WHERE singleton FOR UPDATE')).rows[0];
+    if(!row||(active&&!row.matches))throw Object.assign(new Error('Delivery approval required.'),{status:409});
+    if(active)approvedPolicy(row.approved);
+    await client.query('UPDATE bazaar.delivery_draft SET active=$1,changed_at=now() WHERE singleton',[active]);
+  });
+  res.json({active,orderingEnabled:false});
+}));
 
 router.get('/settings', requireRole(...PERMISSIONS.MANAGE_SETTINGS), (req, res) => {
   const store = getDemoStore();

@@ -1,3 +1,5 @@
+import {pool} from '../store/postgres.js';
+import {trackCodOrder} from '../store/codOrders.js';
 import {shopperSession} from './customer.routes.js';
 import { market } from '../store/market.js';
 import { randomUUID } from 'node:crypto';
@@ -27,7 +29,7 @@ const orderCreateSchema = z.object({
   customerName: z.string().trim().min(2).max(120),
   phone: z.string().trim().min(10).max(20),
   email: z.string().trim().email().optional().or(z.literal('')),
-  pickupOnCampus: z.boolean().default(true),
+  pickupOnCampus: z.literal(false).default(false),
   address: z.string().trim().max(400).optional().default(''),
   pincode: z.string().trim().max(10).optional().default(''),
   notes: z.string().trim().max(500).optional().default(''),
@@ -195,8 +197,9 @@ router.get('/storefront', withCatalogue, (req, res, next) => {
     settings: {
       storeName: store.settings.storeName,
       collegeName: store.settings.collegeName,
-      whatsappNumber: store.settings.whatsappNumber,
-      upiId: purchasesDisabled ? '' : store.settings.upiId,
+      whatsappNumber: env.whatsappNumber || '',
+      upiId: '',
+      whatsappOrderingEnabled: Boolean(env.whatsappNumber),
       deliveryFee: store.settings.deliveryFee,
       campusPickupLabel: store.settings.campusPickupLabel,
     },
@@ -257,6 +260,25 @@ if (env.dataMode === 'supabase') {
     res.status(201).json({success:true,customRequest});
   });
 }
+// Order tracking works in PostgreSQL mode too when pool is configured.
+router.post('/orders/track', blockPurchases, orderTrackLimiter, validate(orderTrackSchema), async (req, res, next) => {
+  try {
+    if (pool) {
+      const matched = await trackCodOrder(pool, req.body.orderNumber, req.body.phone);
+      if (!matched) {
+        return res.status(404).json({
+          success: false,
+          message: 'No order found matching that Order ID and mobile number.',
+        });
+      }
+      return res.set('Cache-Control', 'private, no-store').json({ success: true, order: matched });
+    }
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+});
+
 // Everything below needs local transaction data. Reject before any side effects.
 router.use((req, res, next) => {
   if (env.dataMode === 'demo_store' || req.method !== 'POST') return next();
@@ -346,7 +368,10 @@ router.post('/orders', blockPurchases, (req,res,next)=>req.get('X-MRCAS')==='sho
     appliedCoupon = coupon.code;
   }
 
-  const shippingFee = body.pickupOnCampus ? 0 : Number(store.settings.deliveryFee || 60);
+  const shippingFee = store.settings.deliveryFee;
+  if (env.dataMode !== 'demo_store' || !Number.isFinite(shippingFee) || shippingFee < 0) {
+    return res.status(503).json({success:false,message:'Delivery details will be announced soon'});
+  }
   const total = Math.max(0, subtotal - discountAmount) + shippingFee;
 
 
@@ -357,8 +382,8 @@ router.post('/orders', blockPurchases, (req,res,next)=>req.get('X-MRCAS')==='sho
     phone: cleanPhone,
     email: body.email || '',
     pickupOnCampus: body.pickupOnCampus,
-    address: body.pickupOnCampus ? store.settings.campusPickupLabel : body.address,
-    pincode: body.pickupOnCampus ? '625005' : body.pincode,
+    address: body.address,
+    pincode: body.pincode,
     notes: body.notes || '',
     items: resolvedItems,
     subtotal,
@@ -366,8 +391,9 @@ router.post('/orders', blockPurchases, (req,res,next)=>req.get('X-MRCAS')==='sho
     couponCode: appliedCoupon,
     shippingFee,
     total,
-    paymentMethod: 'Demo UPI Confirmation',
-    paymentStatus: 'Pending Verification (Demo)',
+    channel: 'website',
+    paymentMethod: 'COD',
+    paymentStatus: 'COD pending',
     orderStatus: 'New',
     createdAt: new Date().toISOString(),
   };

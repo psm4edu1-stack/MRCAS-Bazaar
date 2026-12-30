@@ -1,7 +1,7 @@
 import {Link} from 'react-router-dom';
 
 export const topics=[
-  ['delivery','Delivery and Pickup'],['returns','Returns and Refunds'],
+  ['delivery','Delivery only'],['returns','Returns and Refunds'],
   ['privacy','Privacy Policy'],['terms','Terms and Conditions']
 ];
 export function ContactPage(){

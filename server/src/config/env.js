@@ -33,7 +33,8 @@ const envSchema = z.object({
   SUPABASE_URL: z.string().optional().default(''),
   SUPABASE_ANON_KEY: z.string().optional().default(''),
   SUPABASE_SERVICE_ROLE_KEY: z.string().optional().default(''),
-  PAYMENT_MODE: z.enum(['upi_manual', 'gateway']).default('upi_manual'),
+  PAYMENT_MODE: z.enum(['cod', 'upi_manual', 'gateway']).default('cod'),
+  WHATSAPP_NUMBER: z.string().optional().default(''),
   DISABLE_PURCHASES: z.enum(['true', 'false']).default('false'),
   DISABLE_SUBMISSIONS: z.enum(['true', 'false']).default('false'),
   // Local presentations require explicit opt-in.
@@ -97,6 +98,23 @@ if (isProduction) {
   const db = new URL(connection);
   if (!['postgres:', 'postgresql:'].includes(db.protocol) || !db.hostname || !db.username ||
       !db.password || !/^\/[^/]+$/.test(db.pathname) || db.port === '0') blocked('Invalid MARKET_DATABASE_URL.');
+  if (/\.pooler\.supabase\.com\.?$/i.test(db.hostname)) {
+    // A shared session pooler routes by login suffix. The backup role is never an API account.
+    const project = /^https:\/\/([a-z0-9]{20})\.supabase\.co$/.exec(raw.SUPABASE_URL)?.[1];
+    let login;
+    try {
+      login = decodeURIComponent(db.username);
+      decodeURIComponent(db.password);
+    } catch {
+      blocked('Invalid credential encoding in MARKET_DATABASE_URL.');
+    }
+    const [role, suffix, ...extra] = login.split('.');
+    if (!project || suffix !== project || extra.length || !role || /\s/.test(role) ||
+        /^(postgres|supabase_admin|service_role|anon|authenticated)$/i.test(role) ||
+        db.port !== '5432' || db.pathname !== '/postgres' || db.hostname.endsWith('.')) {
+      blocked('Invalid Supabase session pooler settings in MARKET_DATABASE_URL.');
+    }
+  }
 }
 const allowDemo = raw.NODE_ENV === 'test' || (
   !isProduction && raw.ALLOW_DEMO_MODE === 'true' &&
@@ -125,6 +143,7 @@ export const env = {
   dataMode,
   authMode,
   corsOrigins: corsOrigins.filter(Boolean),
+  whatsappNumber: /^[1-9]\d{7,14}$/.test(String(raw.WHATSAPP_NUMBER || '').trim().replace(/^\+/, '')) ? String(raw.WHATSAPP_NUMBER || '').trim().replace(/^\+/, '') : '',
 };
 
 if (isSupabaseConfigured) {

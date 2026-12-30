@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Download, RotateCcw, ShieldCheck, UserPlus } from 'lucide-react';
-import { adminRequest, getStoredToken } from '../services/apiClient';
-import { API_URL } from '../config/roles';
+import { Download } from 'lucide-react';
+import { adminRequest } from '../services/apiClient';
+import { orderCsv } from './orderCsv.mjs';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { useToast } from '../context/ToastContext';
 import { formatINR } from '../utils/formatters';
 
 export function CustomersPage() {
   const { showToast } = useToast();
+  const {admin}=useAdminAuth();
   const [data, setData] = useState(null);
 
   useEffect(() => {
@@ -18,6 +19,7 @@ export function CustomersPage() {
 
   if (!data) return <div className="py-10 text-sm text-slate-500">Loading customers...</div>;
 
+  if (!data.anonymised && !['super_admin','accounts_admin','cdft_admin'].includes(admin?.role)) return <p role="alert">Aggregate statistics unavailable.</p>;
   if (data.anonymised) {
     return (
       <div className="space-y-6">
@@ -27,7 +29,7 @@ export function CustomersPage() {
             Marketing role sees aggregate counts only (customer phone/email PII is protected).
           </p>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="bg-white border border-slate-200 rounded-2xl p-5">
             <span className="text-xs text-slate-500">Unique Customers</span>
             <p className="text-2xl font-bold text-navy-950 mt-1">{data.stats.uniqueCustomers}</p>
@@ -37,13 +39,7 @@ export function CustomersPage() {
             <p className="text-2xl font-bold text-navy-950 mt-1">{data.stats.repeatCustomers}</p>
           </div>
           <div className="bg-white border border-slate-200 rounded-2xl p-5">
-            <span className="text-xs text-slate-500">Campus Pick-ups</span>
-            <p className="text-2xl font-bold text-navy-950 mt-1">
-              {data.stats.campusPickupOrders}
-            </p>
-          </div>
-          <div className="bg-white border border-slate-200 rounded-2xl p-5">
-            <span className="text-xs text-slate-500">Local Deliveries</span>
+            <span className="text-xs text-slate-500">Delivery orders</span>
             <p className="text-2xl font-bold text-navy-950 mt-1">{data.stats.deliveryOrders}</p>
           </div>
         </div>
@@ -56,7 +52,7 @@ export function CustomersPage() {
       <div>
         <h1 className="text-2xl font-bold text-navy-950">Customer Directory</h1>
         <p className="text-sm text-slate-600 mt-0.5">
-          Guest checkout customers aggregated from orders.
+          Historical orders grouped by contact. Registered profiles are pending integration.
         </p>
       </div>
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
@@ -67,17 +63,16 @@ export function CustomersPage() {
                 <th className="px-5 py-3">Customer</th>
                 <th className="px-5 py-3">Phone</th>
                 <th className="px-5 py-3">Orders</th>
-                <th className="px-5 py-3">Total Spent</th>
+                <th className="px-5 py-3">Gross order value</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {data.customers.map((c) => (
                 <tr key={c.phone}>
                   <td className="px-5 py-3.5 font-semibold text-navy-950">
-                    {c.name}
-                    {c.email && <span className="block text-xs text-slate-400">{c.email}</span>}
+                    {c.name?.slice(0,1)}***
                   </td>
-                  <td className="px-5 py-3.5 font-mono text-xs">{c.phone}</td>
+                  <td className="px-5 py-3.5 font-mono text-xs">***{String(c.phone||'').slice(-4)}</td>
                   <td className="px-5 py-3.5">{c.ordersCount}</td>
                   <td className="px-5 py-3.5 font-semibold">{formatINR(c.totalSpent)}</td>
                 </tr>
@@ -101,13 +96,11 @@ export function ReportsPage() {
       .catch((err) => showToast(err.message, 'error'));
   }, []);
 
+  const financial=report?.canSeeFinancials && ['super_admin','accounts_admin'].includes(admin?.role);
   const exportCsv = async () => {
     try {
-      const res = await fetch(`${API_URL}/admin/orders/export/csv`, {
-        headers: { Authorization: `Bearer ${getStoredToken()}` },
-      });
-      if (!res.ok) throw new Error('CSV export is restricted to Accounts and Super Admin.');
-      const blob = await res.blob();
+      const {orders} = await adminRequest('/admin/orders',{cache:'no-store'});
+      const blob = new Blob([orderCsv(orders)],{type:'text/csv;charset=utf-8'});
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -128,8 +121,8 @@ export function ReportsPage() {
         <div>
           <h1 className="text-2xl font-bold text-navy-950">Analytics &amp; Reports</h1>
           <p className="text-sm text-slate-600 mt-0.5">
-            {report.canSeeFinancials
-              ? 'Full revenue, collection, and category performance reports.'
+            {financial
+              ? 'Historical order values. COD reconciliation is unavailable.'
               : 'Operational volume & category metrics (revenue figures restricted to Accounts & Super Admin).'}
           </p>
         </div>
@@ -149,16 +142,16 @@ export function ReportsPage() {
           <span className="text-xs text-slate-500">Total Orders</span>
           <p className="text-2xl font-bold text-navy-950 mt-1">{report.summary.totalOrders}</p>
         </div>
-        {report.canSeeFinancials && (
+        {financial && (
           <>
             <div className="bg-white border border-slate-200 rounded-2xl p-5">
-              <span className="text-xs text-slate-500">Gross Revenue</span>
+              <span className="text-xs text-slate-500">Gross order value</span>
               <p className="text-2xl font-bold text-navy-950 mt-1">
                 {formatINR(report.summary.grossRevenue)}
               </p>
             </div>
             <div className="bg-white border border-slate-200 rounded-2xl p-5">
-              <span className="text-xs text-slate-500">Collected (Paid)</span>
+              <span className="text-xs text-slate-500">Legacy paid value</span>
               <p className="text-2xl font-bold text-emerald-700 mt-1">
                 {formatINR(report.summary.collectedRevenue)}
               </p>
@@ -181,7 +174,7 @@ export function ReportsPage() {
                 <th className="px-5 py-3">Category</th>
                 <th className="px-5 py-3">Listings</th>
                 <th className="px-5 py-3">Units Sold</th>
-                {report.canSeeFinancials && <th className="px-5 py-3">Revenue</th>}
+                {financial && <th className="px-5 py-3">Order value</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -190,7 +183,7 @@ export function ReportsPage() {
                   <td className="px-5 py-3.5 font-semibold text-navy-950">{row.category}</td>
                   <td className="px-5 py-3.5">{row.prodCount}</td>
                   <td className="px-5 py-3.5">{row.unitsSold}</td>
-                  {report.canSeeFinancials && (
+                  {financial && (
                     <td className="px-5 py-3.5 font-semibold">{formatINR(row.revenue)}</td>
                   )}
                 </tr>
@@ -207,35 +200,16 @@ export function UsersRolesPage() {
   const { admin } = useAdminAuth();
   const { showToast } = useToast();
   const [users, setUsers] = useState([]);
-  const [form, setForm] = useState({
-    fullName: '',
-    email: '',
-    password: '',
-    role: 'cdft_admin',
-  });
-
   useEffect(() => {
     adminRequest('/admin/users')
       .then((res) => setUsers(res.users || []))
       .catch((err) => showToast(err.message, 'error'));
   }, []);
 
-  const handleCreate = async (e) => {
-    e.preventDefault();
-    try {
-      const res = await adminRequest('/admin/users', {
-        method: 'POST',
-        body: JSON.stringify(form),
-      });
-      setUsers((prev) => [...prev, res.user]);
-      setForm({ fullName: '', email: '', password: '', role: 'cdft_admin' });
-      showToast(`Created administrator "${res.user.email}"`);
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
-  };
-
+  const lastSuper=user=>user.role==='super_admin' && user.isActive &&
+    users.filter(u=>u.role==='super_admin' && u.isActive).length<=1;
   const updateUser = async (user, patch) => {
+    if(lastSuper(user) || !window.confirm('Change access for '+user.fullName+'?'))return;
     try {
       const res = await adminRequest(`/admin/users/${user.id}`, {
         method: 'PATCH',
@@ -258,53 +232,19 @@ export function UsersRolesPage() {
         </p>
       </div>
 
-      <form
-        onSubmit={handleCreate}
-        className="bg-white border border-slate-200 rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-5 gap-3 text-sm"
-      >
-        <input
-          type="text"
-          required
-          value={form.fullName}
-          onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-          placeholder="Full name"
-          className="px-3 py-2 border border-slate-200 rounded-xl"
-        />
-        <input
-          type="email"
-          required
-          value={form.email}
-          onChange={(e) => setForm({ ...form, email: e.target.value })}
-          placeholder="name@mrcas.edu.in"
-          className="px-3 py-2 border border-slate-200 rounded-xl"
-        />
-        <input
-          type="password"
-          required
-          minLength={6}
-          value={form.password}
-          onChange={(e) => setForm({ ...form, password: e.target.value })}
-          placeholder="Password (min 6)"
-          className="px-3 py-2 border border-slate-200 rounded-xl"
-        />
-        <select
-          value={form.role}
-          onChange={(e) => setForm({ ...form, role: e.target.value })}
-          className="px-3 py-2 border border-slate-200 rounded-xl bg-white"
-        >
+      <fieldset disabled className="min-w-0 bg-white border rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+        <legend>Invitation preview</legend>
+        <p className="sm:col-span-2">Invitations are unavailable. Institutional email verification and Super Admin approval are required before assignment and activation.</p>
+        {['Full name','Institutional email','Department'].map(label=><label key={label}>{label}<input className="w-full border rounded-xl p-2"/></label>)}
+        <label>Requested role
+        <select className="w-full border rounded-xl p-2">
           <option value="super_admin">Super Admin (CS)</option>
           <option value="cdft_admin">CDFT Admin</option>
           <option value="viscom_admin">VisCom Admin</option>
           <option value="marketing_admin">Marketing Admin</option>
           <option value="accounts_admin">Accounts Admin</option>
-        </select>
-        <button
-          type="submit"
-          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-navy-800 text-white font-semibold"
-        >
-          <UserPlus className="h-4 w-4" /> Create Admin
-        </button>
-      </form>
+        </select></label>
+      </fieldset>
 
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
@@ -327,8 +267,8 @@ export function UsersRolesPage() {
                   <td className="px-5 py-3.5 text-xs text-slate-600">{u.department}</td>
                   <td className="px-5 py-3.5">
                     <select
-                      value={u.role}
-                      disabled={u.id === admin?.id}
+                      aria-label={"Assigned role for "+u.fullName} value={u.role}
+                      disabled={u.id === admin?.id || lastSuper(u)}
                       onChange={(e) => updateUser(u, { role: e.target.value })}
                       className="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white disabled:opacity-60"
                     >
@@ -342,7 +282,7 @@ export function UsersRolesPage() {
                   <td className="px-5 py-3.5 text-right">
                     <button
                       type="button"
-                      disabled={u.id === admin?.id}
+                      disabled={u.id === admin?.id || lastSuper(u)}
                       onClick={() => updateUser(u, { isActive: !u.isActive })}
                       className={`px-3 py-1 rounded-full text-xs font-semibold border disabled:opacity-50 ${
                         u.isActive
@@ -363,125 +303,98 @@ export function UsersRolesPage() {
   );
 }
 
+const pinList=value=>value.split(/[,\s]+/).filter(Boolean);
 export function SettingsAdminPage() {
-  const { dataMode } = useAdminAuth();
-  const { showToast } = useToast();
-  const [settings, setSettings] = useState(null);
-
-  useEffect(() => {
-    adminRequest('/admin/settings')
-      .then((res) => setSettings(res.settings))
-      .catch((err) => showToast(err.message, 'error'));
-  }, []);
-
-  const handleSave = async (e) => {
-    e.preventDefault();
-    try {
-      const res = await adminRequest('/admin/settings', {
-        method: 'PATCH',
-        body: JSON.stringify(settings),
-      });
-      setSettings(res.settings);
-      showToast('Store settings saved');
-    } catch (err) {
-      showToast(err.message, 'error');
+  const [state,setState]=useState({approved:false,active:false});
+  const [dirty,setDirty]=useState(false);
+  async function toggle(){
+    setBusy(true);setMessage('');
+    try{
+      const {active}=await adminRequest('/admin/settings/delivery/availability',{
+        method:'PATCH',body:JSON.stringify({active:!state.active})});
+      setState({...state,active});
+      setMessage(active?'Delivery enabled for the approved settings. Checkout requires separate approval.':'Delivery disabled.');
+    }catch{setMessage('Unable to change availability. Reload and check delivery approval.')}
+    finally{setBusy(false)}
+  }
+  const [form,setForm]=useState(null);
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState('');
+  useEffect(()=>{
+    let current=true;
+    adminRequest('/admin/settings/delivery').then(({draft,active,approved})=>{
+      if(current)setState({active:!!active,approved:!!approved});
+      if(current)setForm({threshold:draft?.freeFromPaise==null?'':(draft.freeFromPaise/100).toFixed(2),
+        rates:(draft?.pinFees||[]).map(({pin,feePaise})=>pin+' '+(feePaise/100).toFixed(2)).join('\n'),
+        fee:draft?.feePaise==null?'':(draft.feePaise/100).toFixed(2),
+        eligible:draft?.eligible.join(', ')??'',excluded:draft?.excluded.join(', ')??'',
+        areas:draft?.areas??'',exclusions:draft?.exclusions??''});
+    }).catch(()=>{if(current)setMessage('Delivery settings unavailable. Orders remain closed.')});
+    return ()=>{current=false};
+  },[]);
+  async function save(event){
+    event.preventDefault();
+    if(busy)return;
+    const eligible=pinList(form.eligible),excluded=pinList(form.excluded);
+    const all=[...eligible,...excluded];
+    if(all.some(pin=>!/^[1-9]\d{5}$/.test(pin))||new Set(all).size!==all.length){
+      setMessage('Enter unique six-digit PIN codes. Remove duplicates and overlaps.');return;
     }
-  };
-
-  const handleResetDemo = async () => {
-    try {
-      const res = await adminRequest('/admin/demo-reset', { method: 'POST' });
-      showToast(res.message);
-    } catch (err) {
-      showToast(err.message, 'error');
+    if(form.fee!==''&&!/^\d+(\.\d{1,2})?$/.test(form.fee)){
+      setMessage('Enter a non-negative fee with up to two decimal places or leave it blank.');return;
     }
-  };
-
-  if (!settings) return <div className="py-10 text-sm text-slate-500">Loading settings...</div>;
-
-  return (
-    <div className="space-y-6 max-w-2xl">
-      <div>
-        <h1 className="text-2xl font-bold text-navy-950">Platform Settings</h1>
-        <p className="text-sm text-slate-600 mt-0.5">
-          Configure campus pick-up desk label, Madurai delivery fee, UPI ID, and WhatsApp number.
-        </p>
-      </div>
-
-      <form
-        onSubmit={handleSave}
-        className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4 text-sm"
-      >
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">WhatsApp Number</label>
-          <input
-            type="text"
-            value={settings.whatsappNumber}
-            onChange={(e) => setSettings({ ...settings, whatsappNumber: e.target.value })}
-            className="w-full px-3.5 py-2 border border-slate-200 rounded-xl"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">College UPI ID</label>
-          <input
-            type="text"
-            value={settings.upiId}
-            onChange={(e) => setSettings({ ...settings, upiId: e.target.value })}
-            className="w-full px-3.5 py-2 border border-slate-200 rounded-xl"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">
-            Madurai Delivery Fee (₹)
-          </label>
-          <input
-            type="number"
-            min="0"
-            value={settings.deliveryFee}
-            onChange={(e) => setSettings({ ...settings, deliveryFee: e.target.value })}
-            className="w-full px-3.5 py-2 border border-slate-200 rounded-xl"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">
-            Campus Pick-up Desk Label
-          </label>
-          <input
-            type="text"
-            value={settings.campusPickupLabel}
-            onChange={(e) => setSettings({ ...settings, campusPickupLabel: e.target.value })}
-            className="w-full px-3.5 py-2 border border-slate-200 rounded-xl"
-          />
-        </div>
-        <button
-          type="submit"
-          className="px-5 py-2.5 rounded-xl bg-navy-800 text-white font-semibold"
-        >
-          Save Settings
-        </button>
-      </form>
-
-      {dataMode === 'demo_store' && (
-        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 flex items-center justify-between gap-4">
-          <div className="text-xs text-amber-900">
-            <p className="font-bold flex items-center gap-1.5">
-              <ShieldCheck className="h-4 w-4" /> Presentation Demo Store Reset
-            </p>
-            <p className="mt-1">
-              Restore the shared backend demo store back to initial sample products and orders.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={handleResetDemo}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-900 text-white text-xs font-semibold shrink-0"
-          >
-            <RotateCcw className="h-3.5 w-3.5" /> Reset Demo Data
-          </button>
-        </div>
-      )}
+    const feePaise=form.fee===''?null:Math.round(Number(form.fee)*100);
+    if(feePaise!==null&&!Number.isSafeInteger(feePaise)){setMessage('Fee is too large.');return}
+    const amount=value=>/^\d+(\.\d{1,2})?$/.test(value)?Math.round(Number(value)*100):NaN;
+    const freeFromPaise=form.threshold===''?null:amount(form.threshold);
+    if(freeFromPaise!==null&&(!Number.isSafeInteger(freeFromPaise)||freeFromPaise<1)){
+      setMessage('Enter a positive free delivery threshold or leave it blank.');return;
+    }
+    const pinFees=[];
+    for(const row of form.rates.trim().split(/\n/).filter(x=>x.trim())){
+      const [pin,rate,...extra]=row.trim().split(/\s+/);
+      if(extra.length||!eligible.includes(pin)||!Number.isSafeInteger(amount(rate))||pinFees.some(x=>x.pin===pin)){
+        setMessage('Each rate needs a unique eligible PIN and a valid fee in rupees.');return;
+      }
+      pinFees.push({pin,feePaise:amount(rate)});
+    }
+    if(state.active&&!window.confirm('Saving a draft will disable delivery. Continue?'))return;
+    setBusy(true);setMessage('');
+    try{
+      await adminRequest('/admin/settings/delivery',{method:'PUT',body:JSON.stringify({
+        feePaise,freeFromPaise,pinFees,eligible,excluded,areas:form.areas,exclusions:form.exclusions})});
+      setState({active:false,approved:false});setDirty(false);
+      setMessage('Draft saved. Orders remain closed.');
+    }catch{setMessage('Draft could not be saved. Check the settings and try again.')}
+    finally{setBusy(false)}
+  }
+  return <section className="space-y-4">
+    <h1 className="text-2xl font-bold text-navy-950">Store settings</h1>
+    <div className="rounded-2xl border bg-white p-5 space-y-3">
+      <h2 className="font-semibold">Home delivery &middot; Cash on Delivery</h2>
+      <p>Delivery details will be announced soon</p>
+      <p>Delivery {state.active?'active':'inactive'} · {state.approved?'Approved configuration':'Awaiting approval'}</p>
+      <button type="button" className="rounded-lg border px-3 py-2 disabled:opacity-50" disabled={busy||(!state.active&&(!state.approved||dirty))} onClick={toggle}>
+        {state.active?'Deactivate delivery':'Activate approved delivery'}
+      </button>
+      {form && <form onSubmit={save} onChange={()=>setDirty(true)}>
+        <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
+          <legend className="font-semibold mb-2">Delivery draft</legend>
+          <p className="sm:col-span-2 text-sm">Leave the fee blank until confirmed. Separate PIN codes with commas or spaces. Use 0 for free delivery. Enter one area per line for exact matching and one PIN and fee per line for overrides. The optional free delivery threshold applies to the merchandise subtotal. Saving disables delivery pending review.</p>
+          {[['fee','Fee per order (₹)'],['threshold','Free delivery from (₹, optional)'],['rates','PIN and fee overrides (₹)'],['areas','Delivery areas'],['eligible','Eligible PIN codes'],['excluded','Excluded PIN codes'],['exclusions','Other exclusions']].map(([key,label])=>
+            <label key={key} className="grid gap-1 text-sm">{label}
+              {['fee','threshold'].includes(key)?<input className="rounded-lg border p-2" inputMode="decimal" value={form[key]}
+                onChange={e=>{setForm({...form,[key]:e.target.value});setMessage('')}}/>:
+                <textarea className="rounded-lg border p-2" rows={2} maxLength={['areas','exclusions'].includes(key)?2000:80000}
+                  value={form[key]} onChange={e=>{setForm({...form,[key]:e.target.value});setMessage('')}}/>}
+            </label>)}
+          <button className="rounded-lg bg-slate-900 text-white px-4 py-2 self-end">{busy?'Saving…':'Save delivery draft'}</button>
+        </fieldset>
+      </form>}
+      <p role="status">{message}</p>
+      <p>Ordering and WhatsApp contact remain closed pending approval.</p>
     </div>
-  );
+  </section>;
 }
 
 export function AuditLogsPage() {

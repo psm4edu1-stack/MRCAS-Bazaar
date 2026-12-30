@@ -119,6 +119,12 @@ const artwork={
     "description": "Professional saree preparation and pleating for a neat, elegant traditional appearance."
   }
 };
+const summaries={
+  'Mehendi':'Traditional henna designs for celebrations and special occasions.',
+  'Nail Art':'Creative nail designs, decorative patterns and elegant styling.',
+  'Hair-do':'Traditional and modern hairstyles for events and celebrations.',
+  'Saree Pre-pleating':'Professional saree pleating for a neat and elegant appearance.'
+};
 function presentation(service){
   const art=artwork[service.name];
   if (!art) return service;
@@ -126,6 +132,8 @@ function presentation(service){
     description:service.demo || !service.description ? art.description : service.description};
 }
 export default function ServicesPage({previewOnly=false}={}){
+  const {canBook}=useStore();
+  previewOnly=previewOnly||!canBook;
   const {services,blockedDates,user,backendError,dataMode}=useStore();
   const [params,setParams]=useSearchParams();
   const [id,setId]=useState('');
@@ -135,11 +143,11 @@ export default function ServicesPage({previewOnly=false}={}){
     if(params.has('book'))setParams({},{replace:true,state:{filterEdit:true}});
   }
   return <section id="services" data-nav-section="/services" className="wrap services">
-    <h2>Our Services</h2>
+    <h2>Services</h2>
     {!services.length && <p role="status">{backendError?'Services unavailable. Retrying…':dataMode==='connecting'?'Loading services…':'No active services.'}</p>}
     <div className="service-grid">{services.map(presentation).map(s=><article key={s.id} className="service-card">
       <img loading="lazy" decoding="async" width="580" height="435" src={s.image} alt={s.name+' styling'}/>
-      <div className="service-text"><h3>{s.name}</h3><p>{s.description}</p><p>{price(s)}{!s.demo && s.durationApproved===true && s.durationMinutes>0 && ' / '+s.durationMinutes+' minutes'}</p>
+      <div className="service-text"><h3>{s.name}</h3><p>{summaries[s.name]||s.description}</p>
         <button className="button secondary" onClick={()=>setId(s.id)} aria-label={'Explore '+s.name}>Explore</button>
       </div>
     </article>)}</div>

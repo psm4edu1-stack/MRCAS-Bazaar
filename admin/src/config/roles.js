@@ -59,12 +59,6 @@ export const ADMIN_NAV_ITEMS = [
     roles: ['super_admin', 'marketing_admin'],
   },
   {
-    id: 'custom-requests',
-    label: 'Custom Requests',
-    to: '/custom-requests',
-    roles: ['super_admin', 'cdft_admin', 'accounts_admin'],
-  },
-  {
     id: 'bookings',
     label: 'Service Bookings',
     to: '/bookings',

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronDown, Pause, Play } from 'lucide-react';
 import './CampusHero.css';
+import {useStore} from '../../context/StoreContext';
+import {deal,listed} from '../../../../shopping.mjs';
 
 // Reuse the optimized 600px card WebPs (no duplicate showcase JPEGs) and optimized service WebPs.
 const showcaseToPhoto = { 1: 6, 2: 7, 3: 14, 4: 3, 5: 1, 6: 2, 7: 4, 8: 5, 9: 8, 10: 9, 11: 13, 12: 11, 13: 12, 14: 10 };
@@ -31,11 +33,8 @@ const inset = [
   product(13, 'Pearl waist chain with decorative centrepiece'),
 ];
 
-// The second half reverses the frame assignments so each photo appears in both sizes.
-const pairs = arch.map((photo, i) => [photo, inset[i]]);
-const slides = [...pairs, ...pairs.map(([a, b]) => [b, a])];
-
-function Showcase({ paused, onToggle }) {
+// Keep each pair together until both images have decoded.
+function Showcase({ paused, onToggle, slides }) {
   const [available, setAvailable] = useState(slides);
   const [current, setCurrent] = useState(null);
   const [previous, setPrevious] = useState(null);
@@ -75,18 +74,17 @@ function Showcase({ paused, onToggle }) {
       {['arch', 'inset-photo'].map((shape, index) => (
         <div key={shape} className={'photo-frame ' + shape}>
           {!available.length && <span>Photos unavailable</span>}
-          {layers.map((pair) => {
+          {layers.map((pair, layerIdx) => {
             const photo = pair[index];
             const isFirst = !current && pair === next;
             return (
               <img
-                key={photo.src}
+                key={`${shape}-${layerIdx}-${photo.src}`}
                 src={photo.src}
                 alt={pair === current ? photo.alt : ''}
                 className={pair === current ? 'visible-photo' : pair === previous ? 'last-photo' : 'queued-photo'}
                 loading={isFirst || pair === current ? 'eager' : 'lazy'}
                 decoding={isFirst ? 'sync' : 'async'}
-                fetchPriority={isFirst ? 'high' : 'low'}
                 onError={() => skip(photo)}
                 onLoad={(event) => {
                   const img = event.currentTarget;
@@ -112,6 +110,18 @@ function Showcase({ paused, onToggle }) {
 }
 
 export default function CampusHero() {
+  const {products}=useStore();
+  const ready=products.filter(p=>listed(p)&&p.stockQty>0);
+  const offers=ready.filter(p=>deal(p));
+  const picks=ready.filter(p=>p.featured);
+  const highlights=(offers.length?offers:picks.length?picks:ready).map(p=>({
+    src:p.images?.[0]?.thumbnail||p.images?.[0]?.url||p.image,alt:p.name
+  })).filter(p=>p.src);
+  const photos=[...arch,...inset];
+  const slides=photos.map((photo,i)=>{
+    const options=highlights.filter(h=>h.src.replace(/-(small|thumb)\./,'.')!==photo.src.replace(/-(small|thumb)\./,'.'));
+    return [photo,options[i%options.length]||arch.find(p=>p.src!==photo.src && p.src.startsWith("/photos/"))];
+  });
   const [paused, setPaused] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   useEffect(() => {
     const preference = matchMedia('(prefers-reduced-motion: reduce)');
@@ -123,11 +133,11 @@ export default function CampusHero() {
     <section id="home" data-nav-section="/" className="hero">
       <div className="wrap hero-inner">
         <div className="hero-right">
+          <Showcase key={JSON.stringify(highlights)} slides={slides} paused={paused} onToggle={() => setPaused(!paused)} />
           <div className="hero-copy">
-            <h1>Handmade by MRCAS students</h1>
-            <p>Every purchase supports a young maker.</p>
+            <h1>Handcrafted Products &amp; Styling Services by the Students of MRCAS</h1>
+            <p>Supporting student creativity and entrepreneurship.</p>
           </div>
-          <Showcase paused={paused} onToggle={() => setPaused(!paused)} />
           <div className="hero-actions actions">
             <Link className="button primary" to="/shop">Shop Now</Link>
             <Link className="button secondary" to="/services">Explore Services</Link>

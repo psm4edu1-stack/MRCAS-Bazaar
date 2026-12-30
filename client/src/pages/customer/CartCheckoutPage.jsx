@@ -1,11 +1,14 @@
+import {sellingPrice} from '../../../../shopping.mjs';
+import {Guide,LineCheck,SelectAll,useCartSelection} from './Guide';
 import {remainingStock, stockLimit} from '../../utils/catalogue';
-import { lazy, Suspense, useState } from 'react';
+import {apiRequest} from '../../services/apiClient';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Minus, Plus, ShieldAlert, ShoppingBag, Tag, Trash2 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { useToast } from '../../context/ToastContext';
 import { buildWhatsAppUrl, formatINR } from '../../utils/formatters';
-import { PREVIEW, SITE_URL, UPI_ID, UPI_QR_PATH, WHATSAPP_NUMBER } from '../../config/constants';
+import { PREVIEW, SITE_URL, WHATSAPP_NUMBER } from '../../config/constants';
 import SmartImage from '../../components/common/SmartImage';
 
 // Phase 1 policy. Environment flags must not reactivate legacy checkout.
@@ -89,7 +92,8 @@ const deliveryFields = [
   ['name', 'Full name', 'name'],
   ['phone', 'Phone number', 'tel-national', '[6-9][0-9]{9}', 'Enter a 10-digit Indian mobile number starting with 6–9.'],
   ['house', 'House or flat number', 'address-line1'],
-  ['street', 'Street and area', 'address-line2'],
+  ['street', 'Street', 'address-line2'],
+  ['area', 'Area', 'address-line3'],
   ['city', 'City', 'address-level2'],
   ['state', 'State', 'address-level1'],
   ['pin', 'PIN code', 'postal-code', '[1-9][0-9]{5}', 'Enter a six-digit PIN code that does not start with zero.'],
@@ -97,13 +101,58 @@ const deliveryFields = [
   ['instructions', 'Delivery instructions (optional)', 'off'],
 ];
 
-function DeliveryDetails() {
+function DeliveryDetails({selected,user,dataMode,onAvailability}) {
+  const [available,setAvailable]=useState(false);
+  const [saved,setSaved]=useState(null);
+  const [quote,setQuote]=useState(null);
+  const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState('');
+  const lock=useRef(false);
+  const formRef=useRef(null);
+  const {reload}=useStore();
+  const navigate=useNavigate();
+  useEffect(()=>{
+    onAvailability(false);
+    if(!user||PREVIEW||dataMode!=='supabase')return;
+    let mounted=true;
+    apiRequest('/customer/checkout').then(async result=>{
+      if(!mounted||!result.available)return;
+      const {address}=await apiRequest('/customer/delivery-address');
+      if(mounted){setSaved(address);setAvailable(true);onAvailability(true)}
+    }).catch(()=>{if(mounted)setAvailable(false)});
+    return ()=>{mounted=false};
+  },[user?.id,dataMode]);
+  async function submit(path,body,method='POST'){
+    return apiRequest('/customer/'+path,{method,body:JSON.stringify(body)});
+  }
+  async function confirm(){
+    if(!quote||lock.current)return;
+    lock.current=true;setBusy(true);
+    try{
+      const result=await submit('orders',{...quote.request,expectedPaise:quote.totalPaise});
+      await reload();
+      navigate('/order-confirmation/'+encodeURIComponent(result.order.orderNumber),{replace:true});
+    }catch(err){
+      if([400,401,409,422,503].includes(err.status))setQuote(null);
+      setNotice(err.status?err.message:'Confirmation unavailable. Check order history before retrying the same request.');
+    }finally{lock.current=false;setBusy(false)}
+  }
+  async function removeAddress(){
+    if(lock.current)return;
+    lock.current=true;setBusy(true);
+    try{
+      await submit('delivery-address',{},'DELETE');
+      setSaved(null);formRef.current.reset();setQuote(null);setNotice('Saved address removed.');
+    }catch{setNotice('Could not remove the address.')}
+    finally{lock.current=false;setBusy(false)}
+  }
   const [errors, setErrors] = useState({});
   const [checked, setChecked] = useState(false);
 
-  function checkAddress(event) {
+  async function checkAddress(event) {
     event.preventDefault();
-    const fields = Array.from(event.currentTarget.querySelectorAll('input'));
+    if(quote||busy)return;
+    const fields = Array.from(event.currentTarget.querySelectorAll('input:not([type=checkbox])'));
     const invalid = fields.filter(field => !field.validity.valid);
     const messages = {};
     for (const field of invalid) {
@@ -112,19 +161,34 @@ function DeliveryDetails() {
     setErrors(messages);
     setChecked(!invalid.length);
     invalid[0]?.focus();
+    if(invalid.length||!available||lock.current)return;
+    const delivery=Object.fromEntries(fields.map(input=>[input.name,input.value.trim()]));
+    const lines=selected.map(({cartKey,qty})=>({id:cartKey,qty}));
+    const request={delivery,lines,requestId:crypto.randomUUID()};
+    lock.current=true;setBusy(true);setNotice('');
+    try{
+      const amounts=await submit('orders/quote',request);
+      if(formRef.current?.querySelector('[name=saveAddress]')?.checked){
+        await submit('delivery-address',delivery,'PUT');setSaved(delivery);
+      }
+      setQuote({...amounts,request});
+    }catch(err){setQuote(null);setNotice(err.message)}
+    finally{lock.current=false;setBusy(false)}
   }
 
-  return <form noValidate onSubmit={checkAddress} aria-labelledby="delivery-title"
+  if(!available)return null;
+  return <form ref={formRef} noValidate onSubmit={checkAddress} aria-labelledby="delivery-title"
     className="space-y-4 rounded-2xl border border-sand bg-porcelain p-5 text-sm text-charcoal">
     <h2 id="delivery-title" className="text-xl font-semibold text-midnight">Delivery details</h2>
-    <p>Delivery only. Use sample details for this preview. This check stays on this page and does not confirm service in your area.</p>
+    <p>Delivery only. Review the delivery fee and total before confirming.</p>
+    {saved&&<button type="button" disabled={busy} onClick={removeAddress}>Remove saved address</button>}
     <div className="grid gap-4 sm:grid-cols-2">
       {deliveryFields.map(([key, label, autocomplete, pattern, hint]) => {
         const id = 'delivery-' + key;
         const optional = key === 'landmark' || key === 'instructions';
         return <div key={key} className="min-w-0">
           <label className="block font-semibold mb-1" htmlFor={id}>{label}</label>
-          <input id={id} type={key === 'phone' ? 'tel' : 'text'} autoComplete={autocomplete}
+          <input id={id} name={key} disabled={busy||!!quote} defaultValue={saved?.[key]??''} type={key === 'phone' ? 'tel' : 'text'} autoComplete={autocomplete}
             required={!optional} pattern={pattern || (optional ? undefined : '.*\\S.*')}
             inputMode={pattern ? 'numeric' : 'text'} maxLength={key === 'instructions' ? 300 : 120}
             style={errors[id] ? {outline: '2px solid currentColor'} : undefined}
@@ -138,59 +202,71 @@ function DeliveryDetails() {
         </div>;
       })}
     </div>
-    <button type="submit" className="button primary min-h-11">Check delivery details</button>
-    <p role="status">{checked ? 'Format checked. No order has been placed.' :
+    <label><input type="checkbox" name="saveAddress" disabled={busy||!!quote}/> Save this address to my account</label>
+    {notice&&<p role="alert">{notice}</p>}
+    {quote?<div className="space-y-3">
+      <p>Products {formatINR(quote.subtotalPaise/100)}</p>
+      <p>Delivery fee {formatINR(quote.shippingPaise/100)}</p>
+      <strong>Pay {formatINR(quote.totalPaise/100)} in cash on delivery</strong>
+      <button type="button" disabled={busy} onClick={()=>{setQuote(null);setNotice('')}}>Edit details</button>
+      <button type="button" className="button primary min-h-11" disabled={busy} onClick={confirm}>Confirm COD order</button>
+    </div>:<button type="submit" disabled={busy} className="button primary min-h-11">Check delivery details</button>}
+    <p role="status">{checked ? 'Delivery details checked.' :
       Object.keys(errors).some(key => errors[key]) ? 'Please correct the highlighted delivery details.' : ''}</p>
   </form>;
 }
 
-function OrderPreview({draft, demo, allowWhatsApp}) {
-  const url = !COD_ONLY && !demo && !PREVIEW && allowWhatsApp && draft.message && !draft.pendingFee
-    ? buildWhatsAppUrl(WHATSAPP_NUMBER, draft.message) : '';
+function OrderPreview({cart,cartSubtotal,draft, demo, whatsappNumber,active}) {
+  const cleanWa=String(whatsappNumber||'').replace(/[^\d]/g,'');
+  const url = !demo && !PREVIEW && /^[1-9]\d{7,14}$/.test(cleanWa) && draft.message
+    ? buildWhatsAppUrl(cleanWa, draft.message) : '';
   return <section className="min-w-0 rounded-2xl border border-sand bg-porcelain p-5 space-y-4 text-sm text-charcoal wrap-anywhere">
     <h2 className="text-xl font-semibold text-midnight">Order summary</h2>
     <p className="font-semibold">Delivery only</p>
     <div className="rounded-xl bg-ivory p-4 space-y-1">
       <h3 className="font-semibold text-midnight">{paymentLabel}</h3>
-      <p>Pay in cash when you receive your delivery. No advance payment is required.</p>
+      <p>Pay in cash when you receive your delivery. No advance payment, UPI or online payment is required.</p>
     </div>
-    {draft.error ? <p role="alert">{draft.error}</p> : <>
+    {draft.error ? <>
+      <p>Selected subtotal {formatINR(cartSubtotal)}</p>
+      <p role="status">{draft.error}</p>
+      <Guide items={cart} disabled/><Guide/>
+    </> : <>
+      <ul className="space-y-2">{cart.map(item=><li key={item.cartKey}>
+        <strong>{[item.name,item.selectedSize,item.selectedColour].filter(Boolean).join(' / ')}</strong>
+        <div>{item.qty} &times; {formatINR(item.price)} = {formatINR(item.price*item.qty)}</div>
+      </li>)}</ul>
       <dl aria-live="polite" aria-atomic="true" className="space-y-2">
-        <div className="flex flex-wrap justify-between gap-2"><dt>Subtotal</dt><dd>{draft.subtotal}</dd></div>
+        <div className="flex flex-wrap justify-between gap-2"><dt>Selected subtotal</dt><dd>{draft.subtotal}</dd></div>
         <div className="flex flex-wrap justify-between gap-2"><dt>Delivery fee</dt><dd>{draft.feeLabel}</dd></div>
         <div className="flex flex-wrap justify-between gap-2 border-t border-sand pt-3 text-base font-semibold text-midnight">
           <dt>Total payable</dt><dd>{draft.payable}</dd>
         </div>
       </dl>
-      {draft.pendingFee && <p>The college must confirm the delivery fee before a total is available.</p>}
-      <details>
-        <summary className="cursor-pointer py-2 font-medium text-midnight">Review WhatsApp message</summary>
-        <p className="whitespace-pre-wrap bg-ivory rounded-xl p-3">{draft.message}</p>
-      </details>
-      <p>Contact details, addresses and personalisation notes are excluded. This draft does not reserve stock or place an order.</p>
+      {draft.pendingFee && <p>{active?'Check the delivery details for the final total.':'Delivery details will be announced soon'}</p>}
+      <Guide items={cart}/><Guide/>
+      <p>Opening WhatsApp does not place an order or deduct stock. Our team confirms availability before recording your COD order.</p>
     </>}
     {url && url.length <= 2000 ?
-      <a href={url} target="_blank" rel="noopener noreferrer" className="button primary">Review in WhatsApp</a> :
+      <a href={url} target="_blank" rel="noopener noreferrer" className="button primary">Order on WhatsApp</a> :
       <p className="font-semibold text-midnight">{url ? 'Shorten your cart to open WhatsApp.' :
-        'Preview only. Ordering is closed. No payment is due.'}</p>}
-    {!COD_ONLY && <ManualUpi />}
+        active?'Review the final amount before confirming your COD order.':'Website checkout is awaiting delivery fee approval. Use Order via WhatsApp to copy your order draft.'}</p>}
   </section>;
 }
 
 export default function CartCheckoutPage() {
   const {
     cart,
-    cartSubtotal,
-    settings,
+    settings,user,
     updateCartQty,
     removeFromCart,
     validateCoupon,
     placeOrder,
     dataMode, backendError,
   } = useStore();
-  const [Checkout]=useState(()=>COD_ONLY ? null : lazy(()=>import('./TestCheckout')));
-  const payments=!COD_ONLY && import.meta.env.VITE_RAZORPAY_TEST==='true' && !PREVIEW;
-  const demo=!COD_ONLY && !payments && dataMode==="demo_store";
+  const selection=useCartSelection(cart);
+  const {selected,subtotal:cartSubtotal}=selection;
+  const demo=false;
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -210,9 +286,10 @@ export default function CartCheckoutPage() {
   const discountAmount = appliedCoupon ? Number(appliedCoupon.discountAmount || 0) : 0;
 
   const draft = backendError || dataMode === 'offline' ? {error:'Refresh the catalogue to check stock and prices.'}
-    : orderDraft(cart, deliveryFee, discountAmount);
-  const preview = <OrderPreview draft={draft} demo={demo}
-    allowWhatsApp={dataMode === 'supabase' && settings?.whatsappOrderingEnabled === true} />;
+    : selection.error ? {error:selection.error} : orderDraft(selected, deliveryFee, discountAmount);
+  const [active,setActive]=useState(false);
+  const preview = <OrderPreview active={active&&!draft.error} cart={selected} cartSubtotal={cartSubtotal} draft={draft} demo={demo}
+    whatsappNumber={settings?.whatsappNumber || WHATSAPP_NUMBER} />;
 
   const handleApplyCoupon = async () => {
     if (!couponInput.trim()) return;
@@ -242,7 +319,7 @@ export default function CartCheckoutPage() {
 
   const handleCheckout = async (e) => {
     e.preventDefault();
-    if (!demo || draft.error || draft.pendingFee || submitting) return;
+    if (!demo || selected.length!==cart.length || draft.error || draft.pendingFee || submitting) return;
     if (!validateForm()) {
       showToast('Please check the highlighted checkout fields.', 'error');
       return;
@@ -278,7 +355,7 @@ export default function CartCheckoutPage() {
         <div className="h-16 w-16 rounded-2xl bg-ivory text-midnight flex items-center justify-center mx-auto">
           <ShoppingBag className="h-8 w-8" />
         </div>
-        <h1 className="text-2xl font-semibold text-midnight">Your shopping cart is empty</h1>
+        <h1 className="text-2xl font-semibold text-midnight">Your shopping cart is empty</h1><Guide/>
         <p className="text-sm text-charcoal">
           Explore accessories and home decor made by MRCAS students.
         </p>
@@ -301,7 +378,7 @@ export default function CartCheckoutPage() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-8">
+    <div className="shopping-cart max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-8">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
         <h1 className="text-2xl sm:text-3xl font-semibold text-midnight">Your cart</h1>
         {demo && <div className="text-xs font-medium text-charcoal">
@@ -314,9 +391,11 @@ export default function CartCheckoutPage() {
         <div className="lg:col-span-7 space-y-6">
           <div className="bg-porcelain border border-sand rounded-2xl p-5 space-y-4">
             <h2 className="font-semibold text-2xl text-midnight">Items in your cart</h2>
+            <SelectAll selection={selection} count={cart.length}/>
             <div className="divide-y divide-sand">
-              {cart.map((item, index) => !item.slug ? <p key={item.cartKey}>Item unavailable. <button onClick={()=>removeFromCart(item.cartKey)}>Remove</button></p> : (
-                <div key={item.cartKey} className="py-6 first:pt-0 last:pb-0 flex gap-2 sm:gap-4">
+              {cart.map((item, index) => !item.slug ? <p key={item.cartKey}><LineCheck item={item} selection={selection}/> Item unavailable. <button onClick={()=>removeFromCart(item.cartKey)}>Remove</button></p> : (
+                <div key={item.cartKey} className="cart-line py-6 first:pt-0 last:pb-0 flex gap-2 sm:gap-4">
+                  <LineCheck item={item} selection={selection}/>
                   <Link
                     to={`/product/${item.slug}`}
                     className="size-16 sm:size-24 rounded-lg overflow-hidden bg-ivory border border-sand shrink-0"
@@ -348,13 +427,9 @@ export default function CartCheckoutPage() {
                     </div>
 
                     <p className="text-xs text-charcoal mt-0.5">
+                      {!selection.eligible.has(item.cartKey)&&<strong>Unavailable for ordering. </strong>}
                       {[item.selectedSize, item.selectedColour].filter(Boolean).join(' • ')}
                     </p>
-                    {item.personalisationNote && (
-                      <p className="text-xs text-midnight mt-0.5">
-                        Note: {item.personalisationNote}
-                      </p>
-                    )}
 
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                       <div className="inline-flex items-center border border-sand rounded-lg">
@@ -378,7 +453,7 @@ export default function CartCheckoutPage() {
                       </div>
 
                       <span className="font-semibold text-sm text-midnight">
-                        {formatINR(item.price * item.qty)}
+                        {formatINR(sellingPrice(item) * item.qty)}
                       </span>
                     </div>
                   </div>
@@ -387,7 +462,8 @@ export default function CartCheckoutPage() {
             </div>
           </div>
 
-          {COD_ONLY && <DeliveryDetails />}
+          {COD_ONLY && !draft.error && <DeliveryDetails onAvailability={setActive} user={user} dataMode={dataMode} selected={selected}
+            key={JSON.stringify([user?.id,dataMode,selected.map(i=>[i.cartKey,i.qty,i.price])])}/>}
           {demo && preview}
           {demo && <form
             id="checkout-form"
@@ -501,85 +577,7 @@ export default function CartCheckoutPage() {
         </div>
 
         {/* Right: Order Summary */}
-        {payments ? <Suspense fallback={<p role="status">Loading checkout...</p>}><Checkout cart={cart} subtotal={cartSubtotal}/></Suspense> :
-        !demo ? <aside className="lg:col-span-5 min-w-0 self-start">{preview}</aside> : <div className="lg:col-span-5">
-          <div className="bg-porcelain border border-sand rounded-2xl border-t-2 border-t-gold p-6 sticky top-28 space-y-4">
-            <h2 className="font-semibold text-2xl text-midnight">Order summary</h2>
-
-            <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1 text-sm">
-              {cart.map((item) => (
-                <div key={item.cartKey} className="flex justify-between gap-3">
-                  <div className="text-charcoal">
-                    <span className="font-medium text-midnight">{item.name}</span>
-                    <span className="text-xs text-charcoal block">
-                      Qty {item.qty}
-                      {item.selectedColour ? ` • ${item.selectedColour}` : ''}
-                    </span>
-                  </div>
-                  <span className="font-semibold text-midnight shrink-0">
-                    {formatINR(item.price * item.qty)}
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            {/* Coupon Input */}
-            <div className="pt-2 border-t border-sand">
-              <label className="block text-xs font-semibold text-charcoal mb-1.5">
-                Coupon code (try PONGAL15 or MRCAS50)
-              </label>
-              <div className="flex gap-2">
-                <div className="relative flex-1">
-                  <Tag className="h-3.5 w-3.5 text-charcoal absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={couponInput}
-                    onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-                    placeholder="Enter code"
-                    className="w-full pl-8 pr-3 py-2 text-xs border border-sand rounded-xl uppercase focus:outline-none focus:border-charcoal"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={handleApplyCoupon}
-                  className="px-4 py-2 rounded-xl border border-midnight text-midnight hover:bg-ivory text-xs font-semibold"
-                >
-                  Apply
-                </button>
-              </div>
-            </div>
-
-            <div className="border-t border-sand pt-4 space-y-2 text-sm">
-              <div className="flex justify-between text-charcoal">
-                <span>Subtotal</span>
-                <span>{formatINR(cartSubtotal)}</span>
-              </div>
-              {appliedCoupon && (
-                <div className="flex justify-between text-emerald-700 font-medium">
-                  <span>Discount ({appliedCoupon.code})</span>
-                  <span>-{formatINR(discountAmount)}</span>
-                </div>
-              )}
-              <div className="flex justify-between text-charcoal">
-                <span>Delivery fee</span>
-                <span>{draft.feeLabel}</span>
-              </div>
-              <div className="flex justify-between text-lg font-semibold text-midnight pt-2 border-t border-sand">
-                <span>Total</span>
-                <span>{draft.payable}</span>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              form="checkout-form"
-              disabled={submitting || !!draft.error || draft.pendingFee}
-              className="w-full py-3.5 rounded-xl bg-midnight hover:bg-deep-navy disabled:opacity-60 text-white font-semibold text-sm shadow-sm transition-colors"
-            >
-              {submitting ? 'Placing order...' : 'Place demo order'}
-            </button>
-          </div>
-        </div>}
+        <aside className="lg:col-span-5 min-w-0 self-start">{preview}</aside>
       </div>
     </div>
   );

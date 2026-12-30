@@ -5,13 +5,14 @@ import { useStore } from '../../context/StoreContext';
 import { formatINR } from '../../utils/formatters';
 import StatusBadge from '../../components/common/StatusBadge';
 
-const STEPS = ['New', 'Confirmed', 'Packed', 'Ready for pick-up', 'Delivered'];
-
-const SAMPLE_ORDER_HINTS = [
-  { orderNumber: 'MB-2612-0001', phone: '9876543210' },
-  { orderNumber: 'MB-2612-0002', phone: '9842112233' },
-  { orderNumber: 'MB-2612-0003', phone: '9789001122' },
-];
+const STEPS = ['Pending', 'Confirmed', 'Preparing', 'Out for delivery', 'Delivered'];
+const STEP_ALIASES = {
+  'new': 0, 'order placed': 0, 'pending': 0,
+  'confirmed': 1,
+  'packed': 2, 'preparing': 2,
+  'shipped': 3, 'out for delivery': 3, 'ready for pick-up': 3,
+  'delivered': 4,
+};
 
 export default function TrackOrderPage() {
   const [searchParams] = useSearchParams();
@@ -55,10 +56,7 @@ export default function TrackOrderPage() {
   };
 
   const stepIndex = matchedOrder
-    ? Math.max(
-        0,
-        STEPS.findIndex((s) => s.toLowerCase() === matchedOrder.orderStatus.toLowerCase())
-      )
+    ? (STEP_ALIASES[String(matchedOrder.orderStatus || '').toLowerCase()] ?? 0)
     : -1;
 
   return (
@@ -110,24 +108,6 @@ export default function TrackOrderPage() {
         >
           <Search className="h-4 w-4" /> {loading ? 'Checking...' : 'Check status'}
         </button>
-
-        <div className="pt-2 border-t border-sand flex flex-wrap items-center gap-2 text-xs text-charcoal">
-          <span>Sample demo orders:</span>
-          {SAMPLE_ORDER_HINTS.map((ord) => (
-            <button
-              key={ord.orderNumber}
-              type="button"
-              onClick={() => {
-                setOrderNumber(ord.orderNumber);
-                setPhone(ord.phone);
-                performLookup(ord.orderNumber, ord.phone);
-              }}
-              className="px-2.5 py-1 rounded-lg bg-sand hover:bg-ivory text-midnight font-mono font-medium"
-            >
-              {ord.orderNumber}
-            </button>
-          ))}
-        </div>
       </form>
 
       {errorMsg && (

@@ -15,7 +15,6 @@ import {
   VariantsPage,
 } from './pages/CatalogExtrasPages';
 import OffersPage from './pages/OffersPage';
-import CustomRequestsPage from './pages/CustomRequestsPage';
 import BookingsPage from './pages/BookingsPage';
 import {
   BannersAdminPage,
@@ -116,14 +115,7 @@ export default function App() {
                   </ProtectedRoute>
                 }
               />
-              <Route
-                path="/custom-requests"
-                element={
-                  <ProtectedRoute allowedRoles={rolesFor('custom-requests')}>
-                    <CustomRequestsPage />
-                  </ProtectedRoute>
-                }
-              />
+
               <Route
                 path="/bookings"
                 element={

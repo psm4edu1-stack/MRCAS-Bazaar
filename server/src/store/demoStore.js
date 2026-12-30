@@ -23,7 +23,7 @@ export function createInitialDemoState() {
       collegeName: 'Manikam Ramaswami College of Arts & Science, Madurai',
       whatsappNumber: '919000000000',
       upiId: 'mrcasbazaar@upi',
-      deliveryFee: 60,
+      deliveryFee: null,
       campusPickupLabel: 'MRCAS Campus Pick-up Desk (CDFT Block)',
     },
     adminUsers: [

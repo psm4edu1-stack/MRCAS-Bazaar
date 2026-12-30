@@ -1,5 +1,7 @@
-﻿import { LayoutGrid, Package } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import {Guide} from './Guide';
+import {deal,listed} from '../../../../shopping.mjs';
+import { LayoutGrid, Package } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType, useParams } from 'react-router-dom';
 
 import { useStore } from '../../context/StoreContext';
@@ -40,25 +42,30 @@ export default function ShopPage() {
   const { products, categories, dataMode, backendError, makers: allMakers } = useStore();
   const makers = useMemo(() => allMakers.filter((maker) => maker.consentGiven === true && maker.approved === true), [allMakers]);
   const searchQuery = searchParams.get('q') || '';
+  const [searchInput, setSearchInput] = useState(searchQuery);
+  const searchTimer = useRef(null);
+  useEffect(() => { setSearchInput(searchQuery); }, [searchQuery]);
+  useEffect(() => () => clearTimeout(searchTimer.current), []);
   const PRICE_LIMIT = Math.ceil(Math.max(1,...products.map(p=>Number(p.price)||0)));
   const sortBy = searchParams.get('sort') || 'featured';
   const minPrice = Math.max(0, Number(searchParams.get('minPrice')) || 0);
   const maxPrice = Math.max(0,Number(searchParams.get('maxPrice') || PRICE_LIMIT));
   const availability = searchParams.get('availability') || '';
   const navigation = useMemo(() => categories
-    .filter(c => products.some(p=>p.status==='active' && p.categorySlug===c.slug) && !c.parentId && !['custom-order','services','offers'].includes(c.slug))
+    .filter(c => products.some(p=>listed(p) && p.categorySlug===c.slug) && !c.parentId && !['custom-order','services','offers'].includes(c.slug))
     .map(c => ({ ...c, Icon:PRODUCT_CATEGORIES.find(item => item.slug === c.slug.replace(/^demo-/,''))?.Icon }))
     .sort((a,b) => (a.sortOrder ?? 0)-(b.sortOrder ?? 0)), [categories, products]);
+  const hasDeals=products.some(p=>deal(p));
   const activeCategory = categorySlug === 'offers' ? OFFERS_CATEGORY :
     navigation.find((category) => category.slug === categorySlug) || navigation.find(c=>c.slug==='demo-'+categorySlug) || null;
 
 
   const filteredProducts = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
+    const query = searchInput.trim().toLowerCase();
     const list = products.filter((product) => {
-      if (product.status !== 'active' || product.categorySlug === 'services') return false;
+      if (!listed(product)) return false;
       if (activeCategory === OFFERS_CATEGORY) {
-        if (!(product.originalPrice > product.price)) return false;
+        if (!deal(product)) return false;
       } else if (activeCategory && product.categorySlug !== activeCategory.slug) return false;
 
       if (Number(product.price) < minPrice || Number(product.price) > maxPrice) return false;
@@ -77,7 +84,7 @@ export default function ShopPage() {
     if(sortBy==='newest') return list.sort((a,b)=>(Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0));
     return list.sort((a,b) => Number(!!b.featured)-Number(!!a.featured) ||
       (Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0));
-  }, [products, makers, activeCategory, searchQuery, sortBy, minPrice, maxPrice, availability,PRICE_LIMIT]);
+  }, [products, makers, activeCategory, searchInput, sortBy, minPrice, maxPrice, availability,PRICE_LIMIT]);
 
   const applyFilters = (slug, params, replace=true) => {
     setFilters({categorySlug:slug, searchParams:params});
@@ -91,12 +98,23 @@ export default function ShopPage() {
     applyFilters(categorySlug,next,['q','minPrice','maxPrice'].includes(key));
   };
   const selectCategory = slug=>applyFilters(slug,searchParams);
-  const clearAllFilters = ()=>applyFilters('',new URLSearchParams());
+  const clearAllFilters = () => {
+    clearTimeout(searchTimer.current);
+    setSearchInput('');
+    applyFilters('', new URLSearchParams());
+  };
+  const handleSearchChange = (value) => {
+    setSearchInput(value);
+    clearTimeout(searchTimer.current);
+    searchTimer.current = setTimeout(() => {
+      updateParam('q', value);
+    }, 150);
+  };
 
   return <section data-nav-section="/shop" className="shop" id="shop"><div className="wrap">
     <div className="section-head">
       <h2>Products</h2>
-      <button className="text-btn" onClick={()=>navigate('/custom-order')}>Request a custom creation</button>
+      <Guide/>
     </div>
     <div className="shop-layout">
     <aside className="filter-panel" aria-label="Product filters">
@@ -104,12 +122,12 @@ export default function ShopPage() {
         onClick={()=>setFiltersOpen(!filtersOpen)}>Filters <span aria-hidden="true">{filtersOpen?'−':'+'}</span></button>
       <div id="shop-controls" className="filters" data-open={filtersOpen}>
       <label htmlFor="shop-search">Search products</label>
-      <input id="shop-search" aria-label="Search products" type="search" placeholder="Search products…" value={searchQuery} onChange={e=>updateParam('q',e.target.value)}/>
+      <input id="shop-search" aria-label="Search products" type="search" placeholder="Search products…" value={searchInput} onChange={e=>handleSearchChange(e.target.value)}/>
       <label htmlFor="shop-category">Category</label>
       <select id="shop-category" aria-label="Category" value={activeCategory?.slug||''} onChange={e=>selectCategory(e.target.value)}>
         <option value="">All Products</option>
         {navigation.map(c=><option key={c.id} value={c.slug}>{c.name}</option>)}
-        {products.some(p=>p.status==="active" && p.originalPrice>p.price) && <option value="offers">Offers</option>}
+        {hasDeals && <option value="offers">Offers</option>}
       </select>
       <label htmlFor="shop-min">Minimum price (&#8377;)</label>
       <input id="shop-min" type="number" min="0" max={PRICE_LIMIT} placeholder="0" value={searchParams.get('minPrice')||''} onChange={e=>updateParam('minPrice',e.target.value)}/>
@@ -118,7 +136,7 @@ export default function ShopPage() {
       <label htmlFor="shop-availability">Availability</label>
       <select id="shop-availability" aria-label="Availability" value={availability} onChange={e=>updateParam('availability',e.target.value)}>
         <option value="">All availability</option><option value="ready">In stock</option>
-        <option value="custom">Made to order</option><option value="out">Out of stock</option>
+        <option value="out">Out of stock</option>
       </select>
       <label htmlFor="shop-sort">Sort products</label>
       <select id="shop-sort" aria-label="Sort products" value={sortBy} onChange={e=>updateParam('sort',e.target.value)}>
@@ -129,7 +147,7 @@ export default function ShopPage() {
       </div>
     </aside>
     <div className="catalogue">
-    <CategoryRow categories={navigation} selected={activeCategory?.slug||''} onSelect={selectCategory}/>
+    <CategoryRow categories={hasDeals?[...navigation,OFFERS_CATEGORY]:navigation} selected={activeCategory?.slug||''} onSelect={selectCategory}/>
     <div role="status" className="resultline">{backendError?'Catalogue unavailable. Retrying…':dataMode==='connecting'?'Loading catalogue…':filteredProducts.length+(filteredProducts.length===1?' product found':' products found')}</div>
     {!backendError && dataMode!=='connecting' && !filteredProducts.length && <div className="empty"><p>{minPrice>maxPrice?'Minimum price exceeds maximum price.':'No products match. Try a different name or a wider price range.'}</p><button className="text-btn" onClick={clearAllFilters}>Clear all filters</button></div>}
     <div className="products">{filteredProducts.map(p=><Creation key={p.id} product={p}/>)}</div>

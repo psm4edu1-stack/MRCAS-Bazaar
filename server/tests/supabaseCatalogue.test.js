@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { afterEach, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import app from '../src/app.js';
+const claims = { sub:'admin', session_id:'fixture', exp:Math.floor(Date.now()/1000)+3600 };
+const sessionHeader = 'Bearer mock.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.mock';
 
 const { demo, rpc, audit, records } = vi.hoisted(() => ({
   demo: vi.fn(() => { throw Error('Unexpected demo store access'); }),
@@ -30,7 +32,16 @@ vi.mock('../src/store/demoStore.js', () => ({
 vi.mock('../src/config/supabase.js', () => ({
   supabasePublic:{ auth:{ getUser:async () => ({ data:{user:{id:'admin'}} }) } },
   supabaseAdmin:{
-    storage:{ from:() => ({}) }, rpc,
+    storage:{ from:() => ({}) },
+    auth:{admin:{signOut:async (token,scope) => {
+      if ('Bearer '+token !== sessionHeader || scope !== 'local') return {error:true};
+      revoked = true;
+      return {error:null};
+    }}},
+    rpc(name,args) {
+      if (name !== 'admin_session_active') return rpc(name,args);
+      return {data:!revoked && args.user_uuid === 'admin' && args.session_uuid === 'fixture'};
+    },
     from(table) {
       if (table === 'audit_logs') return { insert:audit };
       return {
@@ -42,7 +53,17 @@ vi.mock('../src/config/supabase.js', () => ({
   },
 }));
 
+let revoked = false;
+it('rejects a signed token after Supabase session removal', async () => {
+  const auth = { Authorization:sessionHeader };
+  const root = '/api/v1/admin/auth/';
+  await request(app).get(root+'me').set(auth).expect(200);
+  await request(app).post(root+'logout').set(auth).expect(200);
+  await request(app).get(root+'me').set(auth).expect(401);
+});
+
 afterEach(() => {
+  revoked = false;
   expect(demo).not.toHaveBeenCalled();
   vi.clearAllMocks();
 });
@@ -62,17 +83,17 @@ it('serves the storefront and direct product requests without a local file', asy
 it('keeps admin authentication and isolates catalogue reads from demo activity', async () => {
   await request(app).get('/api/v1/admin/products').expect(401);
   for (const path of ['overview','products','categories','makers']) {
-    const {body} = await request(app).get('/api/v1/admin/' + path).set('Authorization','Bearer test').expect(200);
+    const {body} = await request(app).get('/api/v1/admin/' + path).set('Authorization',sessionHeader).expect(200);
     if (path === 'overview') expect(body.kpis).toMatchObject({totalProducts:2, totalOrders:null});
   }
-  await request(app).get('/api/v1/admin/orders').set('Authorization','Bearer test').expect(503);
+  await request(app).get('/api/v1/admin/orders').set('Authorization',sessionHeader).expect(503);
   await request(app).post('/api/v1/orders').send({}).expect(503);
   expect(rpc).not.toHaveBeenCalled();
 });
 
 it('audits product saves in PostgreSQL', async () => {
   const {body} = await request(app).post('/api/v1/admin/products')
-    .set('Authorization','Bearer test').send({name:'New draft'}).expect(201);
+    .set('Authorization',sessionHeader).send({name:'New draft'}).expect(201);
   expect(rpc).toHaveBeenCalledWith('save_catalogue_product',expect.any(Object));
   expect(audit).toHaveBeenCalledWith(expect.objectContaining({
     action:'PRODUCT_CREATED', entity_id:body.product.id, admin_id:'admin',
@@ -82,7 +103,7 @@ it('audits product saves in PostgreSQL', async () => {
 it('shares saved requests with authorized admins and publishes verified styling details',async()=>{
   const api=request.agent(app);
   const root='/api/v1/';
-  const auth={Authorization:'Bearer test'};
+  const auth={Authorization:sessionHeader};
   await api.get(root+'admin/bookings').expect(401);
   const {body:{services}}=await api.get(root+'storefront').expect(200);
   expect(services).toHaveLength(4);

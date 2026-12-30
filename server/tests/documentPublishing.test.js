@@ -2,6 +2,8 @@ import { existsSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import request from 'supertest';
 import app from '../src/app.js';
+const claims = { sub:'admin', session_id:'fixture', exp:Math.floor(Date.now()/1000)+3600 };
+const sessionHeader = 'Bearer mock.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.mock';
 import { previewApp } from '../src/preview.js';
 import { normalizeStorefront } from '../../client/src/services/storefront.js';
 
@@ -34,6 +36,7 @@ vi.mock('../src/config/supabase.js', () => ({
       };
     },
     async rpc(name,{item,photos}) {
+      if (name === 'admin_session_active') return {data:true};
       expect(name).toBe('save_catalogue_product');
       state.rows.push({...item,category:{name:'Accessories'},product_media:photos.map((p,i)=>({
         media_type:'image',media_url:p.url,alt_text:p.alt,display_order:i,
@@ -44,7 +47,7 @@ vi.mock('../src/config/supabase.js', () => ({
 }));
 
 const endpoint='/api/v1/admin/products';
-const adminGet = path => request(app).get(endpoint+path).set('Authorization','Bearer test');
+const adminGet = path => request(app).get(endpoint+path).set('Authorization',sessionHeader);
 it('restricts document access to authenticated product creators', async () => {
   await request(app).get(endpoint+'/document').expect(401);
   state.role='accounts_admin';
@@ -63,7 +66,7 @@ it.skipIf(!existsSync(new URL('../data/document-review/products.json',import.met
     expect(entries[2].name).toMatch(/Rings/);
     expect(new Set(entries.flatMap(p=>p.photos)).size).toBe(14);
     const item=entries[0];
-    const upload = request(app).post(endpoint).set('Authorization','Bearer test')
+    const upload = request(app).post(endpoint).set('Authorization',sessionHeader)
       .field('product', JSON.stringify({
         name:item.name, longDescription:item.longDescription, category:item.category,
         material:item.material,careInstructions:item.careInstructions,

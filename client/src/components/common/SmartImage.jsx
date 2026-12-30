@@ -51,7 +51,7 @@ export default function SmartImage({
       height={height}
       loading={loading}
       decoding={decoding}
-      fetchPriority={fetchPriority}
+      {...(fetchPriority ? { fetchpriority: fetchPriority } : {})}
       onLoad={() => setLoaded(true)}
       onError={() => setFailed(true)}
       className={`${className} smart-img${loaded || loading === 'eager' ? ' is-loaded' : ''}`}

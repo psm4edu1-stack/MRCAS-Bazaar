@@ -13,7 +13,6 @@ export const FULFILMENT_STATUSES = [
   'New',
   'Confirmed',
   'Packed',
-  'Ready for pick-up',
   'Shipped',
   'Delivered',
   'Cancelled',
@@ -233,3 +232,23 @@ export const settingsUpdateSchema = z.object({
   deliveryFee: z.coerce.number().finite().min(0).optional(),
   campusPickupLabel: optionalText(200),
 });
+
+const pins=z.array(z.string().regex(/^[1-9]\d{5}$/)).max(10000)
+  .refine(list=>new Set(list).size===list.length,'Remove duplicate PIN codes.');
+export const deliveryDraftSchema=z.object({
+  feePaise:z.number().int().nonnegative().safe().nullable(),
+  freeFromPaise:z.number().int().positive().safe().nullable().optional(),
+  pinFees:z.array(z.object({
+    pin:z.string().regex(/^[1-9]\d{5}$/),feePaise:z.number().int().nonnegative().safe(),
+  }).strict()).max(10000).optional(),
+  eligible:pins,
+  excluded:pins,
+  areas:z.string().trim().max(2000),
+  exclusions:z.string().trim().max(2000),
+}).strict().refine(draft=>{
+  const excluded=new Set(draft.excluded);
+  const fees=(draft.pinFees||[]).map(rule=>rule.pin);
+  const eligible=new Set(draft.eligible);
+  return new Set(fees).size===fees.length && fees.every(pin=>eligible.has(pin))
+    && draft.eligible.every(pin=>!excluded.has(pin));
+},'A PIN cannot be both eligible and excluded.');

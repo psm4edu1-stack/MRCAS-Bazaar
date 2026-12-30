@@ -11,7 +11,7 @@ import { env } from '../config/env.js';
 import { market, services } from '../store/market.js';
 import { catalogue } from '../store/catalogue.js';
 import { submissionLimiter } from '../middleware/rateLimiter.js';
-import { blockSubmissions } from '../middleware/previewGuard.js';
+import { blockSubmissions, isSubmissionsDisabled } from '../middleware/previewGuard.js';
 
 const router = Router();
 const lifetime = 7*86400000;
@@ -20,10 +20,25 @@ const flags = {httpOnly:true,sameSite:'lax',secure:env.isProduction,path:'/'};
 const digest = value => createHash('sha256').update(value).digest('hex');
 const run = handler => (req,res,next) => Promise.resolve(handler(req,res)).catch(next);
 const reject = (res,message,status=400) => res.status(status).json({message});
-const credentials = z.object({
+const normalizeIndianPhone = raw => {
+  const digits = String(raw || '').replace(/[\s-]/g, '').replace(/^\+91/, '');
+  return /^[6-9]\d{9}$/.test(digits) ? { digits, e164: '+91' + digits, key: `phone.${digits}@mobile.mrcas.invalid` } : null;
+};
+const emailCredentials = z.object({
   email:z.string().trim().toLowerCase().max(254).email(),
   password:z.string().min(12).max(128),
 }).strict();
+const mobileLoginCredentials = z.object({
+  phone:z.string().trim().min(10).max(18),
+  password:z.string().min(12).max(128),
+}).strict();
+const mobileRegisterCredentials = z.object({
+  fullName:z.string().trim().min(2).max(100),
+  phone:z.string().trim().min(10).max(18),
+  password:z.string().min(12).max(128),
+  confirmPassword:z.string().min(12).max(128),
+  consent:z.literal(true),
+}).strict().refine(d => d.password === d.confirmPassword, { message: 'Passwords do not match.' });
 const derive = promisify(scrypt);
 const authLimit = rateLimit({windowMs:15*60*1000,limit:20,skipSuccessfulRequests:true,
   message:{message:'Too many attempts. Try again in 15 minutes.'}});
@@ -57,15 +72,44 @@ function snapshot(user) {
       .map(row=>JSON.parse(row.data)),
   };
 }
-router.get('/session',run(async(req,res)=>res.json(pool&&req.shopper?await cloudSnapshot(req.shopper):snapshot(req.shopper))));
+const registrationClosed=()=>env.isProduction&&isSubmissionsDisabled();
+router.get('/session',run(async(req,res)=>{
+  const account=pool&&req.shopper?await cloudSnapshot(req.shopper):snapshot(req.shopper);
+  res.json({
+    ...account,
+    otpEnabled: false,
+    ...(registrationClosed()?{registrationClosed:true}:{}),
+  });
+}));
+router.post(['/otp/request','/otp/verify','/recovery/otp'], authLimit, (req,res) => {
+  return reject(res, 'SMS OTP verification is not configured yet. Please use mobile number and password.', 503);
+});
 let hashing=0;
 router.post(['/register','/login'],authLimit,run(async(req,res)=>{
-  const input=credentials.safeParse(req.body);
-  if (!input.success) return reject(res,'Enter a valid email and a password of 12 to 128 characters.');
-  if (hashing>=2) return reject(res,'Sign-in is busy. Try again shortly.',503);
-  const {email,password}=input.data;
-  const db=pool||market();
   const register=req.path==='/register';
+  if(register&&registrationClosed())return reject(res,'Registration is currently closed.',503);
+  const usingMobile = req.body && typeof req.body === 'object' && 'phone' in req.body && !('email' in req.body);
+  let email, password, fullName, mobileDigits;
+  if (usingMobile) {
+    const parsed = (register ? mobileRegisterCredentials : mobileLoginCredentials).safeParse(req.body);
+    if (!parsed.success) {
+      return reject(res, register
+        ? 'Enter your full name, valid 10-digit Indian mobile number (+91), matching passwords (12–128 chars), and accept the policy consent.'
+        : 'Enter a valid 10-digit Indian mobile number (+91) and password (12–128 chars).');
+    }
+    const normalized = normalizeIndianPhone(parsed.data.phone);
+    if (!normalized) return reject(res, 'Enter a valid 10-digit Indian mobile number starting with 6–9.');
+    email = normalized.key;
+    mobileDigits = normalized.digits;
+    password = parsed.data.password;
+    fullName = parsed.data.fullName;
+  } else {
+    const input=emailCredentials.safeParse(req.body);
+    if (!input.success) return reject(res,'Enter a valid email and a password of 12 to 128 characters.');
+    ({email,password}=input.data);
+  }
+  if (hashing>=2) return reject(res,'Sign-in is busy. Try again shortly.',503);
+  const db=pool||market();
   const found=pool?(await pool.query('SELECT * FROM bazaar.shoppers WHERE email=$1',[email])).rows[0]:db.prepare('SELECT * FROM shoppers WHERE email=?').get(email);
   const salt=found?.salt || randomBytes(24).toString('hex');
   let hash;
@@ -75,24 +119,31 @@ router.post(['/register','/login'],authLimit,run(async(req,res)=>{
   const id=found?.id || randomUUID();
   if(pool){
     if(!register && (!found || !timingSafeEqual(hash,Buffer.from(found.password_hash,'hex'))))
-      return reject(res,'Incorrect email or password.',401);
+      return reject(res,usingMobile?'Incorrect mobile number or password.':'Incorrect email or password.',401);
     const token=randomBytes(32).toString('hex');
     const saved=await transaction(async c=>{
       const row=register?await c.query('INSERT INTO bazaar.shoppers VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id',[id,email,salt,hash.toString('hex')]):
         await c.query('SELECT id FROM bazaar.shoppers WHERE id=$1 AND password_hash=$2 FOR UPDATE',[id,found.password_hash]);
       if(!row.rows.length)return false;
+      if(register && usingMobile && fullName && mobileDigits){
+        await c.query('INSERT INTO bazaar.shopper_profiles(shopper,name,phone) VALUES($1,$2,$3) ON CONFLICT(shopper) DO UPDATE SET name=$2,phone=$3',[id,fullName,mobileDigits]);
+      }
       await c.query('DELETE FROM bazaar.sessions WHERE digest=$1 OR expires<=$2',[req.sessionDigest||'',Date.now()]);
       await c.query('INSERT INTO bazaar.sessions VALUES($1,$2,$3)',[digest(token),id,Date.now()+lifetime]);
       return true;
     });
-    if(!saved)return reject(res,'Please sign in again.',register?409:401);
+    if(!saved)return reject(res,usingMobile?'This mobile number is already registered or sign-in failed.':'Please sign in again.',register?409:401);
     return res.cookie(cookie,token,{...flags,maxAge:lifetime}).json(await cloudSnapshot({id,email}));
   }
   if (register) {
     if (!db.prepare('INSERT OR IGNORE INTO shoppers VALUES (?,?,?,?)').run(id,email,salt,hash.toString('hex')).changes)
-      return reject(res,'Unable to register this address. Try signing in.',409);
+      return reject(res,usingMobile?'This mobile number is already registered. Try signing in.':'Unable to register this address. Try signing in.',409);
+    if (usingMobile && fullName && mobileDigits) {
+      db.prepare('INSERT INTO shopper_profiles(shopper,name,phone) VALUES (?,?,?) ON CONFLICT(shopper) DO UPDATE SET name=excluded.name, phone=excluded.phone')
+        .run(id,fullName,mobileDigits);
+    }
   } else if (!found || !db.prepare('SELECT 1 FROM shoppers WHERE id=? AND password_hash=?').get(id,found.password_hash) || !timingSafeEqual(hash,Buffer.from(found.password_hash,'hex'))) {
-    return reject(res,'Incorrect email or password.',401);
+    return reject(res,usingMobile?'Incorrect mobile number or password.':'Incorrect email or password.',401);
   }
   const token=randomBytes(32).toString('hex');
   db.prepare('DELETE FROM sessions WHERE digest=? OR expires<=?').run(req.sessionDigest || '',Date.now());
@@ -111,7 +162,11 @@ const bookingInput=z.object({
   eventDate:z.string().date(),timeSlot:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   notes:z.string().trim().max(1000),
 }).strict();
-if(pool)router.use(cloudCustomer(()=>({bookingInput,item})));
+// Explicitly gated: production remains closed until recovery & policy approvals finish.
+const codConfig = !env.isProduction && process.env.COD_CHECKOUT_ENABLED === 'true' && pool
+  ? { enabled: true, db: pool }
+  : null;
+if(pool)router.use(cloudCustomer(()=>({bookingInput,item}),codConfig));
 router.post('/bookings',blockSubmissions,submissionLimiter,(req,res)=>{
   if (!req.shopper) return reject(res,'Sign in before requesting an appointment.',401);
   const parsed=bookingInput.safeParse(req.body);

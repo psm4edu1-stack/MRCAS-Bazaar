@@ -1,4 +1,6 @@
-﻿import { useEffect, useMemo, useRef, useState } from 'react';
+import {Guide,Price} from './Guide';
+import {listed} from '../../../../shopping.mjs';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -17,22 +19,9 @@ import { formatINR } from '../../utils/formatters';
 import SmartImage from '../../components/common/SmartImage';
 
 import Creation from './Creation';
-import {WHATSAPP_NUMBER} from '../../config/constants';
-import {availability, enquiryText, productPhotos, optionLimit, stockLimit} from '../../utils/catalogue';
+import {availability, productPhotos, optionLimit, stockLimit} from '../../utils/catalogue';
 
-function Enquiry({product}) {
-  const message = enquiryText(product, formatINR(product.price), window.location.origin);
-  const number = WHATSAPP_NUMBER.replace(/^\+/, '');
-  if (/^[1-9]\d{7,14}$/.test(number)) {
-    return <a className="button secondary" href={'https://wa.me/'+number+'?text='+message}
-      target="_blank" rel="noopener noreferrer">Ask on WhatsApp</a>;
-  }
-  return <details className="enquiry">
-    <summary>Ask on WhatsApp (preview)</summary>
-    <p>Sending is disabled. Your enquiry draft is shown below.</p>
-    <p className="whitespace-pre-wrap wrap-anywhere">{decodeURIComponent(message)}</p>
-  </details>;
-}
+
 
 function ProductGallery({ product }) {
   const photos = useMemo(() => productPhotos(product), [product]);
@@ -202,11 +191,10 @@ export default function ProductDetailPage() {
     toggleWishlist,
   } = useStore();
 
-  const product = products.find((p) => p.slug === slug && p.status === "active");
+  const product = products.find((p) => p.slug === slug && listed(p));
 
   const [selectedSize, setSelectedSize] = useState('');
   const [selectedColour, setSelectedColour] = useState('');
-  const [personalisationNote, setPersonalisationNote] = useState('');
   const [qty, setQty] = useState(1);
   const [selectionError, setSelectionError] = useState('');
 
@@ -221,13 +209,12 @@ export default function ProductDetailPage() {
     if (product) {
       setSelectedSize(product.sizes?.[0] || '');
       setSelectedColour(product.colours?.[0] || '');
-      setPersonalisationNote('');
       setQty(1);
       setSelectionError('');
     }
   }, [product?.id]);
 
-  const remaining = product ? optionLimit(product, cart, selectedColour, selectedSize, personalisationNote) : 0;
+  const remaining = product ? optionLimit(product, cart, selectedColour, selectedSize) : 0;
   useEffect(()=>setQty(q=>Math.max(1, Math.min(q, remaining))),[remaining]);
 
   const similarProducts = useMemo(() => {
@@ -277,7 +264,6 @@ export default function ProductDetailPage() {
     ['Maker', maker?.name],
     ['Material', product.material],
     ['Sizes', product.sizes?.join(', ')],
-    ['Pickup', product.pickupInfo],
     ['Returns', product.returnConditions],
     ['Dimensions', product.dimensions],
     ['Weight', product.weight],
@@ -309,7 +295,6 @@ export default function ProductDetailPage() {
       qty,
       selectedSize: selectedSize || undefined,
       selectedColour: selectedColour || undefined,
-      personalisationNote: personalisationNote.trim() || undefined,
     });
   }
 
@@ -351,12 +336,7 @@ export default function ProductDetailPage() {
           )}
 
           <div className="pdp-price-row">
-            <span className="pdp-price">{formatINR(product.price)}</span>
-            {(product.originalPrice ?? product.compareAtPrice) > product.price && (
-              <del className="pdp-original-price">
-                {formatINR(product.originalPrice ?? product.compareAtPrice)}
-              </del>
-            )}
+            <span className="pdp-price"><Price item={product}/></span>
             <span className={`pdp-stock-pill${isOutOfStock ? ' is-out' : ''}`}>
               {availabilityLabel}
             </span>
@@ -430,22 +410,7 @@ export default function ProductDetailPage() {
             </div>
           )}
 
-          {!product.readOnly && !isService && product.customisable && (
-            <div className="pdp-section">
-              <label htmlFor="pdp-note" className="pdp-label">
-                Personalisation note (optional)
-              </label>
-              <input
-                id="pdp-note"
-                type="text"
-                maxLength={240}
-                value={personalisationNote}
-                onChange={(e) => setPersonalisationNote(e.target.value)}
-                placeholder="e.g. Colour preference or initials"
-                className="pdp-input"
-              />
-            </div>
-          )}
+
 
           {!product.readOnly && !isService && (
             <div className="pdp-section">
@@ -509,7 +474,7 @@ export default function ProductDetailPage() {
                 </div>
               )
             )}
-            {!isService && <Enquiry product={product}/>}
+            {!isService && <><Guide disabled={isOutOfStock||qty>maxQty} items={[{...product,qty,selectedSize,selectedColour}]}/><p>Delivery only &middot; Cash on Delivery</p><Guide/></>}
             <button type="button" onClick={handleBackToShop} className="button secondary pdp-continue-btn">
               <ArrowLeft size={16} /> Continue Shopping
             </button>

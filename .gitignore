@@ -43,3 +43,16 @@ private-stage.json
 reviewed-map.json
 reviewed-staging.sql
 identity-template.json
+
+# Recovery material and local QA captures
+*.gpg
+*.pgpass
+*.pfx
+*.p12
+*.pem
+*.key
+*.backup
+*.sql.gz
+recovery-diagnostics-*.json
+MRCAS-Supabase-Backup-*/
+qa/p6-*/**/*.png

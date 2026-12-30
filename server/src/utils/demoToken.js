@@ -1,6 +1,12 @@
 import crypto from 'node:crypto';
 import { env } from '../config/env.js';
 
+// Demo sessions expire on process restart. Production uses Supabase sessions.
+const active = new Map();
+export function revokeDemoSession(id) {
+  active.delete(id);
+}
+
 function base64UrlEncode(input) {
   return Buffer.from(input).toString('base64url');
 }
@@ -16,6 +22,7 @@ export function signDemoToken(admin, ttlHours = 24) {
     throw new Error('Demo authentication is disabled in this environment.');
   }
   const payload = {
+    sid: crypto.randomUUID(),
     sub: admin.id,
     email: admin.email,
     mode: 'demo',
@@ -26,12 +33,14 @@ export function signDemoToken(admin, ttlHours = 24) {
     .createHmac('sha256', env.DEMO_AUTH_SECRET)
     .update(encoded)
     .digest('base64url');
+  for (const [id, exp] of active) if (exp <= Date.now()) active.delete(id);
+  active.set(payload.sid, payload.exp);
   return `${encoded}.${sig}`;
 }
 
 export function verifyDemoToken(token) {
   if (!env.allowDemo) return null;
-  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
+  if (!token || typeof token !== 'string' || token.split('.').length !== 2) return null;
   const [encoded, sig] = token.split('.');
   if (!encoded || !sig) return null;
 
@@ -47,7 +56,8 @@ export function verifyDemoToken(token) {
 
   try {
     const payload = JSON.parse(base64UrlDecode(encoded));
-    if (!payload?.sub || payload.mode !== 'demo' || Date.now() > Number(payload.exp)) {
+    if (!payload?.sub || payload.mode !== 'demo' || !Number.isFinite(payload.exp) ||
+        Date.now() >= payload.exp || active.get(payload.sid) !== payload.exp) {
       return null;
     }
     return payload;

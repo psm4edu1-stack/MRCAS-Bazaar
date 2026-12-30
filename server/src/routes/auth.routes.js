@@ -4,10 +4,10 @@ import { z } from 'zod';
 import { env } from '../config/env.js';
 import { ROLE_META } from '../config/roles.js';
 import { supabaseAdmin, supabasePublic } from '../config/supabase.js';
-import { authenticateAdmin } from '../middleware/authenticate.js';
+import { activeSession, authenticateAdmin } from '../middleware/authenticate.js';
 import { validate } from '../middleware/validate.js';
 import { appendAuditLog, getDemoStore, verifyDemoPassword } from '../store/demoStore.js';
-import { signDemoToken } from '../utils/demoToken.js';
+import { revokeDemoSession, signDemoToken } from '../utils/demoToken.js';
 
 const router = Router();
 router.use(['/login','/forgot-password'],rateLimit({
@@ -104,6 +104,9 @@ router.post('/login', validate(loginSchema), async (req, res, next) => {
         });
       }
 
+      if (!await activeSession(data.session.access_token, data.user.id)) {
+        return res.status(503).json({ success: false, message: 'Cannot verify session.' });
+      }
       return res.json({
         success: true,
         authMode: 'supabase',
@@ -210,15 +213,26 @@ router.get('/me', authenticateAdmin, (req, res) => {
   });
 });
 
-router.post('/logout', authenticateAdmin, (req, res) => {
-  if (env.allowDemo && !env.isSupabaseConfigured) {
-    appendAuditLog(
-      req.admin,
-      'ADMIN_LOGOUT',
-      'auth',
-      req.admin.id,
-      `${req.admin.fullName} signed out.`
-    );
+router.post('/logout', authenticateAdmin, async (req, res, next) => {
+  if (req.authMode === 'supabase') {
+    try {
+      const token = req.headers.authorization.slice(7).trim();
+      const { error } = await supabaseAdmin.auth.admin.signOut(token, 'local');
+      if (error) throw error;
+    } catch {
+      return res.status(503).json({ success: false, message: 'Session revocation failed.' });
+    }
+  } else {
+    revokeDemoSession(req.demoSessionId);
+    try {
+      appendAuditLog(
+        req.admin,
+        'ADMIN_LOGOUT',
+        'auth',
+        req.admin.id,
+        `${req.admin.fullName} signed out.`
+      );
+    } catch (error) { return next(error); }
   }
   res.json({ success: true, message: 'Signed out successfully.' });
 });

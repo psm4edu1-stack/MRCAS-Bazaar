@@ -1,5 +1,6 @@
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createInitialDemoState } from '../src/store/demoStore.js';
 import { seedDemoFixture } from './demoFixture.js';
 import request from 'supertest';
 import app from '../src/app.js';
@@ -24,7 +25,11 @@ function publishingFields(fields) {
 describe('MRCAS Bazaar Cross-Portal Sync & 5-Role RBAC Integration', () => {
   let superToken = '';
 
-  beforeAll(() => seedDemoFixture());
+  beforeAll(() => {
+    const fixture=createInitialDemoState();
+    fixture.settings.deliveryFee=0; // Explicit free shipping for synthetic pricing tests only.
+    seedDemoFixture(JSON.stringify(fixture));
+  });
 
   afterAll(async () => {
     if (superToken) {
@@ -160,10 +165,15 @@ describe('MRCAS Bazaar Cross-Portal Sync & 5-Role RBAC Integration', () => {
       .send({
         customerName: 'Sync Test Customer',
         phone: '9988776655',
-        pickupOnCampus: true,
+        pickupOnCampus: false, address: 'Fixture road', pincode: '600001',
         items: [{ productId: createdProd.body.product.id, qty: 2 }],
       });
     expect(orderRes.status).toBe(201);
+    const pickup = await request(app).post('/api/v1/orders').send({
+      customerName:'Test buyer',phone:'9000000001',pickupOnCampus:true,
+      items:[{productId:createdProd.body.product.id,qty:1}]
+    });
+    expect(pickup.status).toBe(400);
     const createdOrder = orderRes.body.order;
     expect(createdOrder.total).toBe(350);
 
@@ -178,13 +188,18 @@ describe('MRCAS Bazaar Cross-Portal Sync & 5-Role RBAC Integration', () => {
       .patch(`/api/v1/admin/orders/${createdOrder.id}/fulfilment`)
       .set('Authorization', `Bearer ${cdftAuth.token}`)
       .send({ orderStatus: 'Ready for pick-up' });
-    expect(statusUpdate.status).toBe(200);
+    expect(statusUpdate.status).toBe(400);
+    const packed = await request(app)
+      .patch(`/api/v1/admin/orders/${createdOrder.id}/fulfilment`)
+      .set('Authorization', `Bearer ${cdftAuth.token}`)
+      .send({ orderStatus: 'Packed' });
+    expect(packed.status).toBe(200);
 
     const trackRes = await request(app)
       .post('/api/v1/orders/track')
       .send({ orderNumber: createdOrder.orderNumber, phone: '9988776655' });
     expect(trackRes.status).toBe(200);
-    expect(trackRes.body.order.orderStatus).toBe('Ready for pick-up');
+    expect(trackRes.body.order.orderStatus).toBe('Packed');
 
     // 3. Custom request & Service booking sync (plus blocked date rejection)
     const customRes = await request(app)
@@ -247,7 +262,7 @@ describe('MRCAS Bazaar Cross-Portal Sync & 5-Role RBAC Integration', () => {
       .send({
         customerName: 'Pricing Tester',
         phone: '9000000001',
-        pickupOnCampus: true,
+        pickupOnCampus: false, address: 'Fixture road', pincode: '600001',
         total: 1,
         items: [{ productId, qty: 1, unitPrice: 1 }],
       });
@@ -261,7 +276,7 @@ describe('MRCAS Bazaar Cross-Portal Sync & 5-Role RBAC Integration', () => {
       .send({
         customerName: 'Stock Tester',
         phone: '9000000002',
-        pickupOnCampus: true,
+        pickupOnCampus: false, address: 'Fixture road', pincode: '600001',
         items: [{ productId, qty: 5 }],
       });
     expect(overStock.status).toBe(400);
@@ -271,11 +286,25 @@ describe('MRCAS Bazaar Cross-Portal Sync & 5-Role RBAC Integration', () => {
       .send({
         customerName: 'Coupon Tester',
         phone: '9000000003',
-        pickupOnCampus: true,
+        pickupOnCampus: false, address: 'Fixture road', pincode: '600001',
         couponCode: 'NOT-REAL',
         items: [{ productId, qty: 1 }],
       });
     expect(badCoupon.status).toBe(400);
+  });
+
+  it('keeps delivery drafts restricted and separate from order activation',async()=>{
+    const path='/api/v1/admin/settings/delivery';
+    const draft={feePaise:null,eligible:['600001'],excluded:[],areas:'Sample',exclusions:''};
+    const auth='Bearer '+superToken;
+    expect((await request(app).get(path)).status).toBe(401);
+    const employee=await loginAs('cdft@mrcas.edu.in','Cdft@2026');
+    expect((await request(app).put(path).set('Authorization','Bearer '+employee.token).send(draft)).status).toBe(403);
+    for(const bad of [{feePaise:-1},{feePaise:1.5},{eligible:['012345']},{excluded:draft.eligible},{approved:true}]){
+      expect((await request(app).put(path).set('Authorization',auth).send({...draft,...bad})).status).toBe(400);
+    }
+    expect((await request(app).put(path).set('Authorization',auth).send(draft)).status).toBe(200);
+    expect((await request(app).get(path).set('Authorization',auth)).body).toEqual({draft,orderingEnabled:false});
   });
 
   it('rejects invalid admin mutation payloads with 400', async () => {

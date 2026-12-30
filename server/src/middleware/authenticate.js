@@ -3,6 +3,20 @@ import { supabaseAdmin, supabasePublic } from '../config/supabase.js';
 import { getDemoStore } from '../store/demoStore.js';
 import { verifyDemoToken } from '../utils/demoToken.js';
 
+// Call only after Supabase has authenticated the JWT or issued it at login.
+export async function activeSession(token, userId) {
+  try {
+    const { session_id, sub, exp } = JSON.parse(Buffer.from(token.split('.')[1], 'base64url'));
+    if (sub !== userId || !session_id || !Number.isFinite(exp) || exp * 1000 <= Date.now()) return false;
+    const { data, error } = await supabaseAdmin.rpc('admin_session_active', {
+      session_uuid: session_id, user_uuid: userId,
+    });
+    return !error && data === true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Verifies the caller's authentication token (Supabase Auth JWT when configured,
  * or server-signed Demo Admin token in presentation mode) and resolves the active
@@ -23,7 +37,7 @@ export async function authenticateAdmin(req, res, next) {
     // Mode A: Live Supabase Auth
     if (env.isSupabaseConfigured && supabasePublic && supabaseAdmin) {
       const { data: userData, error: authError } = await supabasePublic.auth.getUser(token);
-      if (authError || !userData?.user) {
+      if (authError || !userData?.user || !await activeSession(token, userData.user.id)) {
         return res.status(401).json({
           success: false,
           message: 'Invalid or expired Supabase authentication token.',
@@ -89,9 +103,10 @@ export async function authenticateAdmin(req, res, next) {
       isActive: admin.isActive,
       isDemo: true,
     };
+    req.demoSessionId = decoded.sid;
     req.authMode = 'demo';
     return next();
   } catch (err) {
-    return next(err);
+    return res.status(503).json({ success: false, message: 'Authentication unavailable.' });
   }
 }

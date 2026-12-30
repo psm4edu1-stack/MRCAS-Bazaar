@@ -1,6 +1,7 @@
 import {startTransition,useCallback, useEffect, useRef, useState} from 'react';
 import {useLocation,useNavigate} from 'react-router-dom';
 import {apiRequest} from '../services/apiClient';
+import {returnPath} from '../pages/customer/phoneEntry.mjs';
 import {PREVIEW} from '../config/constants';
 import {useToast} from './ToastContext';
 
@@ -50,14 +51,17 @@ export default function useShopper() {
       return false;
     } finally {busy.current=false}
   }
-  async function authenticate(mode,email,password) {
+  async function authenticate(mode, payloadOrEmail, password) {
+    const body = typeof payloadOrEmail === 'object' && payloadOrEmail !== null
+      ? payloadOrEmail
+      : { email: payloadOrEmail, password };
     generation.current++;
-    const result=await post(mode,{email,password});
-    setState(result);setReady(true);setError('');
-    const {from,action,returnY}=location.state || {};
-    if(action && ['cart','wishlist'].includes(action.path)) await mutate(action,result.user);
-    const safe=typeof from==='string' && /^\/(?![\/\\])/.test(from);
-    navigate(safe ? from:'/account',{replace:true,state:{returnY}});
+    const result = await post(mode, body);
+    setState(result); setReady(true); setError('');
+    const { from, action, returnY } = location.state || {};
+    if (action && ['cart', 'wishlist'].includes(action.path)) await mutate(action, result.user);
+    const safe = typeof from === 'string' && /^\/(?![\/\\])/.test(from);
+    navigate(safe ? returnPath(from) : '/account', { replace: true, state: { returnY } });
   }
   async function logout() {
     try {
@@ -73,7 +77,7 @@ export default function useShopper() {
   const removeFromCart=key=>mutate({path:'cart/'+encodeURIComponent(key),method:'DELETE'});
   const isWishlisted=id=>state.wishlist.includes(id);
   return {
-    user:state.user,cartLines:state.cart,wishlist:state.wishlist,bookings:state.bookings,
+    registrationClosed:state.registrationClosed===true,otpEnabled:state.otpEnabled===true,user:state.user,cartLines:state.cart,wishlist:state.wishlist,bookings:state.bookings,
     ready,sessionError,authenticate,logout,reload,addToCart,removeFromCart,isWishlisted,
     saveProfile:data=>mutate({path:'profile',data,message:'Profile updated'}),
     moveToCart:p=>mutate({path:'move',data:{productId:p.id,selectedSize:p.sizes?.[0]||'',selectedColour:p.colours?.[0]||''},message:'Moved to cart'}),
