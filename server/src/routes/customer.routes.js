@@ -163,8 +163,9 @@ const bookingInput=z.object({
   eventDate:z.string().date(),timeSlot:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   notes:z.string().trim().max(1000),
 }).strict();
-// Explicitly gated: production remains closed until recovery & policy approvals finish.
-const codConfig = !env.isProduction && process.env.COD_CHECKOUT_ENABLED === 'true' && pool
+// Explicit opt-in. The disable switches, approved delivery draft and least-privilege
+// roles still gate every write; COD_CHECKOUT_ENABLED stays unset until recovery approval.
+const codConfig = process.env.COD_CHECKOUT_ENABLED === 'true' && pool
   ? { enabled:true, db:pool, cancelStages:process.env.ALLOW_COD_CANCELLATION==='true'
       ? (process.env.CUSTOMER_CANCELLATION_STAGES||'').split(',').map(s=>s.trim()).filter(Boolean):[] }
   : null;

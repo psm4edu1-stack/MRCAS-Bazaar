@@ -176,7 +176,7 @@ describe('Production startup guard', () => {
       const denied = await api.options(path).set('Origin','https://denied.example.invalid').expect(403);
       expect(denied.headers['access-control-allow-origin']).toBeUndefined();
       await api.post('/api/v1/custom-requests').expect(503);
-      await api.post('/api/v1/admin/auth/forgot-password').expect(503);
+      await api.post('/api/v1/admin/auth/forgot-password').expect(400);
       await api.post('/api/v1/customer/login').send({}).expect(403);
       pool.query = vi.fn().mockResolvedValue({rowCount:0});
       const logout = await api.post('/api/v1/customer/logout').set('X-MRCAS','shop').send({}).expect(200);

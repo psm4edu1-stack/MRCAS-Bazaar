@@ -30,6 +30,8 @@ services:
         value: "true"
       - key: DISABLE_SUBMISSIONS
         value: "true"
+      - key: COD_CHECKOUT_ENABLED
+        value: "false"
       - key: RAZORPAY_TEST_ENABLED
         value: "false"
       - key: RESET_TEST_ENABLED
@@ -62,7 +64,7 @@ services:
 ## Release gates
 
 1. Require verified database and Storage recovery, approved schema and role changes, and a reviewed source revision. Verify the session RPC separately. [Startup and health](../server/src/routes/health.routes.js) probe ten private tables with a zero-row query and read public categories within 3.5 seconds. Missing schema or privileges block startup. A 200 cannot certify Auth, RPC, object access, write permissions or inventory parity.
-2. After explicit deployment approval, limit staging access to approved testers. Keep a default-deny write policy at ingress including direct API access until scoped test writes are approved. CORS alone permits requests without Origin. The preview switches still allow customer registration, profile, cart and wishlist writes, plus authorized catalogue changes. Keep orders, bookings, custom requests, pickups, WhatsApp submission, all payment channels and messaging closed. Delivery-only and COD-only remain business rules. The server payment-mode options do not implement COD.
-3. In the approved isolated environment, expect health 200 and no-store, foreign Origin 403, missing shopper mutation header 403, and disabled payments, orders, submissions and admin mail to stay unavailable. Confirm no messages, charges, bookings or transactions. Verify that a dependency outage yields health 503 and that shutdown drains connections. Test only synthetic credentials and records with explicit permission.
+2. After explicit deployment approval, limit staging access to approved testers. Keep a default-deny write policy at ingress including direct API access until scoped test writes are approved. CORS alone permits requests without Origin. The preview switches still allow customer registration, profile, cart and wishlist writes, plus authorized catalogue changes. Keep `COD_CHECKOUT_ENABLED=false`, `DISABLE_PURCHASES=true` and `DISABLE_SUBMISSIONS=true`: orders, bookings, custom requests, pickups, WhatsApp submission, all payment channels and messaging stay closed. Delivery-only and COD-only remain business rules. The server payment-mode options do not implement COD.
+3. In the approved isolated environment, expect health 200 and no-store, foreign Origin 403, missing shopper mutation header 403, and disabled payments, orders and submissions to stay unavailable. Supabase Auth administrator password recovery stays reachable only when the provider's email recovery is enabled; no email is sent when it is not. Confirm no messages, charges, bookings or transactions. Verify that a dependency outage yields health 503 and that shutdown drains connections. Test only synthetic credentials and records with explicit permission.
 4. Confirm shopper cookie `__Host-mrcas` is Secure, HttpOnly, SameSite=Lax, host-only and scoped to `/`. Verify admin bearer 401, disallowed role 403 and post-logout replay 401 across instances. The phone UI lacks an injected provider and the API accepts email/password. Keep SMS disabled. Admin endpoints using `getDemoStore()`, including order CSV, return 503 in Supabase mode. Verify hosted coverage independently of local role tests.
 5. On failure, stop ingress and keep providers disabled. With approval, restore the last compatible reviewed revision and its secret references. Recheck health, access restrictions and preserved counts. Keep additive tables and objects intact. Never run database restore or schema rollback from Render.

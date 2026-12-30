@@ -24,8 +24,8 @@ test('Render uses the reviewed non-automatic service with a guarded start comman
 
 test('all production safety flags match the backend startup guard', () => {
   const vars = Object.fromEntries(entries.map(([,name,kind,value])=>[name,kind==='sync'?null:JSON.parse(value)]));
-  assert.equal(entries.length,15);
-  assert.equal(Object.keys(vars).length,15);
+  assert.equal(entries.length,16);
+  assert.equal(Object.keys(vars).length,16);
   assert.equal(vars.NODE_ENV,'production');
   const guard = read('../../server/src/config/env.js').split('const required = {')[1].split('};')[0];
   const switches = [...guard.matchAll(/(\w+): '(true|false)'/g)];

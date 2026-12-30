@@ -147,5 +147,5 @@ export const env = {
 };
 
 if (isSupabaseConfigured) {
-  console.warn('[MRCAS Bazaar] Supabase catalogue enabled. JSON-only features including checkout are unavailable.');
+  console.warn('[MRCAS Bazaar] Supabase catalogue enabled. Database-backed COD checkout requires COD_CHECKOUT_ENABLED and approved delivery policy.');
 }

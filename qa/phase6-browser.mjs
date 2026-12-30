@@ -5,7 +5,7 @@ const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE);
 const browser=await chromium.launch({channel:'msedge',headless:true});
 mkdirSync('qa/p6-review',{recursive:true});
 try{
- for(const [app,path,selector] of [['interactive-demo','/','.hero-actions'],['client','/register','input[name=email]'],['admin','/login','input[type=password]'],['client','/','.hero-actions']]){
+ for(const [app,path,selector] of [['interactive-demo','/','.hero-actions'],['client','/register','input[name=mobile]'],['admin','/login','input[type=password]'],['client','/','.hero-actions']]){
  const page=await browser.newPage({reducedMotion:'reduce'});
  const root=resolve(app,'dist');
  await page.route('**/*',route=>{

@@ -46,8 +46,9 @@ app.use(
 
 if (env.isProduction) {
   // public.routes.js still writes legacy design requests to SQLite. The
-  // authenticated PostgreSQL route is separate. Keep admin mail off as well.
-  app.post(['/api/v1/custom-requests', '/api/v1/admin/auth/forgot-password'], (req, res) =>
+  // authenticated PostgreSQL route is separate. Preserve Supabase Auth
+  // password recovery for administrators when email recovery is enabled.
+  app.post('/api/v1/custom-requests', (req, res) =>
     res.status(503).json({ success: false, message: 'Operation unavailable.' }));
 }
 if(!env.stagingAdmin)app.use('/api/v1/payments',apiLimiter,payments);

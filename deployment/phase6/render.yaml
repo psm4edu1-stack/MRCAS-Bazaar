@@ -21,6 +21,8 @@ services:
         value: "true"
       - key: DISABLE_SUBMISSIONS
         value: "true"
+      - key: COD_CHECKOUT_ENABLED
+        value: "false"
       - key: RAZORPAY_TEST_ENABLED
         value: "false"
       - key: RESET_TEST_ENABLED
