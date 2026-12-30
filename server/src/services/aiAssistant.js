@@ -3,6 +3,8 @@
 
 const PII_PATTERN = /@|\b(?:\d[ -]?){10,}\b|\b(password|passcode|otp|token|cvv|card number|my address|bank account)\b/i;
 
+export const GEMINI_TIMEOUT_MS = 20000;
+
 export const SUGGESTED_QUESTIONS = [
   'What products are available?',
   'Show me gifts under ₹199',
@@ -20,8 +22,8 @@ export function detectProvider(config = process.env) {
   const geminiKey = String(config.GEMINI_API_KEY || config.GOOGLE_API_KEY || '').trim();
   const openAiKey = String(config.OPENAI_API_KEY || '').trim();
   if (preferred === 'openai' && openAiKey) return { provider: 'openai', key: openAiKey, model: config.OPENAI_MODEL || 'gpt-4o-mini' };
-  if (preferred === 'gemini' && geminiKey) return { provider: 'gemini', key: geminiKey, model: config.GEMINI_MODEL || 'gemini-2.0-flash' };
-  if (geminiKey) return { provider: 'gemini', key: geminiKey, model: config.GEMINI_MODEL || 'gemini-2.0-flash' };
+  if (preferred === 'gemini' && geminiKey) return { provider: 'gemini', key: geminiKey, model: config.GEMINI_MODEL || 'gemini-3.5-flash-lite' };
+  if (geminiKey) return { provider: 'gemini', key: geminiKey, model: config.GEMINI_MODEL || 'gemini-3.5-flash-lite' };
   if (openAiKey) return { provider: 'openai', key: openAiKey, model: config.OPENAI_MODEL || 'gpt-4o-mini' };
   return { provider: 'none', key: '', model: '' };
 }
@@ -48,14 +50,17 @@ function safeProductCard(p) {
   };
 }
 
-export function buildCatalogueContext({ products = [], services = [], whatsappNumber = '' }) {
-  const safeProducts = visibleProducts(products).slice(0, 60).map(p => ({
+export function buildCatalogueContext({ products = [], services = [], whatsappNumber = '', budget = null, query = '' }) {
+  const hasBudget = Boolean(budget && Number.isFinite(budget.limit));
+  const eligibleProducts = visibleProducts(products).filter(p => !hasBudget || matchesBudget(p, budget));
+  const safeProducts = eligibleProducts.slice(0, 60).map(p => ({
     slug: p.slug,
     name: p.name,
     category: p.category || '',
     priceINR: Number(p.price),
     stockQty: Number(p.stockQty || 0),
     inStock: Number(p.stockQty || 0) > 0,
+    ...(hasBudget ? { meetsRequestedBudget: matchesBudget(p, budget) } : {}),
     sizes: p.sizes || [],
     colours: p.colours || [],
     description: String(p.shortDescription || '').slice(0, 120),
@@ -79,6 +84,26 @@ export function buildCatalogueContext({ products = [], services = [], whatsappNu
   };
 }
 
+export function parseBudgetConstraint(message = '') {
+  const q = String(message || '').toLowerCase().trim();
+  const strictUnder = /\b(under|below|less\s+than)\b|கீழ்|குறைவான|குறைவு/i.test(q);
+  const inclusive = /\b(up\s+to|within|at\s+most|or\s+less)\b|வரை/i.test(q);
+  const prefixMatch = q.match(/(?:under|below|within|up\s+to|at\s+most|less\s+than|₹|rs\.?)\s*(?:₹|rs\.?)?\s*(\d{1,6})/i);
+  const tamilSuffixMatch = q.match(/(\d{1,6})\s*-?\s*(?:ரூபாய்க்கு|ரூபாய்|க்கு)?\s*(?:கீழ்|குறைவான|குறைவு|வரை)/i);
+  const suffixLessMatch = q.match(/(?:₹|rs\.?)?\s*(\d{1,6})\s*(?:or\s+less|and\s+under|or\s+below)/i);
+  const rawLimit = prefixMatch?.[1] ?? tamilSuffixMatch?.[1] ?? suffixLessMatch?.[1];
+  const limit = rawLimit ? Number(rawLimit) : Infinity;
+  if (!Number.isFinite(limit) || limit <= 0) return { limit: Infinity, strictUnder: false };
+  return { limit, strictUnder: strictUnder && !inclusive && !suffixLessMatch };
+}
+
+function matchesBudget(product, budget) {
+  if (!budget || !Number.isFinite(budget.limit)) return true;
+  const price = Number(product?.price);
+  if (!Number.isFinite(price)) return false;
+  return budget.strictUnder ? price < budget.limit : price <= budget.limit;
+}
+
 function buildSystemPrompt(context) {
   return [
     'You are "Bazaar Assistant", the helpful shopping guide for MRCAS Bazaar.',
@@ -87,15 +112,17 @@ function buildSystemPrompt(context) {
     '2. Cash on Delivery (COD) is the ONLY payment method. Never mention or offer UPI, Razorpay, cards, or online payment.',
     '3. Customized products / custom order requests are NOT available.',
     '4. You CANNOT place orders, reserve stock, modify inventory, check private accounts, or read personal order data. Direct users to /cart, /track-order, /services, or /contact.',
-    '5. Respond in the same language as the shopper (English or Tamil). Keep replies concise (2-5 short sentences).',
-    '6. Return JSON strictly matching: {"reply": "string", "recommendedSlugs": ["slug1", "slug2"]}. Only put slugs that exist in CATALOGUE.products.',
+    '5. Strict price filtering: "under", "below", "less than", or Tamil "கீழ்"/"குறைவான" mean STRICTLY LESS THAN (priceINR < limit). EXCLUDE items priced equal to the limit (e.g., "under ₹199" MUST exclude ₹199 items!). "up to", "within", "at most", or "or less" mean <= limit.',
+    '6. Respond in the same language as the shopper (English or Tamil). Keep replies concise (2-5 short sentences).',
+    '7. Return JSON strictly matching: {"reply": "string", "recommendedSlugs": ["slug1", "slug2"]}. Only put in-stock slugs that exist in CATALOGUE.products and strictly satisfy any requested price limit.',
     'CATALOGUE JSON:',
     JSON.stringify(context),
   ].join('\n');
 }
 
-function extractJsonReply(rawText, validProducts) {
+function extractJsonReply(rawText, validProducts, message = '') {
   const bySlug = new Map(validProducts.map(p => [p.slug, p]));
+  const budget = parseBudgetConstraint(message);
   let reply = String(rawText || '').trim();
   let slugs = [];
   const cleaned = reply.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
@@ -105,12 +132,15 @@ function extractJsonReply(rawText, validProducts) {
       reply = parsed.reply.trim();
     }
     if (Array.isArray(parsed?.recommendedSlugs)) {
-      slugs = parsed.recommendedSlugs.filter(s => typeof s === 'string' && bySlug.has(s));
+      slugs = parsed.recommendedSlugs.filter(s => typeof s === 'string' && bySlug.has(s) && matchesBudget(bySlug.get(s), budget));
     }
   } catch {
     // Plain text fallback if model did not strictly format JSON.
     const lower = reply.toLowerCase();
-    slugs = validProducts.filter(p => lower.includes(p.slug) || lower.includes(p.name.toLowerCase())).slice(0, 4).map(p => p.slug);
+    slugs = validProducts
+      .filter(p => matchesBudget(p, budget) && (lower.includes(p.slug) || lower.includes(p.name.toLowerCase())))
+      .slice(0, 4)
+      .map(p => p.slug);
   }
   return {
     reply: reply.slice(0, 1200),
@@ -195,15 +225,14 @@ export function faqFallback(message, { products = [], services = [], whatsappNum
   }
 
   // Budget / product search matching strictly against real catalogue
-  const budgetMatch = q.match(/(?:under|below|within|up to|less than|₹|rs\.?|கீழ்)\s*(?:₹|rs\.?)?\s*(\d{1,6})/);
-  const limit = budgetMatch ? Number(budgetMatch[1]) : Infinity;
-  const strictUnder = /under|below|less than|கீழ்/.test(q);
+  const budget = parseBudgetConstraint(q);
+  const { limit, strictUnder } = budget;
   const queryTerms = q.replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(w =>
     w.length > 2 && !['show', 'find', 'what', 'products', 'available', 'gifts', 'gift', 'under', 'below', 'recommend', 'some', 'please', 'have', 'this', 'product', 'the', 'for', 'and', 'with', 'are', 'you', 'from', 'can'].includes(w)
   );
   const wantsJewellery = /jewel|necklace|earring|bracelet|bangle|ring|chain|நகை/.test(q);
 
-  let matched = inStock.filter(p => strictUnder ? Number(p.price) < limit : Number(p.price) <= limit);
+  let matched = inStock.filter(p => matchesBudget(p, budget));
   if (wantsJewellery) {
     const jw = matched.filter(p => /jewel|accessor|necklace|earring|bracelet|bangle|ring|chain/i.test(`${p.name} ${p.category} ${p.subcategory} ${p.shortDescription}`));
     if (jw.length) matched = jw;
@@ -280,7 +309,8 @@ export async function askAssistant({
     };
   }
 
-  const context = buildCatalogueContext(catalogueData || {});
+  const budget = parseBudgetConstraint(cleanMsg);
+  const context = buildCatalogueContext({ ...(catalogueData || {}), budget, query: cleanMsg });
   const systemPrompt = buildSystemPrompt(context);
   const safeHistory = history.slice(-6).map(h => ({
     role: h.role === 'assistant' ? 'assistant' : 'user',
@@ -297,7 +327,7 @@ export async function askAssistant({
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
       const response = await fetchImpl(url, {
         method: 'POST',
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemPrompt }] },
@@ -332,7 +362,8 @@ export async function askAssistant({
     }
 
     if (!rawText) throw new Error('Empty AI response');
-    const parsed = extractJsonReply(rawText, validProducts);
+    const offered = new Set(context.products.filter(p => p.inStock).map(p => p.slug));
+    const parsed = extractJsonReply(rawText, validProducts.filter(p => offered.has(p.slug)), cleanMsg);
     return {
       mode: 'ai',
       provider,

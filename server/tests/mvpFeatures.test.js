@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import express from 'express';
 import request from 'supertest';
-import { askAssistant, detectProvider } from '../src/services/aiAssistant.js';
+import { askAssistant, detectProvider, GEMINI_TIMEOUT_MS, parseBudgetConstraint } from '../src/services/aiAssistant.js';
 import assistantRoutes from '../src/routes/assistant.routes.js';
 import { recordWhatsAppOrder, trackCodOrder, adminOrders, changeCod } from '../src/store/codOrders.js';
 
@@ -16,6 +16,7 @@ const sampleCatalogue = {
   ],
   products: [
     { id: 'p1', slug: 'pearl-clip', name: 'Pearl Hair Clip', category: 'Accessories', categorySlug: 'accessories', price: 120, stockQty: 4, status: 'active', type: 'ready', sizes: [], colours: ['Gold'] },
+    { id: 'p1b', slug: 'fabric-coasters', name: 'Fabric Coasters', category: 'Home Décor', categorySlug: 'home-decor', price: 199, stockQty: 15, status: 'active', type: 'ready', sizes: [], colours: [] },
     { id: 'p2', slug: 'kundan-bangles', name: 'Kundan Bangles Set', category: 'Accessories', categorySlug: 'accessories', price: 350, stockQty: 2, status: 'active', type: 'ready', sizes: ['M'], colours: ['Red'] },
     { id: 'p3', slug: 'crochet-pouch', name: 'Crochet Pouch', category: 'Home Décor', categorySlug: 'home-decor', price: 180, stockQty: 0, status: 'active', type: 'ready', sizes: [], colours: [] },
     { id: 'p4', slug: 'custom-shirt', name: 'Custom Shirt', category: 'Custom', categorySlug: 'custom-order', price: 500, stockQty: 5, status: 'active', type: 'custom', sizes: [], colours: [] },
@@ -24,14 +25,54 @@ const sampleCatalogue = {
 
 describe('Bazaar Assistant AI service', () => {
   it('detects provider cleanly and defaults to honest FAQ fallback without keys', () => {
+    expect(GEMINI_TIMEOUT_MS).toBe(20000);
     expect(detectProvider({})).toEqual({ provider: 'none', key: '', model: '' });
-    expect(detectProvider({ GEMINI_API_KEY: 'gk-test' }).provider).toBe('gemini');
+    expect(detectProvider({ GEMINI_API_KEY: 'gk-test' })).toEqual({ provider: 'gemini', key: 'gk-test', model: 'gemini-3.5-flash-lite' });
     expect(detectProvider({ OPENAI_API_KEY: 'ok-test' }).provider).toBe('openai');
     expect(detectProvider({ GEMINI_API_KEY: 'gk', OPENAI_API_KEY: 'ok', AI_PROVIDER: 'openai' }).provider).toBe('openai');
   });
 
+  it('enforces strict price filtering for under/below/Tamil queries in fallback and AI responses', async () => {
+    expect(parseBudgetConstraint('Show me gifts under ₹199')).toEqual({ limit: 199, strictUnder: true });
+    expect(parseBudgetConstraint('₹199க்கு கீழ் பரிசுகள் காட்டு')).toEqual({ limit: 199, strictUnder: true });
+    expect(parseBudgetConstraint('199-க்கு கீழ் பரிசுகள்')).toEqual({ limit: 199, strictUnder: true });
+    expect(parseBudgetConstraint('Show me gifts up to ₹199')).toEqual({ limit: 199, strictUnder: false });
+    expect(parseBudgetConstraint('gifts ₹199 or less')).toEqual({ limit: 199, strictUnder: false });
+
+    const upTo = await askAssistant({ message: 'Show me gifts up to ₹199', catalogueData: sampleCatalogue, config: {} });
+    expect(upTo.matchedProducts.map(p => p.slug)).toEqual(['pearl-clip', 'fabric-coasters']);
+
+    let capturedBody = null;
+    let capturedUrl = '';
+    const fakeFetch = async (url, init) => {
+      capturedUrl = url;
+      capturedBody = JSON.parse(init.body);
+      expect(init.signal).toBeInstanceOf(AbortSignal);
+      return {
+        ok: true,
+        json: async () => ({
+          candidates: [{
+            content: {
+              parts: [{ text: JSON.stringify({ reply: 'Check out Pearl Hair Clip.', recommendedSlugs: ['pearl-clip', 'fabric-coasters', 'crochet-pouch'] }) }],
+            },
+          }],
+        }),
+      };
+    };
+    const res = await askAssistant({
+      message: 'Show me gifts under ₹199 like Fabric Coasters',
+      catalogueData: sampleCatalogue,
+      config: { GEMINI_API_KEY: 'test-gemini-key' },
+      fetchImpl: fakeFetch,
+    });
+    expect(capturedUrl).toContain('gemini-3.5-flash-lite');
+    expect(capturedBody.systemInstruction.parts[0].text).toMatch(/STRICTLY LESS THAN/i);
+    expect(capturedBody.systemInstruction.parts[0].text).not.toContain('fabric-coasters');
+    expect(res.matchedProducts.map(p => p.slug)).toEqual(['pearl-clip']);
+  });
+
   it('grounds FAQ fallback responses strictly in real catalogue & rules (English & Tamil)', async () => {
-    const gift = await askAssistant({ message: 'Show me gifts under ₹199', catalogueData: sampleCatalogue, config: {} });
+    const gift = await askAssistant({ message: 'Show me gifts under ₹199 like Fabric Coasters', catalogueData: sampleCatalogue, config: {} });
     expect(gift.mode).toBe('faq_fallback');
     expect(gift.notice).toContain('FAQ fallback');
     expect(gift.matchedProducts.map(p => p.slug)).toEqual(['pearl-clip']);

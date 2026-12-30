@@ -174,7 +174,7 @@ export function Assistant(){
       const res=await apiRequest('/assistant/chat',{
         method:'POST',
         body:JSON.stringify({message:text,history:prior}),
-        signal:AbortSignal.timeout(15000),
+        signal:AbortSignal.timeout(25000),
       });
       setModeInfo({mode:res.mode==='ai'?'ai':'faq_fallback',provider:res.provider||'none'});
       setHistory(h=>[...h.slice(-7),{
