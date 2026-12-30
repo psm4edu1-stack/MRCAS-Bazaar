@@ -6,10 +6,29 @@ Both Vite builds passed. Edge checked nine hero widths and seven shop widths wit
 
 The gateway router and its CSP exceptions are disconnected. Keep submissions disabled. Use the COD request UUID in the admin form only after independent confirmation. A draft reserves nothing. A new page load can generate another reference. Check existing orders before recording a new reference.
 
-1. Owner — Supabase Dashboard → staging project → Database → Backups. Confirm isolated restore eligibility and costs. Obtain authorization before creating a clone. Follow the recovery checks below including separate Storage verification.
+1. College — recovery BLOCKED. The owner’s December 31 dashboard evidence for mrcas-bazaar-staging shows Free Plan, no scheduled provider backups. Restore to a new project requires Pro or higher and physical backups enabled. Eligibility review is complete. No upgrade or purchase is authorized. Application restore passed (147 definitions, 18 tables under UTC, 28 Storage objects). Keep the full provider recovery gate closed.
 2. Owner — Render Dashboard → mrcas-bazaar-api → Settings. Confirm repository, branch, auto-deploy off and exact origin. Use the configuration below only after approval. Check /api/v1/health and verify database readiness before staging previews.
 3. Owner — Resend → Domains → approved sender → verify DNS records with college IT. Verify delivery and reset links with authorized isolated accounts. Test admin role denials, logout, revocation and replay on staging.
 4. College — approve WhatsApp destination, delivery fees and coverage, service availability and pricing. Require hosted end-to-end checks and separate technical release and commercial approvals. Keep the protected demo and production domain unchanged.
+
+## Phase 9 connectivity checkpoint
+
+- Staging Supabase anonymous HEAD on categories (id only, limit one) returned 200 JSON. This covers catalogue API connectivity only. Restricted PostgreSQL, hosted Auth, Storage and email still require staging verification.
+- Public /api/v1/health returned 200 HTML on mrcasbazaar.vercel.app and 404 on mrcas-bazaar.vercel.app. Neither proves Express readiness. Leave both domains and preview protection unchanged.
+- Disposable PostgreSQL 17 passed concurrent slot rejection, confirmed interval protection, cancellation release, amended WhatsApp replay rejection, shared inventory, tracking and status safeguards. Five isolated smoke-runner tests passed. No live messages, orders or bookings. Prior English and Tamil Gemini evidence retained. Hosted assistant remains pending.
+
+**Next owner action** — Render Dashboard → mrcas-bazaar-api → Settings. Verify the service belongs to this repository. Supply only its HTTPS origin and deployed revision. If absent, report it absent and obtain separate staging approval. Never substitute another service.
+
+After authorized staging configuration, from the repository root in PowerShell use the actual origins without trailing slashes. This anonymous GET check requires staging routes accessible to the runner. If sign-in intercepts requests, keep protection and use an approved signed-in browser for equivalent checks. Never pass tokens in URLs.
+
+```powershell
+$env:BAZAAR_RENDER_ORIGIN = Read-Host 'Confirmed Render HTTPS origin'
+$customer = Read-Host 'Approved customer Vercel staging origin'
+$admin = Read-Host 'Approved admin Vercel staging origin'
+node deployment/phase6/hosted-smoke.mjs $customer $admin
+```
+
+Require exit 0, then separately check server-side controls. With college-authorized synthetic accounts only, test customer registration, login, refresh, logout, isolation and admin role separation plus replay rejection. Use an authorized recovery mailbox, confirm Resend → Emails shows delivered, verify inbox receipt, reset and single use. Keep test-only mail settings off production. Verify the assistant against current catalogue prices and fallback in staging. Do not authorize deployment or commerce from a smoke result alone.
 
 ## Retained Phase 8 evidence
 
@@ -37,7 +56,7 @@ Receipt recovery-diagnostics-1798632627166.json has native status 1. The existin
 
 All 44 errors are genuine native restore failures. The evidence identifies no independent application table, index or RLS-policy error. Original ownership and effective RLS equivalence remain unknown. Local role stand-ins cannot prove provider equivalence. No blanket grants, forced ownership, unofficial Vault replacement or local privilege escalation. The application-only restore matched 147 definitions and 18 UTC table comparisons with all 28 media objects previously checked.
 
-1. Obtain budget and isolation approval. In the source Supabase organization confirm paid plan and physical backups. See [Restore to a New Project](https://supabase.com/docs/guides/platform/clone-project). Check Database → Backups → Restore to a New Project, choose a known backup timestamp and inspect the price before confirmation. Never select in-place restore. PITR is optional and separately billed. A new project adds [compute cost](https://supabase.com/docs/guides/platform/manage-your-usage/compute) and potentially storage and add-ons. Record its distinct reference, region, restore timestamp and source checkpoint. Do not connect it to live apps, mail, jobs, webhooks or customer traffic.
+1. Only after the college supplies an eligible environment and separately authorizes an isolated rehearsal, use [Restore to a New Project](https://supabase.com/docs/guides/platform/clone-project) with a known backup timestamp. Never restore in place. Record its distinct reference, region, restore timestamp and source checkpoint. Do not connect it to live apps, mail, jobs, webhooks or customer traffic.
 2. Restrict both connections to authorized operators. Use verified per-project CA files, PGSSLMODE=verify-full, PGSSLROOTCERT and PGCLIENTENCODING=UTF8. From the repository root run the following twice, substituting each project's own read-only connection details. Enter passwords only at the psql prompt.
 
 ```powershell

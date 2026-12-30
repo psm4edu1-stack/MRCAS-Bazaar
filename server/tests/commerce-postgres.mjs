@@ -69,8 +69,18 @@ try{
   await assert.rejects(appointment(randomUUID(),owner,slot,true,workers),{status:409});
   await assert.rejects(appointment(booking,'unrelated',{status:'Cancelled'},false,workers),{status:404});
   await appointment(booking,null,{status:'Confirmed'},false,workers,'staff');
+  await assert.rejects(appointment(randomUUID(),owner,{...slot,timeSlot:'10:15'},true,workers),{status:409});
   await appointment(booking,null,{status:'Completed'},false,workers,'staff');
   assert.equal((await db.query('SELECT FROM bazaar.booking_events')).rowCount,3);
+  const competing={...slot,timeSlot:'11:00'};
+  const ids=[randomUUID(),randomUUID()];
+  const race=await Promise.allSettled(ids.map(id=>appointment(id,owner,competing,true,workers)));
+  assert.equal(race.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal(race.find(r=>r.status==='rejected').reason.status,409);
+  const winner=ids[race.findIndex(r=>r.status==='fulfilled')];
+  await appointment(winner,owner,{status:'Cancelled'},false,workers);
+  await appointment(randomUUID(),owner,competing,true,workers);
+  console.log('Confirmed interval, simultaneous slot requests and cancellation release passed');
   console.log('Role denials, shopper persistence, booking isolation and audit passed');
   const {recordWhatsAppOrder,persistCodOrder,quoteCodOrder,cancelOwnedCod,trackCodOrder,changeCod}=await import('../src/store/codOrders.js');
   const policy={feePaise:0,eligible:['600001'],excluded:[],areas:'',exclusions:''};
@@ -93,6 +103,10 @@ try{
   assert.equal(pair.filter(x=>x.reused).length,1);
   const id=pair[0].order.id;
   assert.equal(id,pair[1].order.id);
+  await assert.rejects(recordWhatsAppOrder(workers,staff,{
+    ...wa,lines:[{...wa.lines[0],qty:1}]
+  }),{status:409});
+  await assert.rejects(changeCod(workers,staff,id,'Delivered'),{status:409});
   assert.equal(await stock(),1);
   assert.equal(await trackCodOrder(workers,id,'9999999999'),null);
   assert.equal((await trackCodOrder(workers,id,delivery.phone)).total,11);

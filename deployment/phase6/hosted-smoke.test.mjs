@@ -1,0 +1,22 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {checkHosted} from './hosted-smoke.mjs';
+const api='https://fixture.onrender.com';
+const sites=['https://shop-fixture.vercel.app','https://admin-fixture.vercel.app'];
+function fixture(fault){
+  return async (url,{headers:{Origin},method,redirect,credentials})=>{
+    assert.deepEqual([method,redirect,credentials],['GET','error','omit']);
+    if(Origin==='https://blocked.invalid')return new Response(null,{status:fault==='cors'?200:403});
+    if(fault==='spa'&&url.startsWith(sites[0]))return new Response('<html>');
+    const headers=Origin?{'access-control-allow-origin':Origin,'access-control-allow-credentials':'true'}:{};
+    return Response.json(url.endsWith('/health')?{success:true,service:'mrcas-bazaar-api'}:{
+      success:true,dataMode:'supabase',products:[{}],
+      previewFlags:{purchasesDisabled:true,submissionsDisabled:fault!=='writes'},
+      settings:{whatsappOrderingEnabled:false,whatsappNumber:''}
+    },{headers});
+  };
+}
+test('read-only staging path',()=>checkHosted(api,sites,fixture()));
+for(const fault of ['spa','cors','writes'])
+  test('reject '+fault,()=>assert.rejects(checkHosted(api,sites,fixture(fault)),/Expected API JSON|cross-origin|submission hold/));
+test('reject arbitrary destinations',()=>assert.rejects(checkHosted(api,[sites[0],'http://localhost'],fixture()),/Vercel/));
