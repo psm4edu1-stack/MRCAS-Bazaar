@@ -90,7 +90,7 @@ if (isProduction) {
   delete raw.MARKET_DATA_DIR;
   const required = {
     MARKET_POSTGRES: 'true', DISABLE_PURCHASES: 'true', DISABLE_SUBMISSIONS: 'true',
-    ALLOW_DEMO_MODE: 'false', RAZORPAY_TEST_ENABLED: 'false',
+    ALLOW_DEMO_MODE: 'false',
     RESET_TEST_ENABLED: 'false', PRIVATE_PHOTOS_ENABLED: 'false',
   };
   for (const [name, expected] of Object.entries(required)) {

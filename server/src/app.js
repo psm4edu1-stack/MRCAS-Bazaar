@@ -1,4 +1,3 @@
-import payments from './routes/payments.js';
 import { folder } from './store/productPhotos.js';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
@@ -16,11 +15,6 @@ const app = express();
 app.set('trust proxy', 1);
 
 app.use(helmet({ contentSecurityPolicy:{ directives:{
-  ...(process.env.RAZORPAY_TEST_ENABLED==='true'?{
-    scriptSrc:["'self'",'https://checkout.razorpay.com'],
-    frameSrc:["'self'",'https://*.razorpay.com'],
-    connectSrc:["'self'",'https://*.razorpay.com']
-  }:{}),
   imgSrc:["'self'",'https:','data:','blob:',...(!env.isProduction ? ['http://localhost:*'] : [])],
   fontSrc:["'self'",'https://fonts.gstatic.com'],
   styleSrc:["'self'","'unsafe-inline'",'https://fonts.googleapis.com'],
@@ -53,7 +47,6 @@ if (env.isProduction) {
 }
 if(env.vpsPeer)app.use((req,res,next)=>['GET','HEAD'].includes(req.method)
   ? next() : res.status(503).json({message:'Read-only preview.'}));
-if(!env.stagingAdmin)app.use('/api/v1/payments',apiLimiter,payments);
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 

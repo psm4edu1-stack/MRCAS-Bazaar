@@ -29,8 +29,8 @@ try{
   await page.waitForSelector('.hero-showcase',{timeout:15000});
   await page.evaluate(()=>document.fonts.ready);
   let failed=false;
-  for(const width of [1920,1440,1366,1024,768,430,390,320]){
-    await page.setViewportSize({width,height:width===1920?1080:width===1366||width===1024?768:width===320?568:900});
+  for(const width of [1920,1440,1366,1024,768,430,390,373,320]){
+    await page.setViewportSize({width,height:width===1920?1080:width===1366?608:width===373?520:width===1024?768:width===320?568:900});
     await page.waitForTimeout(350);
     if(process.env.QA_SHOTS)await page.screenshot({path:process.env.QA_SHOTS+'/'+width+'.jpg',quality:85});
     const issues=await page.evaluate(()=>{
@@ -54,15 +54,22 @@ try{
       if(innerWidth>980){
         if(rect('.hero-actions .primary').bottom>innerHeight)errors.push('actions clipped');
         if(rect('.hero-copy').bottom>rect('.hero-actions').top)errors.push('actions overlap');
-        const y=mid('.hero-actions .primary');
-        for(const s of ['.scroll-about','.hero-actions .secondary','.assistant-trigger'])if(Math.abs(mid(s)-y)>2)errors.push([s,mid(s),y]);
+        const center=s=>rect(s).left+rect(s).width/2;
+        if(Math.abs(center('.scroll-about')-innerWidth/2)>2)errors.push('scroll center');
+        if(Math.abs(center('.hero-actions')-center('.hero-showcase'))>3)errors.push('action center');
         if(rect('.hero-copy h1').height>parseFloat(getComputedStyle(document.querySelector('.hero-copy h1')).lineHeight)+1)errors.push('headline');
       }
       return errors;
     });
+    if(width===373){
+      // The chat launcher yields to overlapping slideshow controls on short displays.
+      await page.mouse.wheel(0,220);
+      await page.waitForTimeout(400);
+    }
     if(width!==320){
       await page.locator('.assistant-trigger').click({trial:true,timeout:6000});
     }
+    if(width===373)await page.evaluate(()=>scrollTo(0,0));
     if(width===320){
       await page.locator('.scroll-about').scrollIntoViewIfNeeded();
       await page.locator('.assistant-trigger').click({trial:true,timeout:8000});
@@ -80,6 +87,28 @@ try{
   await cards.first().waitFor();
   assert.equal(await page.locator('#shop .products').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),3);
   assert.equal(await page.locator('.filter-panel').evaluate(el=>getComputedStyle(el).position),'sticky');
+  for(const width of [320,373,390,768,1024,1366,1440]){
+    await page.setViewportSize({width,height:width===373?520:768});
+    await page.evaluate(()=>document.fonts.ready);
+    if(process.env.QA_SHOTS && width===373){
+      await cards.first().scrollIntoViewIfNeeded();
+      await page.screenshot({path:process.env.QA_SHOTS+'/cards.jpg'});
+    }
+    const result=await cards.evaluateAll(nodes=>{
+      const heights=new Set();
+      for(const card of nodes){
+        const box=card.querySelector('.photo-wrap>div').getBoundingClientRect();
+        const title=card.querySelector('h3');
+        if(Math.abs(box.width-box.height)>1||title.offsetHeight>parseFloat(getComputedStyle(title).lineHeight)*2+1)return 'ratio/title';
+        heights.add(card.offsetHeight);
+        if(card.scrollWidth>card.clientWidth+1)return 'card overflow';
+      }
+      if(document.documentElement.scrollWidth>innerWidth||heights.size!==1)return 'grid';
+      return getComputedStyle(nodes[0].parentElement).gridTemplateColumns.split(' ').length;
+    });
+    console.log('shop',width,result);
+    assert.equal(result,width>=1024?3:2);
+  }
   const category=page.locator('#shop-category');
   await category.selectOption({index:1});
   await page.waitForURL(/shop\//);

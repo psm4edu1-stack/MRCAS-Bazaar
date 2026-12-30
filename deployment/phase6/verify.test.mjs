@@ -32,7 +32,7 @@ test('all production safety flags match the backend startup guard', () => {
   assert.equal(vars.ALLOW_COD_CANCELLATION,undefined);
   const guard = read('../../server/src/config/env.js').split('const required = {')[1].split('};')[0];
   const switches = [...guard.matchAll(/(\w+): '(true|false)'/g)];
-  assert.equal(switches.length,7);
+  assert.equal(switches.length,6);
   for (const [,name,value] of switches) assert.equal(vars[name],value);
   for (const name of ['CORS_ORIGIN','MARKET_DATABASE_URL','MARKET_CA_PEM','SUPABASE_URL',
     'SUPABASE_PUBLISHABLE_KEY','SUPABASE_SECRET_KEY']) {

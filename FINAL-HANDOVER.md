@@ -1,4 +1,17 @@
-# MRCAS Bazaar | Phase 8 hosted integration hold
+# MRCAS Bazaar | Phase 9 hosted integration hold
+
+## Local checkpoint
+
+Both Vite builds passed. Edge checked nine hero widths and seven shop widths with isolated data, including search, filters, details and return navigation. Health and recovery passed 13 tests, deployment 6, COD and selection 6, isolation and booking guards 2 (3 filtered). Public GETs returned HTML 200 on both customer homepages and the primary shop. Hosted application behavior is unverified.
+
+The gateway router and its CSP exceptions are disconnected. Keep submissions disabled. Use the COD request UUID in the admin form only after independent confirmation. A draft reserves nothing. A new page load can generate another reference. Check existing orders before recording a new reference.
+
+1. Owner — Supabase Dashboard → staging project → Database → Backups. Confirm isolated restore eligibility and costs. Obtain authorization before creating a clone. Follow the recovery checks below including separate Storage verification.
+2. Owner — Render Dashboard → mrcas-bazaar-api → Settings. Confirm repository, branch, auto-deploy off and exact origin. Use the configuration below only after approval. Check /api/v1/health and verify database readiness before staging previews.
+3. Owner — Resend → Domains → approved sender → verify DNS records with college IT. Verify delivery and reset links with authorized isolated accounts. Test admin role denials, logout, revocation and replay on staging.
+4. College — approve WhatsApp destination, delivery fees and coverage, service availability and pricing. Require hosted end-to-end checks and separate technical release and commercial approvals. Keep the protected demo and production domain unchanged.
+
+## Retained Phase 8 evidence
 
 **Recovery CLOSED. Production NO-GO.** No hosted changes authorized. Use only psm4edu1-stack/MRCAS-Bazaar on integration/phase6-combined. Phase 7 baseline ef039d8. Maintain the protected static demo and the existing public site.
 

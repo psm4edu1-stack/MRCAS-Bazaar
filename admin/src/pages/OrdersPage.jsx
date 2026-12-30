@@ -41,12 +41,14 @@ export default function OrdersPage() {
   const [catalogProducts, setCatalogProducts] = useState([]);
   const [waBusy, setWaBusy] = useState(false);
   const [waError, setWaError] = useState('');
+  const [reference,setReference] = useState('');
   const [waRequestId, setWaRequestId] = useState(() => crypto.randomUUID());
   const [waDelivery, setWaDelivery] = useState({name:'',phone:'',house:'',street:'',area:'',city:'',state:'',pin:'',instructions:''});
   const [waLines, setWaLines] = useState([{productId:'',qty:1,selectedSize:'',selectedColour:''}]);
 
   const openWaModal = async () => {
     setWaError('');
+    setReference('');
     setWaRequestId(crypto.randomUUID());
     setShowWaModal(true);
     try {
@@ -64,7 +66,7 @@ export default function OrdersPage() {
     setWaError('');
     try {
       const payload = {
-        requestId: waRequestId,
+        requestId: reference.trim() || waRequestId,
         delivery: {
           ...waDelivery,
           name: waDelivery.name.trim(),
@@ -283,6 +285,11 @@ export default function OrdersPage() {
                 <X className="h-5 w-5" />
               </button>
             </div>
+            <label className="block text-sm">Customer request reference (UUID)
+              <input className="block w-full border rounded p-2" value={reference} disabled={waBusy}
+                placeholder="Leave blank only for messages without a reference"
+                onChange={event=>setReference(event.target.value)} />
+            </label>
             <p className="text-xs text-slate-600">Prices, delivery fees, and stock are validated and deducted server-side using the same inventory as website orders.</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
               <input required placeholder="Customer name *" value={waDelivery.name} onChange={e => setWaDelivery({...waDelivery, name: e.target.value})} className="border border-slate-200 rounded-lg px-3 py-2" />

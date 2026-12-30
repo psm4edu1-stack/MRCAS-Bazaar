@@ -135,8 +135,7 @@ export default function CampusHero() {
         <div className="hero-right">
           <Showcase key={JSON.stringify(highlights)} slides={slides} paused={paused} onToggle={() => setPaused(!paused)} />
           <div className="hero-copy">
-            <h1>Handcrafted Products &amp; Styling Services</h1>
-            <h2>By the Students of MRCAS</h2>
+            <h1>Handcrafted Products &amp; Styling by MRCAS Students</h1>
             <p>Supporting student creativity and entrepreneurship.</p>
           </div>
           <div className="hero-actions actions">

@@ -1,93 +1,19 @@
+import {orderDraft,paymentLabel,requestLink} from './codRequest.mjs';
 import {sellingPrice} from '../../../../shopping.mjs';
-import {Guide,LineCheck,SelectAll,useCartSelection} from './Guide';
-import {remainingStock, stockLimit} from '../../utils/catalogue';
+import {Guide,useOrderRequest,LineCheck,SelectAll,useCartSelection} from './Guide';
+import {remainingStock} from '../../utils/catalogue';
 import {apiRequest} from '../../services/apiClient';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Minus, Plus, ShieldAlert, ShoppingBag, Tag, Trash2 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { useToast } from '../../context/ToastContext';
-import { buildWhatsAppUrl, formatINR } from '../../utils/formatters';
-import { PREVIEW, SITE_URL, WHATSAPP_NUMBER } from '../../config/constants';
+import { formatINR } from '../../utils/formatters';
+import { PREVIEW, SITE_URL } from '../../config/constants';
 import SmartImage from '../../components/common/SmartImage';
 
 // Phase 1 policy. Environment flags must not reactivate legacy checkout.
 const COD_ONLY = true;
-const paymentLabel = 'Cash on Delivery (COD)';
-
-function paise(value) {
-  if (typeof value !== 'number' || value < 0 || !Number.isSafeInteger(Math.round(value * 100))) return null;
-  const cents = Math.round(value * 100);
-  return cents / 100 === value ? cents : null;
-}
-
-function validChoice(options, choice) {
-  return options?.length ? Array.isArray(options) && options.includes(choice) : !choice;
-}
-
-// Use catalogue fields only. Never serialize the cart, notes or contact form.
-function orderDraft(cart, fee, discount) {
-  if (!cart.length) return {error:'Add an item to start an order.'};
-  const counts = new Map();
-  const lines = ['Hello MRCAS Bazaar, please confirm availability and the final amount.', ''];
-  const origin = URL.canParse(SITE_URL) ? new URL(SITE_URL) : null;
-  const money = amount => formatINR(amount / 100);
-  let subtotal = 0;
-  for (const item of cart) {
-    const {id, productId, name, qty, selectedSize, selectedColour, slug} = item;
-    const unit = paise(item.price);
-    if (!id || id !== productId || !name || !slug || item.readOnly || !unit ||
-        !Number.isInteger(qty) || qty < 1 || qty > 50) {
-      return {error:'Check unavailable items, quantities and prices before ordering.'};
-    }
-    const count = (counts.get(id) || 0) + qty;
-    if (count > stockLimit(item)) return {error:`Not enough stock for ${name}. Reduce the quantity or remove it.`};
-    counts.set(id, count);
-    if (!validChoice(item.sizes, selectedSize) || !validChoice(item.colours, selectedColour)) {
-      return {error:`Choose the available size and colour again for ${name}.`};
-    }
-    subtotal += unit * qty;
-    lines.push([name, selectedSize && 'Size: ' + selectedSize, selectedColour && 'Colour: ' + selectedColour]
-      .filter(Boolean).join(' · '), `${qty} × ${money(unit)} = ${money(unit * qty)}`);
-    if (origin?.protocol === 'https:' && !origin.username && !origin.password && !/^\.{1,2}$/.test(slug)) {
-      lines.push(origin.origin + '/product/' + encodeURIComponent(slug));
-    }
-    lines.push('');
-  }
-  const delivery = paise(fee);
-  const reduction = paise(discount);
-  if (!Number.isSafeInteger(subtotal) || reduction === null || reduction > subtotal) {
-    return {error:'Review the cart total and discount.'};
-  }
-  lines.push('Fulfilment: Delivery');
-  lines.push('Payment method: ' + paymentLabel, 'Subtotal: ' + money(subtotal));
-  if (reduction) lines.push('Discount: −' + money(reduction));
-  const feeLabel = delivery === null ? 'Awaiting confirmation' : money(delivery);
-  lines.push('Delivery fee: ' + feeLabel);
-  const total = subtotal - reduction + (delivery ?? 0);
-  if (!Number.isSafeInteger(total)) return {error:'Review the cart total.'};
-  const payable = delivery === null ? 'Awaiting delivery fee' : money(total);
-  lines.push('Total payable: ' + payable);
-  return {message:lines.join('\n'), subtotal:money(subtotal), feeLabel, payable, pendingFee:delivery === null};
-}
-
-// The cart has no persisted manual order. Only an authenticated server response
-// for a saved order may supply this prop in the future, never a cart estimate.
-function ManualUpi({order}) {
-  const ready = !PREVIEW && UPI_ID && UPI_QR_PATH && order?.id && order.method === 'manual_upi' &&
-    order.status === 'awaiting_payment' && order.payee === UPI_ID &&
-    Number.isSafeInteger(order.amountPaise) && order.amountPaise > 0;
-  return <section className="border-t border-sand pt-4 space-y-2 text-sm">
-    <h3 className="font-semibold text-base text-midnight">Manual UPI</h3>
-    {ready ? <>
-      <p>Order {order.id} · Amount due <strong>{formatINR(order.amountPaise / 100)}</strong></p>
-      <p>Check the college UPI ID before paying: <strong>{UPI_ID}</strong></p>
-      <img src={UPI_QR_PATH} alt="College UPI payment QR code" className="w-44 mx-auto" />
-    </> : <p>Payment is disabled. Wait for a saved order and a verified amount before paying.</p>}
-    <p>The college must verify payment manually. A screenshot does not confirm payment.</p>
-  </section>;
-}
-
 const deliveryFields = [
   ['name', 'Full name', 'name'],
   ['phone', 'Phone number', 'tel-national', '[6-9][0-9]{9}', 'Enter a 10-digit Indian mobile number starting with 6–9.'],
@@ -216,10 +142,9 @@ function DeliveryDetails({selected,user,dataMode,onAvailability}) {
   </form>;
 }
 
-function OrderPreview({cart,cartSubtotal,draft, demo, whatsappNumber,active}) {
-  const cleanWa=String(whatsappNumber||'').replace(/[^\d]/g,'');
-  const url = !demo && !PREVIEW && /^[1-9]\d{7,14}$/.test(cleanWa) && draft.message
-    ? buildWhatsAppUrl(cleanWa, draft.message) : '';
+function OrderPreview({cart,cartSubtotal,draft, demo, settings,active}) {
+  const request=useOrderRequest(draft.message);
+  const url = requestLink(settings,request,PREVIEW||demo);
   return <section className="min-w-0 rounded-2xl border border-sand bg-porcelain p-5 space-y-4 text-sm text-charcoal wrap-anywhere">
     <h2 className="text-xl font-semibold text-midnight">Order summary</h2>
     <p className="font-semibold">Delivery only</p>
@@ -244,7 +169,7 @@ function OrderPreview({cart,cartSubtotal,draft, demo, whatsappNumber,active}) {
         </div>
       </dl>
       {draft.pendingFee && <p>{active?'Check the delivery details for the final total.':'Delivery details will be announced soon'}</p>}
-      <Guide items={cart}/><Guide/>
+      <Guide items={cart} request={request}/><Guide/>
       <p>Opening WhatsApp does not place an order or deduct stock. Our team confirms availability before recording your COD order.</p>
     </>}
     {url && url.length <= 2000 ?
@@ -286,10 +211,10 @@ export default function CartCheckoutPage() {
   const discountAmount = appliedCoupon ? Number(appliedCoupon.discountAmount || 0) : 0;
 
   const draft = backendError || dataMode === 'offline' ? {error:'Refresh the catalogue to check stock and prices.'}
-    : selection.error ? {error:selection.error} : orderDraft(selected, deliveryFee, discountAmount);
+    : selection.error ? {error:selection.error} : orderDraft(selected, deliveryFee, discountAmount, SITE_URL);
   const [active,setActive]=useState(false);
   const preview = <OrderPreview active={active&&!draft.error} cart={selected} cartSubtotal={cartSubtotal} draft={draft} demo={demo}
-    whatsappNumber={settings?.whatsappOrderingEnabled===true?(settings.whatsappNumber||WHATSAPP_NUMBER):''} />;
+    settings={settings} />;
 
   const handleApplyCoupon = async () => {
     if (!couponInput.trim()) return;

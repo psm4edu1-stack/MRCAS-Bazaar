@@ -33,7 +33,7 @@ describe('Phase 0 Backend Health & Security Foundation', () => {
 describe('Production startup guard', () => {
   const flags = {
     MARKET_POSTGRES:'true', ALLOW_DEMO_MODE:'false', DISABLE_PURCHASES:'true',
-    DISABLE_SUBMISSIONS:'true', RAZORPAY_TEST_ENABLED:'false',
+    DISABLE_SUBMISSIONS:'true',
     RESET_TEST_ENABLED:'false', PRIVATE_PHOTOS_ENABLED:'false',
   };
   const origin = 'https://shop.example.invalid';

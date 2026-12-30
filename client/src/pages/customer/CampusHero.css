@@ -157,12 +157,6 @@ main.bazaar #home.hero .inset-photo {
   border:clamp(5px,.65vw,9px) solid white;border-radius:12px;
 }
 main.bazaar #home.hero .playback {bottom:auto;right:3%}
-@media(min-width:981px){
-  :root main.bazaar #home.hero {padding:12px 0 86px}
-  main.bazaar #home.hero .hero-copy h1 {font-size:min(2.05vw,28px);text-wrap:nowrap}
-  main.bazaar #home.hero .hero-actions {margin:0;height:48px}
-}
-
 /* Keep the paired slides proportional independently of the copy and controls. */
 main.bazaar #home.hero .playback {background:white;color:#651831}
 main.bazaar #home.hero .hero-copy {text-shadow:0 2px 4px #170606,0 0 12px #180202}
@@ -171,9 +165,15 @@ main.bazaar #home.hero .hero-copy h2 {font-size:clamp(17px,1.55vw,23px);font-wei
 main.bazaar #home.hero .hero-copy p {font-size:clamp(13px,1.12vw,16px);margin:0}
 @media(min-width:981px){
   .campaign-brand .navbar-row {min-height:82px}
-  main.bazaar #home.hero .hero-showcase {width:min(100%,clamp(455px,38.4vw,590px))}
-  main.bazaar #home.hero .hero-copy h1 {font-size:min(2.06vw,30px)}
-  main.bazaar #home.hero .hero-right {gap:4px}
+  :root main.bazaar #home.hero {padding:14px 0 24px;align-items:center}
+  main.bazaar #home.hero .hero-inner {width:min(1200px,90%);grid-template-columns:56% 44%;margin-inline:auto}
+  main.bazaar #home.hero .hero-right {width:100%;gap:8px;min-width:0}
+  main.bazaar #home.hero .hero-showcase {width:min(100%,37.5vw);height:auto;flex:none;margin-bottom:max(0px,44px - 3.15vw)}
+  main.bazaar #home.hero .playback {top:87.3%;right:6%}
+  main.bazaar #home.hero .hero-copy h1 {font-size:min(1.46vw,22px);letter-spacing:-.012em;text-wrap:nowrap}
+  main.bazaar #home.hero .hero-copy p {font-size:13px;line-height:1.25;margin:3px 0 0}
+  main.bazaar #home.hero .hero-actions.actions {position:static;height:48px;width:100%;margin:0}
+  main.bazaar #home.hero .scroll-about {bottom:12px;left:50%;transform:translateX(-50%)}
 }
 @media(max-width:767px){
   .navbar-row > div:first-child {flex:1}
