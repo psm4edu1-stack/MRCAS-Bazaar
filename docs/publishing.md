@@ -7,7 +7,7 @@ Use the same staging project that serves the catalogue on port 5050. The local d
 1. Confirm the project reference in server/.env.staging.local against the staging dashboard. Keep this file unchanged. In the dashboard API Keys area, copy a backend secret key from that project. Create the Git-ignored file `server/.env.staging-admin.local` with just one line. Fill the value after the equals sign with the key beginning with `sb_secret_`. Never paste it in chat or Vite settings.
 
    ```dotenv
-   SUPABASE_SERVICE_ROLE_KEY=
+   SUPABASE_SECRET_KEY=
    ```
 
 2. Sign in with an existing active staging administrator who has the cdft_admin or super_admin role. If none exists, the project owner can create a confirmed user in Supabase Authentication and insert a matching row in public.admin_users using Table Editor. Use the exact Auth user UUID for id, that person's full_name and email, department CDFT, role cdft_admin and is_active true for a catalogue editor. Use an authorized account only. Do not overwrite existing users, enable demo login or change RLS.

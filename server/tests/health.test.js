@@ -1,3 +1,4 @@
+import {rootCertificates} from 'node:tls';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
@@ -39,7 +40,8 @@ describe('Production startup guard', () => {
   const config = {
     ...flags, NODE_ENV:'production', PORT:'5000', CORS_ORIGIN:origin,
     SUPABASE_URL:'https://catalogue.example.invalid',
-    SUPABASE_ANON_KEY:'fixture-anon', SUPABASE_SERVICE_ROLE_KEY:'fixture-private',
+    SUPABASE_PUBLISHABLE_KEY:'sb_publishable_'+'p'.repeat(24), SUPABASE_SECRET_KEY:'sb_secret_'+'s'.repeat(24),
+    COD_CHECKOUT_ENABLED:'false', MARKET_CA_PEM:rootCertificates[0],
     MARKET_DATABASE_URL:'malformed-fixture-private',
   };
 
@@ -47,15 +49,16 @@ describe('Production startup guard', () => {
     const entry=fileURLToPath(new URL('../src/config/env.js',import.meta.url));
     const ref='abcdefghijklmnopqrst';
     const user='shop_runtime.'+ref;
-    const run=(login=user,port=5432,name='postgres',password='fixture-private%40')=>{
+    const run=(login=user,port=5432,name='postgres',password='fixture-private%40',ca=rootCertificates[0])=>{
       const url='postgresql://'+login+':'+password+'@aws-0-ap-south-1.pooler.supabase.com:'+port+'/'+name;
       const result=spawnSync(process.execPath,[entry],{encoding:'utf8',timeout:5000,env:{
-        ...config,SUPABASE_URL:'https://'+ref+'.supabase.co',MARKET_DATABASE_URL:url,
+        ...config,MARKET_CA_PEM:ca,SUPABASE_URL:'https://'+ref+'.supabase.co',MARKET_DATABASE_URL:url,
       }});
       expect(result.stdout+result.stderr).not.toContain('fixture-private');
       return result.status;
     };
     expect(run()).toBe(0);
+    expect(run(user,5432,'postgres','fixture','invalid')).toBe(1);
     for(const args of [[user,6543],[user,5432,'other'],['shop_runtime'],['postgres.'+ref],
       ['%70ostgres.'+ref],['shop_runtime.'+'x'.repeat(20)],[user,5432,'postgres','fixture-private%ZZ']]){
       expect(run(...args)).toBe(1);
@@ -66,7 +69,8 @@ describe('Production startup guard', () => {
     const main = fileURLToPath(new URL('../src/server.js', import.meta.url));
     const cases = Object.entries(flags).map(([key,value]) =>
       [{[key]:value === 'true' ? 'false' : 'true'}, key]);
-    cases.push([{},'MARKET_DATABASE_URL'], [{MARKET_DATABASE_URL:''},'MARKET_DATABASE_URL'],
+    cases.push([{COD_CHECKOUT_ENABLED:'true'},'COD'],[{ALLOW_COD_CANCELLATION:'true'},'COD'],
+      [{PAYMENT_MODE:'gateway'},'COD'],[{SUPABASE_SECRET_KEY:''},'Supabase'],[{},'MARKET_DATABASE_URL'], [{MARKET_DATABASE_URL:''},'MARKET_DATABASE_URL'],
       [{MARKET_POSTGRES:''},'MARKET_POSTGRES'], [{PORT:''},'PORT'],
       [{PORT:'65536'},'PORT'], [{CORS_ORIGIN:'*'},'origin'], [{CORS_ORIGIN:'http://localhost'},'origin'],
       [{SUPABASE_URL:'fixture-private'},'Supabase']);

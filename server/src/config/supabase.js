@@ -1,29 +1,31 @@
+import {apiTransport} from './apiKeys.js';
 import { createClient } from '@supabase/supabase-js';
 import { env } from './env.js';
 
-const clientOptions = {
+const clientOptions = key=>({
+  global:{fetch:apiTransport(key)},
   auth: {
     persistSession: false,
     autoRefreshToken: false,
     detectSessionInUrl: false,
   },
-};
+});
 
 /**
  * Service-role Supabase client — strictly backend-only.
  * Only invoked after Express verifies caller identity/RBAC or for controlled server-side workflows.
  */
 export const supabaseAdmin = env.isSupabaseConfigured
-  ? createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, clientOptions)
+  ? createClient(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY, clientOptions(env.SUPABASE_SECRET_KEY))
   : null;
 
 // Never share a refresh lock or signed-in SDK state across administrators.
 export function isolatedAdminAuth() {
-  return createClient(env.SUPABASE_URL,env.SUPABASE_ANON_KEY,clientOptions).auth;
+  return createClient(env.SUPABASE_URL,env.SUPABASE_PUBLISHABLE_KEY,clientOptions(env.SUPABASE_PUBLISHABLE_KEY)).auth;
 }
 
 export const supabasePublic = env.isSupabaseConfigured
-  ? createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, clientOptions)
+  ? createClient(env.SUPABASE_URL, env.SUPABASE_PUBLISHABLE_KEY, clientOptions(env.SUPABASE_PUBLISHABLE_KEY))
   : null;
 
 /**

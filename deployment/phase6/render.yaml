@@ -2,6 +2,8 @@ services:
   - type: web
     name: mrcas-bazaar-api
     runtime: node
+    region: singapore
+    plan: free
     branch: integration/phase6-combined
     rootDir: server
     autoDeployTrigger: "off"
@@ -21,6 +23,8 @@ services:
         value: "true"
       - key: DISABLE_SUBMISSIONS
         value: "true"
+      - key: PAYMENT_MODE
+        value: "cod"
       - key: COD_CHECKOUT_ENABLED
         value: "false"
       - key: RAZORPAY_TEST_ENABLED
@@ -35,9 +39,9 @@ services:
         sync: false
       - key: SUPABASE_URL
         sync: false
-      - key: SUPABASE_ANON_KEY
+      - key: SUPABASE_PUBLISHABLE_KEY
         sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY
+      - key: SUPABASE_SECRET_KEY
         sync: false
       - key: CORS_ORIGIN
         sync: false

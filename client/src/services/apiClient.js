@@ -1,10 +1,6 @@
 import { API_URL, PREVIEW } from '../config/constants';
-import { supabase } from './supabaseClient';
 
-/**
- * Normalizes API requests to the Express backend and automatically attaches
- * the active admin Supabase JWT when available.
- */
+// Customer authentication uses the same-origin HTTP-only session cookie.
 export async function apiRequest(path, options = {}) {
   if (PREVIEW && (path !== '/storefront' || (options.method || 'GET') !== 'GET')) {
     throw new Error('This catalogue preview is read-only.');
@@ -13,15 +9,6 @@ export async function apiRequest(path, options = {}) {
 
   if (!(options.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
-  }
-
-  if (!PREVIEW && supabase && !path.startsWith('/customer/')) {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (session?.access_token) {
-      headers.set('Authorization', `Bearer ${session.access_token}`);
-    }
   }
 
   if (path.startsWith('/customer/')) headers.set('X-MRCAS','shop');

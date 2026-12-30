@@ -10,14 +10,15 @@ export function stagingAdminConfig() {
   } catch {
     throw Error('Staging admin needs server/.env.staging.local and server/.env.staging-admin.local. See docs/publishing.md.');
   }
-  const { SUPABASE_URL, SUPABASE_ANON_KEY } = project;
-  const key = secret.SUPABASE_SERVICE_ROLE_KEY;
+  const { SUPABASE_URL } = project;
+  const publishable=project.SUPABASE_PUBLISHABLE_KEY||project.SUPABASE_ANON_KEY;
+  const key = secret.SUPABASE_SECRET_KEY||secret.SUPABASE_SERVICE_ROLE_KEY;
   if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(SUPABASE_URL) ||
-      !/^sb_publishable_[\w-]+$/.test(SUPABASE_ANON_KEY) ||
+      !/^sb_publishable_[\w-]+$/.test(publishable) || Object.keys(project).length!==2 ||
       !/^sb_secret_[\w-]+$/.test(key) || Object.keys(secret).length !== 1) {
     throw Error('Use the staging project URL and publishable key, with only its sb_secret_ key in the separate admin file.');
   }
-  return { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY:key,
+  return { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY:publishable, SUPABASE_SECRET_KEY:key,
     PORT:5051, NODE_ENV:'development', ALLOW_DEMO_MODE:'false',
     CORS_ORIGIN:'http://localhost:5175,http://127.0.0.1:5175' };
 }

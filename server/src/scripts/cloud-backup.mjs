@@ -42,7 +42,7 @@ await attempt('auth',async()=>{
  if(users.length<100)break;
  }save('identities.json',ids);return ids.length});
 await attempt('settings',async()=>{
- const r=await fetch(env.SUPABASE_URL+'/auth/v1/settings',{headers:{apikey:env.SUPABASE_ANON_KEY}});assert(r.ok);save('settings.json',await r.json());return 'public only'});
+ const r=await fetch(env.SUPABASE_URL+'/auth/v1/settings',{headers:{apikey:env.SUPABASE_PUBLISHABLE_KEY}});assert(r.ok);save('settings.json',await r.json());return 'public only'});
 await attempt('objects',async()=>{
  const buckets=await get(db.storage.listBuckets());save('buckets.json',buckets);
  const files=[];

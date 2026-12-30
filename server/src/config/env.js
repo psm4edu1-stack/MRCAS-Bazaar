@@ -1,3 +1,5 @@
+import {X509Certificate} from 'node:crypto';
+import {resolveKeys} from './apiKeys.js';
 import { fileURLToPath } from 'node:url';
 import { stagingAdminConfig } from './stagingAdmin.js';
 import dotenv from 'dotenv';
@@ -31,6 +33,8 @@ const envSchema = z.object({
     .string()
     .default('http://localhost:5173,http://localhost:5174,http://127.0.0.1:5173,http://127.0.0.1:5174'),
   SUPABASE_URL: z.string().optional().default(''),
+  SUPABASE_PUBLISHABLE_KEY:z.string().optional(),
+  SUPABASE_SECRET_KEY:z.string().optional(),
   SUPABASE_ANON_KEY: z.string().optional().default(''),
   SUPABASE_SERVICE_ROLE_KEY: z.string().optional().default(''),
   PAYMENT_MODE: z.enum(['cod', 'upi_manual', 'gateway']).default('cod'),
@@ -61,10 +65,15 @@ const isPlaceholder = (val) =>
   val.includes('your-project-id') ||
   val.includes('your-supabase-');
 
-const isSupabaseConfigured =
-  !isPlaceholder(raw.SUPABASE_URL) &&
-  !isPlaceholder(raw.SUPABASE_ANON_KEY) &&
-  !isPlaceholder(raw.SUPABASE_SERVICE_ROLE_KEY);
+const configured=[raw.SUPABASE_PUBLISHABLE_KEY,raw.SUPABASE_SECRET_KEY,
+  raw.SUPABASE_ANON_KEY,raw.SUPABASE_SERVICE_ROLE_KEY].some(v=>v&&!isPlaceholder(v));
+if(configured){
+  try{Object.assign(raw,resolveKeys(raw))}
+  catch{blocked('Invalid or ambiguous Supabase API key configuration.')}
+}
+delete raw.SUPABASE_ANON_KEY;
+delete raw.SUPABASE_SERVICE_ROLE_KEY;
+const isSupabaseConfigured=configured && !isPlaceholder(raw.SUPABASE_URL);
 
 const isProduction = raw.NODE_ENV === 'production';
 const corsOrigins = [...raw.CORS_ORIGIN.split(','), ...(process.env.RENDER_EXTERNAL_URL ? [process.env.RENDER_EXTERNAL_URL] : [])]
@@ -89,8 +98,9 @@ if (isProduction) {
   }
   if (!/^\d+$/.test(process.env.PORT || '')) blocked('Invalid PORT.');
   if (!process.env.CORS_ORIGIN || !corsOrigins.every(secureOrigin)) blocked('Invalid HTTPS origin list.');
-  if (!secureOrigin(raw.SUPABASE_URL) || raw.SUPABASE_ANON_KEY === raw.SUPABASE_SERVICE_ROLE_KEY ||
-      /\s/.test(raw.SUPABASE_ANON_KEY + raw.SUPABASE_SERVICE_ROLE_KEY)) blocked('Invalid Supabase settings.');
+  if (!secureOrigin(raw.SUPABASE_URL)) blocked('Invalid Supabase settings.');
+  if (raw.PAYMENT_MODE!=='cod' || process.env.COD_CHECKOUT_ENABLED!=='false' ||
+      process.env.ALLOW_COD_CANCELLATION!==undefined) blocked('Invalid COD release settings.');
 
   // Validate before importing postgres.js so malformed URLs never reach error logs.
   const connection = process.env.MARKET_DATABASE_URL;
@@ -100,6 +110,10 @@ if (isProduction) {
       !db.password || !/^\/[^/]+$/.test(db.pathname) || db.port === '0') blocked('Invalid MARKET_DATABASE_URL.');
   if (/\.pooler\.supabase\.com\.?$/i.test(db.hostname)) {
     // A shared session pooler routes by login suffix. The backup role is never an API account.
+    try{
+      const pem=process.env.MARKET_CA_PEM?.replace(/\\n/g,'\n');
+      if(!pem || pem.includes('PRIVATE KEY') || !new X509Certificate(pem).ca)throw Error();
+    }catch{blocked('Invalid MARKET_CA_PEM.')}
     const project = /^https:\/\/([a-z0-9]{20})\.supabase\.co$/.exec(raw.SUPABASE_URL)?.[1];
     let login;
     try {
@@ -118,7 +132,7 @@ if (isProduction) {
 }
 const allowDemo = raw.NODE_ENV === 'test' || (
   !isProduction && raw.ALLOW_DEMO_MODE === 'true' &&
-  [raw.SUPABASE_URL, raw.SUPABASE_ANON_KEY, raw.SUPABASE_SERVICE_ROLE_KEY].every(isPlaceholder)
+  !configured && isPlaceholder(raw.SUPABASE_URL)
 );
 
 // Production must be Supabase-backed. Demo store/auth cannot be used there.

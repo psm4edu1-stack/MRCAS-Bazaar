@@ -20,7 +20,7 @@ it('pins production builds to the API proxy without changing local modes',()=>{
   expect(check({VITE_API_URL:'/api/v1',VITE_CUSTOMER_URL:'https://shop.example.invalid',VITE_RAZORPAY_TEST:'false'})).not.toThrow();
   for(const env of [{VITE_API_URL:'https://other.example.invalid'}, {VITE_RAZORPAY_TEST:'true'},
     {VITE_CUSTOMER_URL:'http://localhost:5173'}, {VITE_SITE_URL:'https://user:synthetic@example.invalid'},
-    {VITE_UNKNOWN:'synthetic'}, {VITE_SUPABASE_ANON_KEY:'sb_secret_synthetic'}]){
+    {VITE_SUPABASE_SECRET_KEY:'synthetic'}, {VITE_SUPABASE_PUBLISHABLE_KEY:'synthetic'}, {VITE_UNKNOWN:'synthetic'}, {VITE_SUPABASE_ANON_KEY:'sb_secret_synthetic'}]){
     expect(check(env)).toThrow();
   }
 });

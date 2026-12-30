@@ -10,7 +10,7 @@ Use the standalone preview on Node 24. It serves one catalogue page and GET /api
 
 ```dotenv
 SUPABASE_URL=
-SUPABASE_ANON_KEY=
+SUPABASE_PUBLISHABLE_KEY=
 ```
 
 4. From the repo root run `npm.cmd --prefix server run staging`. On a fresh checkout first install dependencies with `npm.cmd --prefix server ci`. Visit http://127.0.0.1:5050 and refresh to reload. Stop with Ctrl+C. A successful empty list means no rows visible to anon. A 503 means check the project, key, grants, schema and Data API. Never fix a 503 by adding a privileged key.
@@ -30,7 +30,7 @@ SUPABASE_ANON_KEY=
 | Standalone preview | Only the two server fields above. No client or admin env file. |
 | Normal customer client | VITE_API_URL defaults to /api/v1. See [interactive demo](marketplace.md) for proxy selection and account storage. |
 | Normal admin | VITE_API_URL and VITE_CUSTOMER_URL default to the local API and http://localhost:5173. No direct Supabase client. |
-| Full API, separate environment | SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY in server/.env only. Set NODE_ENV=production and MARKET_DATA_DIR to a private persistent directory for production. Optional PORT, CORS_ORIGIN, PRODUCT_IMAGE_MB and PAYMENT_MODE. PAYMENT_MODE does not disable orders. ALLOW_DEMO_MODE=true and DEMO_AUTH_SECRET are local demo settings only. INITIAL_SUPER_ADMIN_EMAIL, INITIAL_SUPER_ADMIN_PASSWORD and optional INITIAL_SUPER_ADMIN_NAME belong to the separate bootstrap command. |
+| Full API, separate environment | SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY in server/.env only. Set NODE_ENV=production and MARKET_DATA_DIR to a private persistent directory for production. Optional PORT, CORS_ORIGIN, PRODUCT_IMAGE_MB and PAYMENT_MODE. PAYMENT_MODE does not disable orders. ALLOW_DEMO_MODE=true and DEMO_AUTH_SECRET are local demo settings only. INITIAL_SUPER_ADMIN_EMAIL, INITIAL_SUPER_ADMIN_PASSWORD and optional INITIAL_SUPER_ADMIN_NAME belong to the separate bootstrap command. |
 
 Never put private keys in VITE_* or a frontend directory. The Vite guard rejects known private names and key formats. Production and incomplete full-server setups fail closed. Tests ignore real project configuration. Admin login uses signInWithPassword, an active admin_users record keyed by auth.users.id, JWT validation and role checks. The standalone preview has no customer authentication. See [marketplace](marketplace.md) for the separate customer identity store and session protections.
 

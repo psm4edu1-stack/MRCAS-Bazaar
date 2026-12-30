@@ -24,15 +24,18 @@ test('Render uses the reviewed non-automatic service with a guarded start comman
 
 test('all production safety flags match the backend startup guard', () => {
   const vars = Object.fromEntries(entries.map(([,name,kind,value])=>[name,kind==='sync'?null:JSON.parse(value)]));
-  assert.equal(entries.length,16);
-  assert.equal(Object.keys(vars).length,16);
+  assert.equal(entries.length,17);
+  assert.equal(Object.keys(vars).length,17);
   assert.equal(vars.NODE_ENV,'production');
+  assert.equal(vars.PAYMENT_MODE,'cod');
+  assert.equal(vars.COD_CHECKOUT_ENABLED,'false');
+  assert.equal(vars.ALLOW_COD_CANCELLATION,undefined);
   const guard = read('../../server/src/config/env.js').split('const required = {')[1].split('};')[0];
   const switches = [...guard.matchAll(/(\w+): '(true|false)'/g)];
   assert.equal(switches.length,7);
   for (const [,name,value] of switches) assert.equal(vars[name],value);
   for (const name of ['CORS_ORIGIN','MARKET_DATABASE_URL','MARKET_CA_PEM','SUPABASE_URL',
-    'SUPABASE_ANON_KEY','SUPABASE_SERVICE_ROLE_KEY']) {
+    'SUPABASE_PUBLISHABLE_KEY','SUPABASE_SECRET_KEY']) {
     assert.equal(vars[name],null);
     assert.ok(spec.includes('key: '+name+'\n        sync: false\n'));
   }

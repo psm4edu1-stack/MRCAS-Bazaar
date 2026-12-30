@@ -1,3 +1,4 @@
+import {apiKey,apiTransport} from '../config/apiKeys.js';
 import { provisionSuperAdmin } from './provisionSuperAdmin.js';
 /**
  * Secure Initial Super Admin Bootstrap CLI Script.
@@ -13,15 +14,16 @@ dotenv.config();
 
 const {
   SUPABASE_URL,
-  SUPABASE_SERVICE_ROLE_KEY,
+  SUPABASE_SECRET_KEY, SUPABASE_SERVICE_ROLE_KEY,
   INITIAL_SUPER_ADMIN_NAME = 'CS Department Super Admin',
   INITIAL_SUPER_ADMIN_EMAIL,
   INITIAL_SUPER_ADMIN_PASSWORD,
 } = process.env;
 
 async function bootstrapSuperAdmin() {
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
-    console.error('Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in server/.env');
+  const key=apiKey(SUPABASE_SECRET_KEY||SUPABASE_SERVICE_ROLE_KEY,'service_role',!SUPABASE_SECRET_KEY);
+  if (!SUPABASE_URL || !key) {
+    console.error('Missing SUPABASE_URL or SUPABASE_SECRET_KEY in server/.env');
     process.exit(1);
   }
 
@@ -32,7 +34,8 @@ async function bootstrapSuperAdmin() {
     process.exit(1);
   }
 
-  const supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+  const supabaseAdmin = createClient(SUPABASE_URL, key, {
+    global:{fetch:apiTransport(key)},
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
