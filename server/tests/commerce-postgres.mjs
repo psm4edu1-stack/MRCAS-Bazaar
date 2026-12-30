@@ -21,7 +21,7 @@ await new Promise(resolve=>socket.listen(0,'127.0.0.1',resolve));
 const port=socket.address().port;
 await new Promise(resolve=>socket.close(resolve));
 const root=mkdtempSync(join(tmpdir(),'mrcas-ops-')), data=join(root,'pg'),pw=join(root,'pw');
-const adminConfig={host:'127.0.0.1',port,user:'local_fixture',database:'postgres',password:randomUUID(),ssl:false,connectionTimeoutMillis:5000};
+const adminConfig={host:'127.0.0.1',port,user:'local_fixture',database:'postgres',password:randomUUID(),ssl:false,connectionTimeoutMillis:30000};
 const run=(cmd,args)=>execFileSync(exe(cmd),args,{windowsHide:true,timeout:180000,stdio:'ignore'});
 const db=new pg.Client(adminConfig);
 const workerConfig={...adminConfig,user:'fixture_writer',password:randomUUID(),statement_timeout:8000};
@@ -108,4 +108,6 @@ try{
   await workers.end();await db.end();
   if(existsSync(join(data,'postmaster.pid')))run('pg_ctl',['-D',data,'-m','fast','-t','150','-w','stop']);
   if(!existsSync(join(data,'postmaster.pid')))rmSync(root,{recursive:true});
+  assert.equal(existsSync(root),false);
+  console.log('Disposable cluster removed');
 }

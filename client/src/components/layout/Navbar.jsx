@@ -1,3 +1,4 @@
+import Announcement from './Announcement';
 ﻿import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Heart, Menu, Search, ShoppingBag, User, X } from 'lucide-react';
@@ -70,6 +71,7 @@ export default function Navbar({ activePath, headerRef }) {
       ref={headerRef}
       className={`campaign-brand text-midnight sticky top-0 z-40 bg-porcelain border-b border-soft-sand ${drawerOpen ? 'z-50' : ''}`}
     >
+      <div className="bazaar"><Announcement /></div>
       <div className="navbar-row max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 flex flex-wrap md:flex-nowrap items-center justify-between gap-x-3 xl:gap-x-6">
         <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
           <button
@@ -118,7 +120,7 @@ export default function Navbar({ activePath, headerRef }) {
             title="Wishlist"
           >
             <Heart className="h-[20px] w-[20px]" strokeWidth={1.75} />
-            <span className="absolute -top-0.5 -right-1 inline-flex items-center justify-center min-w-[19px] h-[19px] px-1 rounded-full bg-[#532b40] text-white text-[10px] font-bold leading-none tabular-nums border-2 border-white shadow-sm pointer-events-none">
+            <span className="absolute -top-1 left-1/2 -translate-x-1/2 inline-flex items-center justify-center min-w-[19px] h-[19px] px-1 rounded-full bg-[#532b40] text-white text-[10px] font-bold leading-none tabular-nums border-2 border-white shadow-sm pointer-events-none">
               {wishlistCount}
             </span>
           </Link>
@@ -130,7 +132,7 @@ export default function Navbar({ activePath, headerRef }) {
             title="Shopping cart"
           >
             <ShoppingBag className="h-[20px] w-[20px]" strokeWidth={1.75} />
-            <span className="absolute -top-0.5 -right-1 inline-flex items-center justify-center min-w-[19px] h-[19px] px-1 rounded-full bg-[#532b40] text-white text-[10px] font-bold leading-none tabular-nums border-2 border-white shadow-sm pointer-events-none">
+            <span className="absolute -top-1 left-1/2 -translate-x-1/2 inline-flex items-center justify-center min-w-[19px] h-[19px] px-1 rounded-full bg-[#532b40] text-white text-[10px] font-bold leading-none tabular-nums border-2 border-white shadow-sm pointer-events-none">
               {cartCount}
             </span>
           </Link>

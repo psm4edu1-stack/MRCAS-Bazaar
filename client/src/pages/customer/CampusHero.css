@@ -126,3 +126,39 @@
   margin:0;
 }
 .bazaar .hero-copy p { margin:4px 0 0; font-size:0.95rem }
+
+.bazaar .hero-copy h2 {font-size:1.15rem;margin:4px 0;line-height:1.25}
+.bazaar .hero-copy p {margin:0;line-height:1.35}
+.bazaar .hero-showcase {margin-bottom:16px}
+.bazaar .playback {top:calc(87.18% + 6px);right:3%}
+@media(min-width:981px){
+  .bazaar #home.hero {padding:12px 0 86px}
+  .bazaar .hero-right {width:100%;gap:12px}
+  .bazaar .hero-showcase {width:min(100%,max(300px,calc((var(--hero-height) - 250px)*1.51)))}
+  .bazaar .hero-copy h1 {font-size:min(2.05vw,28px);white-space:nowrap}
+  .bazaar .hero-actions.actions {position:absolute;bottom:19px;left:0;width:100%}
+  .bazaar .scroll-about {left:40px;bottom:21px}
+}
+@media(max-width:980px){
+  .bazaar .hero-showcase {margin-bottom:32px}
+  .bazaar .hero-right {min-width:min(100%,280px)}
+  .bazaar .hero-copy h1 {font-size:1.35rem}
+}
+
+/* The shared demo stylesheet uses adjacent frames. Restore the customer composition. */
+main.bazaar #home.hero .hero-showcase {
+  display:block;aspect-ratio:590/390;min-width:0;
+  width:min(100%,max(280px,calc((var(--hero-height) - 250px)*1.51)));
+}
+main.bazaar #home.hero .photo-frame {position:absolute;box-shadow:0 14px 32px #43233624}
+main.bazaar #home.hero .arch {top:0;right:0;width:79.661%;height:87.1795%;border-bottom-left-radius:10px}
+main.bazaar #home.hero .inset-photo {
+  bottom:0;left:0;width:45.7627%;height:44.8718%;
+  border:clamp(5px,.65vw,9px) solid white;border-radius:12px;
+}
+main.bazaar #home.hero .playback {bottom:auto;right:3%}
+@media(min-width:981px){
+  :root main.bazaar #home.hero {padding:12px 0 86px}
+  main.bazaar #home.hero .hero-copy h1 {font-size:min(2.05vw,28px);text-wrap:nowrap}
+  main.bazaar #home.hero .hero-actions {margin:0;height:48px}
+}

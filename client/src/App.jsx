@@ -12,7 +12,7 @@ import MobileBottomNav from './components/layout/MobileBottomNav';
 
 // Customer pages (strictly separated from Admin Portal)
 import MakersPage from './pages/customer/MakersPage';
-import HomePage,{Header} from './pages/customer/HomePage';
+import HomePage from './pages/customer/HomePage';
 import ProductDetailPage from './pages/customer/ProductDetailPage';
 import AuthPage, { Private } from './pages/customer/AuthPage';
 import PasswordRecoveryPage from './pages/customer/PasswordRecoveryPage';
@@ -29,9 +29,9 @@ function CustomerLayout() {
   const isBazaarHome = ['/','/shop','/services','/about'].includes(pathname) || Boolean(matchPath('/shop/:categorySlug', pathname));
   const preserveBackground = pathname === '/' || matchPath('/contact', pathname);
   return (
-    <div className={isBazaarHome ? 'bazaar min-h-screen flex flex-col overflow-x-clip' : 'min-h-screen flex flex-col bg-porcelain text-midnight overflow-x-clip'}>
+    <div className={isBazaarHome ? 'min-h-screen flex flex-col overflow-x-clip' : 'min-h-screen flex flex-col bg-porcelain text-midnight overflow-x-clip'}>
       <Navbar activePath={activePath} headerRef={headerRef} />
-      <main id="main" className={isBazaarHome ? 'flex-1' : (matchPath('/product/:slug', pathname) || pathname === '/wishlist') ? 'bazaar flex-1' : preserveBackground ? 'flex-1' : 'flex-1 internal-page'}>
+      <main id="main" className={isBazaarHome ? 'bazaar flex-1' : (matchPath('/product/:slug', pathname) || pathname === '/wishlist') ? 'bazaar flex-1' : preserveBackground ? 'flex-1' : 'flex-1 internal-page'}>
         <Outlet />
       </main>
       <Assistant/>
