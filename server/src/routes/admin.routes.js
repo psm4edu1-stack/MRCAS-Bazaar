@@ -15,7 +15,7 @@ import { env } from '../config/env.js';
 import { ALL_ADMIN_ROLES, PERMISSIONS, ROLE_META } from '../config/roles.js';
 import { authenticateAdmin } from '../middleware/authenticate.js';
 import { requireRole } from '../middleware/authorize.js';
-import { blockPurchases, blockSubmissions, isPurchasesDisabled } from '../middleware/previewGuard.js';
+import { blockPurchases, blockSubmissions, isPurchasesDisabled, isSubmissionsDisabled } from '../middleware/previewGuard.js';
 import { validate } from '../middleware/validate.js';
 import {
   bannerCreateSchema,
@@ -348,9 +348,10 @@ router.delete('/offers/:id', requireRole(...PERMISSIONS.MANAGE_OFFERS), (req, re
 router.get('/orders', requireRole(...PERMISSIONS.VIEW_ORDERS), handler(async(req, res) => {
   res.set('Cache-Control','private, no-store');
   if(pool){
-    const restricted=isPurchasesDisabled();
+    const restricted=isPurchasesDisabled()||isSubmissionsDisabled();
     const orders=await adminOrders(pool,req.admin.role,null,restricted);
-    return res.json({success:true,orders});
+    return res.json({success:true,orders,whatsappEnabled:!restricted&&Boolean(env.whatsappNumber),
+      cancellationEnabled:!restricted&&process.env.ALLOW_COD_CANCELLATION==='true'});
   }
   const store = getDemoStore();
   res.json({ success: true, orders: store.orders });
@@ -358,6 +359,7 @@ router.get('/orders', requireRole(...PERMISSIONS.VIEW_ORDERS), handler(async(req
 
 router.post('/orders/whatsapp',blockPurchases,blockSubmissions,requireRole(...PERMISSIONS.UPDATE_ORDER_FULFILMENT),
   handler(async(req,res)=>{
+    if(!env.whatsappNumber)return res.status(503).json({message:'WhatsApp ordering is unavailable.'});
     if(pool){
       const result=await recordWhatsAppOrder(pool,req.admin,req.body);
       return res.status(result.reused?200:201).set('Cache-Control','private, no-store').json(result);
@@ -509,7 +511,7 @@ router.get(
   '/orders/export/csv',
   requireRole(...PERMISSIONS.EXPORT_FINANCIAL_CSV),
   handler(async(req,res)=>{
-    const store=pool?{orders:await adminOrders(pool,req.admin.role,null,isPurchasesDisabled())}:getDemoStore();
+    const store=pool?{orders:await adminOrders(pool,req.admin.role,null,isPurchasesDisabled()||isSubmissionsDisabled())}:getDemoStore();
     const header = [
       'Order Number',
       'Date',
@@ -647,7 +649,7 @@ router.get('/bookings', requireRole(...PERMISSIONS.MANAGE_BOOKINGS), handler(asy
 router.patch('/bookings/:id', blockSubmissions, requireRole(...PERMISSIONS.MANAGE_BOOKINGS), validate(bookingUpdateSchema), handler(async (req,res) => {
   const store = await stylingStore();
   if(pool){
-    const booking=await appointment(req.params.id,null,req.body);
+    const booking=await appointment(req.params.id,null,req.body,false,pool,req.admin.id);
     return res.json({success:true,booking});
   }
   const sql=market().prepare('SELECT data FROM appointments WHERE id=?').get(req.params.id);

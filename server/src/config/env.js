@@ -143,7 +143,7 @@ export const env = {
   dataMode,
   authMode,
   corsOrigins: corsOrigins.filter(Boolean),
-  whatsappNumber: /^[1-9]\d{7,14}$/.test(String(raw.WHATSAPP_NUMBER || '').trim().replace(/^\+/, '')) ? String(raw.WHATSAPP_NUMBER || '').trim().replace(/^\+/, '') : '',
+  whatsappNumber: process.env.WHATSAPP_ORDERING_APPROVED==='true' && /^[1-9]\d{7,14}$/.test(String(raw.WHATSAPP_NUMBER || '').trim().replace(/^\+/, '')) ? String(raw.WHATSAPP_NUMBER || '').trim().replace(/^\+/, '') : '',
 };
 
 if (isSupabaseConfigured) {

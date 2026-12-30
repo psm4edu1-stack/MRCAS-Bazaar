@@ -1,3 +1,4 @@
+import {Assistant,CartSelectionProvider} from './pages/customer/Guide';
 import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom';
 import { StoreProvider } from './context/StoreContext';
 import { ToastProvider } from './context/ToastContext';
@@ -8,7 +9,6 @@ import Cart from './pages/customer/CartCheckoutPage';
 import Wishlist from './pages/customer/WishlistPage';
 import AccountPage from './pages/customer/AccountPage';
 import Makers from './pages/customer/MakersPage';
-import CustomOrderPage from './pages/customer/CustomOrderPage';
 import {ContactPage,PoliciesPage} from './pages/customer/InformationPage';
 import Auth from './pages/customer/AuthPage';
 
@@ -31,7 +31,6 @@ function Layout() {
           <Route path="/checkout" element={<Cart />} />
           <Route path="/contact" element={<ContactPage/>}/>
           <Route path="/policies" element={<PoliciesPage/>}/>
-          <Route path="/custom-order" element={<CustomOrderPage preview/>}/>
           <Route path="/track-order" element={<section className="customer-space"><h1>Track order</h1><p>The demo does not place or track real orders.</p><Link to="/account">Preview account</Link></section>}/>
           <Route path="/cart" element={<Cart />} />
           <Route path="/wishlist" element={<Wishlist />} />
@@ -50,7 +49,7 @@ function Layout() {
           />
         </Routes>
       </main>
-      {!isHomeRoute && <Footer />}
+      {!isHomeRoute && <Footer />}<Assistant/>
     </div>
   );
 }
@@ -59,9 +58,9 @@ export default function App() {
   return (
     <ToastProvider>
       <BrowserRouter>
-        <StoreProvider>
+        <StoreProvider><CartSelectionProvider>
           <Layout />
-        </StoreProvider>
+        </CartSelectionProvider></StoreProvider>
       </BrowserRouter>
     </ToastProvider>
   );

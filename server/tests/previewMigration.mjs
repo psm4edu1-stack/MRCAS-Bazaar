@@ -3,7 +3,7 @@ import {syncInventory} from '../src/scripts/syncInventory.mjs';
 import assert from 'node:assert/strict';
 
 // Called only from the synthetic branch of the disposable cluster rehearsal.
-export async function testMigration(db){
+export async function fixtureTables(db){
   assert.equal(db.host,'127.0.0.1');
   assert.equal(db.user,'local_fixture');
   await db.query(`
@@ -28,6 +28,10 @@ export async function testMigration(db){
     CREATE TABLE public.admin_users AS SELECT 1 id;
   `);
   for(let i=0;i<13;i++)await db.query('CREATE TABLE public.fixture_'+i+'(id int)');
+}
+
+export async function testMigration(db){
+  await fixtureTables(db);
   const sql=candidate();
   const warnings=[];
   const capture=n=>{if(n.severity==='WARNING')warnings.push(n.code)};

@@ -12,7 +12,7 @@ function Booking({service,close,previewOnly}) {
   const dialog=useRef(null), title=useRef(null);
   const [step,setStep]=useState(1);
   const [error,setError]=useState('');
-  const [form,setForm]=useState({customerName:'',phone:'',email:'',eventDate:'',timeSlot:'',notes:''});
+  const [form,setForm]=useState({eventDate:'',timeSlot:''});
   const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Kolkata'});
   useEffect(()=>{
     const el=dialog.current;
@@ -32,7 +32,6 @@ function Booking({service,close,previewOnly}) {
     event.preventDefault();
     setError('');
     if(step===2){
-      if(form.customerName.trim().length<2)return setError('Enter at least two letters for your full name.');
       if(blockedDates.some(d=>d.date===form.eventDate))return setError('This date is unavailable. Choose another day.');
       if(Date.parse(form.eventDate+'T'+form.timeSlot+':00+05:30')<=Date.now())return setError('Choose a future time in India.');
     }
@@ -46,7 +45,7 @@ function Booking({service,close,previewOnly}) {
         <button className="p-2 rounded-full hover:bg-ivory" aria-label="Close booking" onClick={close}><X/></button>
       </div>
       <h2 id="booking-title" className="font-semibold mt-2 mb-5" tabIndex={-1} ref={title}>
-        {[service.name,'Your details','Review your booking'][step-1]}
+        {[service.name,'Sample date and time','Review your booking'][step-1]}
       </h2>
       <form onSubmit={submit} className="space-y-5">
         {step===1 && <>
@@ -56,15 +55,9 @@ function Booking({service,close,previewOnly}) {
           <p className="text-sm">{previewOnly?'Preview an appointment request. No information will be sent.':'Campus appointment. Final pricing and availability are confirmed by the styling team.'}</p>
         </>}
         {step===2 && <div className="grid gap-4 sm:grid-cols-2">
-          <p className="sm:col-span-2 text-sm">Choose a preferred date and time in India. Availability is not guaranteed. Only the notes are optional.</p>
-          {field('customerName','Full name','text',{autoComplete:'name',minLength:2,maxLength:100})}
-          {field('phone','Contact number','tel',{autoComplete:'tel',pattern:'(\\+91)?[6-9][0-9]{9}',title:'Indian mobile number, 10 digits with optional +91'})}
-          <div className="sm:col-span-2">{field('email','Email address','email',{autoComplete:'email',maxLength:254})}</div>
+          <p className="sm:col-span-2 text-sm">Demo only. Choose a sample date and time in India. No appointment will be reserved.</p>
           {field('eventDate','Preferred date','date',{min:today})}
           {field('timeSlot','Preferred time (IST)','time')}
-          <label className="market-label sm:col-span-2">Additional requirements (optional)
-            <textarea className="market-field" rows={3} maxLength={1000} value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})}/>
-          </label>
         </div>}
         {step===3 && <dl className="divide-y divide-sand">
           {[['Service',service.name],['Price',price(service)],
@@ -103,13 +96,19 @@ const artwork={
     "description": "Professional saree preparation and pleating for a neat, elegant traditional appearance."
   }
 };
+const summaries={
+  'Mehendi':'Traditional henna designs for celebrations and special occasions.',
+  'Nail Art':'Creative nail designs, decorative patterns and elegant styling.',
+  'Hair-do':'Traditional and modern hairstyles for events and celebrations.',
+  'Saree Pre-pleating':'Professional saree pleating for a neat and elegant appearance.'
+};
 function presentation(service){
   const art=artwork[service.name];
   if (!art) return service;
   return {...service,image:service.image && !service.image.startsWith('/images/')?service.image:art.image,
     description:service.demo || !service.description ? art.description : service.description};
 }
-export default function ServicesPage({previewOnly=false}={}){
+export default function ServicesPage({previewOnly=true}={}){
   const {services,blockedDates,user,backendError,dataMode}=useStore();
   const [params,setParams]=useSearchParams();
   const [id,setId]=useState('');
@@ -119,11 +118,11 @@ export default function ServicesPage({previewOnly=false}={}){
     if(params.has('book'))setParams({},{replace:true,state:{filterEdit:true}});
   }
   return <section id="services" data-nav-section="/services" className="wrap services">
-    <h2>Our Services</h2>
+    <h2>Services</h2>
     {!services.length && <p role="status">{backendError?'Services unavailable. Retrying…':dataMode==='connecting'?'Loading services…':'No active services.'}</p>}
     <div className="service-grid">{services.map(presentation).map(s=><article key={s.id} className="service-card">
       <img loading="lazy" decoding="async" width="580" height="435" src={s.image} alt={s.name+' styling'}/>
-      <div className="service-text"><h3>{s.name}</h3><p>{s.description}</p><p>{price(s)}{!s.demo && s.durationApproved===true && s.durationMinutes>0 && ' / '+s.durationMinutes+' minutes'}</p>
+      <div className="service-text"><h3>{s.name}</h3><p>{summaries[s.name]||s.description}</p>
         <button className="button secondary" onClick={()=>setId(s.id)} aria-label={'Explore '+s.name}>Explore</button>
       </div>
     </article>)}</div>

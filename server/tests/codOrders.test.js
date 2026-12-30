@@ -19,7 +19,7 @@ beforeAll(async()=>{
   vi.doMock('../src/store/postgres.js',async()=>({...await vi.importActual('../src/store/postgres.js'),pool}));
   ({cloudCustomer}=await import('../src/routes/cloudCustomer.js'));
   await db.exec('CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE bazaar_runtime; GRANT USAGE ON SCHEMA public TO bazaar_runtime;');
-  for(const name of ['base','cod_orders','delivery_draft'])await db.exec(readFileSync(new URL('../sql/'+name+'.sql',import.meta.url),'utf8'));
+  for(const name of ['base','cod_orders','cod_orders_channel','delivery_draft'])await db.exec(readFileSync(new URL('../sql/'+name+'.sql',import.meta.url),'utf8'));
   await db.exec(`
     GRANT USAGE ON SCHEMA bazaar TO bazaar_runtime;
     GRANT SELECT ON bazaar.appointments,bazaar.design_requests TO bazaar_runtime;
@@ -100,6 +100,30 @@ it('commits only selected lines once and rejects altered replays and insufficien
     .toEqual([{shopper:'a',id:'other'},{shopper:'b',id:line}]);
   expect((await query('SELECT payment_method,fulfilment FROM bazaar.cod_orders')).rows)
     .toEqual([{payment_method:'COD',fulfilment:'Delivery'}]);
+});
+
+it('accepts the full COD UUID through the public tracking route with exact phone binding',async()=>{
+  const router=(await import('../src/routes/public.routes.js')).default;
+  const http=request(express().use(express.json()).use(router));
+  const {id:orderNumber}=(await query('SELECT id FROM bazaar.cod_orders')).rows[0];
+  const track=phone=>http.post('/orders/track').send({orderNumber,phone});
+  const result=await track(draft.delivery.phone).expect(200);
+  expect(result.body.order.orderNumber).toBe(orderNumber);
+  expect(result.body.order).not.toHaveProperty('delivery');
+  expect(result.headers['cache-control']).toContain('no-store');
+  await track('9999999999').expect(404);
+  await track('999'+draft.delivery.phone).expect(404);
+  vi.stubEnv('DISABLE_PURCHASES','true');
+  try{await track(draft.delivery.phone).expect(503)}finally{vi.stubEnv('DISABLE_PURCHASES','false')}
+});
+it('does not accept a client cancellation policy or another shopper ID',async()=>{
+  const {id}=(await query('SELECT id FROM bazaar.cod_orders')).rows[0];
+  const path='/orders/'+id+'/cancel';
+  await api('a',writer).post(path).send({allowCancellation:true}).expect(503);
+  const allowed={...writer,cancelStages:['Order Placed']};
+  await api('b',allowed).post(path).send({shopper:'a'}).expect(404);
+  expect((await api('a',allowed).get('/history')).body.orders[0].cancellable).toBe(true);
+  expect(await available()).toBe(1);
 });
 
 it('returns only session-owned history to the preview runtime, excluding delivery data',async()=>{

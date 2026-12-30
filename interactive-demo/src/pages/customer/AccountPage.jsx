@@ -89,13 +89,6 @@ function Dashboard({user,preview}){
         {history?.bookings.map(b=><BookingRow key={b.id} item={b} refresh={refresh}/>)}
         <Link to="/services">Explore services</Link>
       </section>
-      <section><h2>My Custom Requests</h2>
-        {history && !history.customRequests.length && <p>No custom requests saved.</p>}
-        {history?.customRequests.map(r=><details key={r.requestNumber}><summary>{r.requestNumber} &middot; {r.status}</summary>
-          <p>{r.categoryLabel} &times; {r.quantity} &middot; {r.neededBy}</p><p>{r.details}</p>
-          <p>Budget {formatINR(r.budget)} {r.quotedPrice!=null?' / Quote '+formatINR(r.quotedPrice):''}</p></details>)}
-        <Link to="/custom-order">Design a custom piece</Link>
-      </section>
       <section><h2>My Wishlist</h2><Link to="/wishlist">Saved products ({wishlistCount})</Link> <Link to="/cart">Cart</Link></section>
     </>}
   </div>;

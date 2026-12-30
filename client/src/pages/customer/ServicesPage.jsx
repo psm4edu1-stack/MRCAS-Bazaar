@@ -153,6 +153,6 @@ export default function ServicesPage({previewOnly=false}={}){
     </article>)}</div>
     <p className="notice">{previewOnly?'Preview only. No appointments will be submitted or reserved.':'All requests are pending until the styling team confirms availability.'}
       {blockedDates.length>0 && ' Unavailable dates: '+blockedDates.map(d=>d.date).join(', ')}</p>
-    {selected && createPortal(<Booking previewOnly={previewOnly} key={selected.id+user?.id} service={presentation(selected)} close={close}/>,document.body)}
+    {selected && createPortal(<Booking previewOnly={previewOnly||selected.demo===true||!Number.isInteger(selected.durationMinutes)||selected.durationMinutes<=0||!Number.isFinite(selected.startingPrice)} key={selected.id+user?.id} service={presentation(selected)} close={close}/>,document.body)}
   </section>
 }

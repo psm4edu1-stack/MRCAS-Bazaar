@@ -16,4 +16,4 @@ async function worker(){
  assert(good,path);
  }}
 await Promise.all(Array.from({length:5},worker));
-console.log('All 53 public files matched the reviewed local hashes');
+console.log(Object.keys(manifest).length,'public files matched the reviewed local hashes');

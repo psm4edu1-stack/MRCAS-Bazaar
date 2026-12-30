@@ -48,7 +48,7 @@ const orderCreateSchema = z.object({
 });
 
 const orderTrackSchema = z.object({
-  orderNumber: z.string().trim().min(4).max(30),
+  orderNumber: z.union([z.string().trim().min(4).max(30),z.string().trim().uuid()]),
   phone: z.string().trim().min(10).max(20),
 });
 
@@ -197,9 +197,9 @@ router.get('/storefront', withCatalogue, (req, res, next) => {
     settings: {
       storeName: store.settings.storeName,
       collegeName: store.settings.collegeName,
-      whatsappNumber: env.whatsappNumber || '',
+      whatsappNumber: purchasesDisabled||submissionsDisabled?'':env.whatsappNumber || '',
       upiId: '',
-      whatsappOrderingEnabled: Boolean(env.whatsappNumber),
+      whatsappOrderingEnabled: !purchasesDisabled&&!submissionsDisabled&&Boolean(env.whatsappNumber),
       deliveryFee: store.settings.deliveryFee,
       campusPickupLabel: store.settings.campusPickupLabel,
     },

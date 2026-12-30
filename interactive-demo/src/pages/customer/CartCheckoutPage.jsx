@@ -1,4 +1,5 @@
-import WhatsApp, {orderMessage} from '../../WhatsApp';
+import {sellingPrice} from '../../../../shopping.mjs';
+import {Guide,LineCheck,SelectAll,useCartSelection} from './Guide';
 import {remainingStock} from '../../utils/catalogue';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -9,14 +10,16 @@ import { formatINR } from '../../utils/formatters';
 import SmartImage from '../../components/common/SmartImage';
 
 export default function CartCheckoutPage() {
-  const {cart,cartSubtotal,updateCartQty,removeFromCart,clearCart}=useStore();
+  const {cart,updateCartQty,removeFromCart,clearCart}=useStore();
+  const selection=useCartSelection(cart);
+  const {selected,subtotal:cartSubtotal}=selection;
   if (cart.length === 0) {
     return (
       <div className="max-w-3xl mx-auto px-4 py-16 text-center space-y-4">
         <div className="h-16 w-16 rounded-2xl bg-ivory text-midnight flex items-center justify-center mx-auto">
           <ShoppingBag className="h-8 w-8" />
         </div>
-        <h1 className="text-2xl font-semibold text-midnight">Your shopping cart is empty</h1>
+        <h1 className="text-2xl font-semibold text-midnight">Your shopping cart is empty</h1><Guide/>
         <p className="text-sm text-charcoal">
           Explore accessories and home decor made by MRCAS students.
         </p>
@@ -39,7 +42,7 @@ export default function CartCheckoutPage() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-8">
+    <div className="shopping-cart max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-8">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
         <h1 className="text-2xl sm:text-3xl font-semibold text-midnight">Your cart</h1>
         <button className="underline" onClick={clearCart}>Clear cart</button>
@@ -50,9 +53,11 @@ export default function CartCheckoutPage() {
         <div className="lg:col-span-7 space-y-6">
           <div className="bg-porcelain border border-sand rounded-2xl p-5 space-y-4">
             <h2 className="font-semibold text-2xl text-midnight">Items in your cart</h2>
+            <SelectAll selection={selection} count={cart.length}/>
             <div className="divide-y divide-sand">
-              {cart.map((item) => !item.slug ? <p key={item.cartKey}>Item unavailable. <button onClick={()=>removeFromCart(item.cartKey)}>Remove</button></p> : (
-                <div key={item.cartKey} className="py-6 first:pt-0 last:pb-0 flex gap-2 sm:gap-4">
+              {cart.map((item) => !item.slug ? <p key={item.cartKey}><LineCheck item={item} selection={selection}/> Item unavailable. <button onClick={()=>removeFromCart(item.cartKey)}>Remove</button></p> : (
+                <div key={item.cartKey} className="cart-line py-6 first:pt-0 last:pb-0 flex gap-2 sm:gap-4">
+                  <LineCheck item={item} selection={selection}/>
                   <Link
                     to={`/product/${item.slug}`}
                     className="size-16 sm:size-24 rounded-lg overflow-hidden bg-ivory border border-sand shrink-0"
@@ -83,6 +88,7 @@ export default function CartCheckoutPage() {
                     </div>
 
                     <p className="text-xs text-charcoal mt-0.5">
+                      {!selection.eligible.has(item.cartKey)&&<strong>Unavailable for ordering. </strong>}
                       {[item.selectedSize, item.selectedColour].filter(Boolean).join(' • ')}
                     </p>
 
@@ -108,7 +114,7 @@ export default function CartCheckoutPage() {
                       </div>
 
                       <span className="font-semibold text-sm text-midnight">
-                        {formatINR(item.price * item.qty)}
+                        {formatINR(sellingPrice(item) * item.qty)}
                       </span>
                     </div>
                   </div>
@@ -119,13 +125,14 @@ export default function CartCheckoutPage() {
 
         </div>
         <aside className="lg:col-span-5 p-6 border border-sand rounded-xl self-start space-y-3">
-          <h2 className="font-semibold text-xl">Subtotal {formatINR(cartSubtotal)}</h2>
+          <h2 className="font-semibold text-xl" aria-live="polite">Selected subtotal {formatINR(cartSubtotal)}</h2>
+          {selection.error&&<p role="status">{selection.error}</p>}
           <p>Delivery only</p>
           <p className="font-semibold">Cash on Delivery (COD) only</p>
-          <p>Delivery charges: Pending approval</p>
+          <p>Delivery details will be announced soon</p>
           <p className="font-semibold">Final payable amount: Pending approval</p>
           <p>Demonstration only. No order is placed and no payment is due. Cart and wishlist are saved only in this browser.</p>
-          <WhatsApp message={orderMessage(cart,cartSubtotal)} />
+          <Guide items={selected} disabled={!!selection.error}/><Guide/>
         </aside>
       </div>
     </div>

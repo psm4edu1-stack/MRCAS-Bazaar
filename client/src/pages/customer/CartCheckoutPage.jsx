@@ -289,7 +289,7 @@ export default function CartCheckoutPage() {
     : selection.error ? {error:selection.error} : orderDraft(selected, deliveryFee, discountAmount);
   const [active,setActive]=useState(false);
   const preview = <OrderPreview active={active&&!draft.error} cart={selected} cartSubtotal={cartSubtotal} draft={draft} demo={demo}
-    whatsappNumber={settings?.whatsappNumber || WHATSAPP_NUMBER} />;
+    whatsappNumber={settings?.whatsappOrderingEnabled===true?(settings.whatsappNumber||WHATSAPP_NUMBER):''} />;
 
   const handleApplyCoupon = async () => {
     if (!couponInput.trim()) return;

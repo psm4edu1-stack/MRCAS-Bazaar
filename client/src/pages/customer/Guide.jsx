@@ -74,7 +74,7 @@ export function Guide({items,disabled=false}) {
   const message=items?draft(items,formatINR):'';
   const title=items?'Order via WhatsApp':'How to Order';
   const approvedNumber=String(settings?.whatsappNumber||WHATSAPP_NUMBER||'').replace(/[^\d]/g,'');
-  const waUrl=items&&message&&/^[1-9]\d{7,14}$/.test(approvedNumber)?buildWhatsAppUrl(approvedNumber,message):'';
+  const waUrl=settings?.whatsappOrderingEnabled===true&&items&&message&&/^[1-9]\d{7,14}$/.test(approvedNumber)?buildWhatsAppUrl(approvedNumber,message):'';
   function open(){
     setCopied(false);
     ref.current.scrollTop=0;

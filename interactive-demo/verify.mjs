@@ -46,19 +46,19 @@ try {
 
   // 1. Home & slideshow & scroll-down
   await go('/');
-  await l('#featured .product').first().waitFor();
-  await click('#featured .save');
+  await l('#shop .product').first().waitFor();
+  await click('#shop .save');
   await l('[aria-label="Wishlist 1"]').waitFor();
-  await click('#featured .save');
+  await click('#shop .save');
   await l('[aria-label="Wishlist 0"]').waitFor();
-  await click('#gifts .card-actions .primary');
+  await click('#shop .card-actions .primary');
   await l('[aria-label="Cart 1"]').waitFor();
   await go('/cart');
   await p.getByText('Clear cart',{exact:true}).click();
   await l('[aria-label="Cart 0"]').waitFor();
   await go('/');
   await p.waitForTimeout(800);
-  assert(await p.getByRole('heading',{name:'Handmade by MRCAS students'}).isVisible());
+  assert(await p.getByRole('heading',{name:'Handcrafted Products & Styling Services by the Students of MRCAS'}).isVisible());
   for (const href of await l('footer a[href^="/"]').evaluateAll(links=>links.map(a=>a.pathname+a.hash))) {
     await go(href);
     await l('main').waitFor();
@@ -66,7 +66,7 @@ try {
     if (href==='/makers') await l('main img').first().waitFor();
   }
   await go('/');
-  await l('#featured .product').first().waitFor();
+  await l('#shop .product').first().waitFor();
   const start = await l('.visible-photo').first().getAttribute('src');
   assert(start && start.endsWith('.webp'), `Expected WebP hero photo, got ${start}`);
   await shot(p, 'after-desktop-home');
@@ -78,16 +78,16 @@ try {
   await go('/shop');
   await count(9);
   // 2. Responsive checks across 1440, 1024, 768, 390, 360
-  for (const width of [1920, 1440, 1280, 1024, 768, 430, 390, 360]) {
+  for (const width of [1920, 1440, 1366, 1280, 1024, 768, 430, 390, 360, 320]) {
     await p.setViewportSize({ width, height: 850 });
     await p.waitForTimeout(150);
-    const [scrollW, cols] = await p.evaluate(() => [
-      document.documentElement.scrollWidth,
+    const [scrollW, clientW, cols] = await p.evaluate(() => [
+      document.documentElement.scrollWidth, document.documentElement.clientWidth,
       getComputedStyle(document.querySelector('.shop .products')).gridTemplateColumns.split(' ').length,
     ]);
     console.log(`Shop responsive ${width}px -> scrollW=${scrollW}, cols=${cols}`);
-    assert.equal(scrollW, width, `Horizontal overflow at ${width}px`);
-    assert.equal(cols, width > 970 ? 3 : 2, `Wrong column count at ${width}px`);
+    assert.equal(scrollW, clientW, `Horizontal overflow at ${width}px`);
+    assert.equal(cols, width > 970 ? 3 : width < 350 ? 1 : 2, `Wrong column count at ${width}px`);
   }
 
   // 3. Shop filters, search, sorting, and NO modal on product click
@@ -132,7 +132,7 @@ try {
       position: getComputedStyle(col).position,
       simCount: sim.length,
       simCols,
-      overflow: document.documentElement.scrollWidth > window.innerWidth,
+      overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
       brokenImgs: imgs.filter((i) => i.complete && i.naturalWidth === 0).map((i) => i.src),
     };
   });
@@ -182,7 +182,7 @@ try {
     const res = await p.evaluate(() => ({
       title: document.querySelector('.pdp-title')?.innerText,
       modal: document.querySelectorAll('dialog[open]').length,
-      overflow: document.documentElement.scrollWidth > window.innerWidth,
+      overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
       broken: [...document.querySelectorAll('img')].filter((i) => i.complete && i.naturalWidth === 0).map((i) => i.src),
       simCount: document.querySelectorAll('.pdp-similar-card').length,
       dupSim: new Set([...document.querySelectorAll('.pdp-similar-card .product-title-link')].map((a) => a.getAttribute('href'))).size,
@@ -222,11 +222,7 @@ try {
   for (let j = 0; j < 4; j++) {
     await l('.service-card button').nth(j).click();
     await click('dialog[open] [type=submit]');
-    assert.equal(await l('dialog input[type=text]').inputValue(), '');
-    await p.fill('dialog input[type=text]', 'Test Student');
-    await p.fill('dialog input[type=tel]', '9000000000');
-    await p.fill('dialog input[type=email]', 'test@example.invalid');
-    await p.fill('dialog textarea', 'Test notes');
+    assert.equal(await l('dialog input:not([type=date]):not([type=time]), dialog textarea').count(),0);
     await p.fill('input[type=date]', '2030-09-10');
     await p.fill('input[type=time]', '10:30');
     await click('dialog[open] [type=submit]');
@@ -248,7 +244,7 @@ try {
   await p.waitForTimeout(450);
   const mobilePdp = await p.evaluate(() => ({
     position: getComputedStyle(document.querySelector('.pdp-gallery-col')).position,
-    overflow: document.documentElement.scrollWidth > window.innerWidth,
+    overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
     simCols: getComputedStyle(document.querySelector('.pdp-similar-grid')).gridTemplateColumns.split(' ').length,
   }));
   console.log('Mobile PDP (390px):', mobilePdp);
@@ -286,14 +282,17 @@ try {
     cart:ids.map(id=>({id,qty:1})), wishlist:[]
   })),catalog.products.slice(0,2).map(p=>p.id));
   await go('/cart');
-  await l('aside h2').waitFor();
+  await l('aside > h2').waitFor();
   const order = l('aside a[href^="https://wa.me/"]');
-  const message = await order.count() ? new URL(await order.getAttribute('href')).searchParams.get('text') : await l('aside details').textContent();
+  await click('aside .wa-preview');
+  const message = await l('aside dialog[open] .draft').innerText();
   for (const item of catalog.products.slice(0,2)) assert(message.includes(item.name));
   assert.equal(message.match(/Qty 1/g).length,2);
-  assert(message.includes(await l('aside h2').innerText()));
+  assert(message.includes('Product subtotal: '+(await l('aside > h2').innerText()).replace('Selected subtotal ','')));
   assert.equal(await order.count(),0);
-  for (const text of ['Delivery only','Cash on Delivery (COD)','Delivery charges: Pending approval','Final payable amount: Pending approval']) assert(message.includes(text));
+  for (const text of ['Delivery method: Home delivery','Cash on Delivery (COD)','Delivery charges: Pending approval','Final payable amount: Pending approval']) assert(message.includes(text));
+  assert((await l('aside').innerText()).includes('Delivery only'));
+  assert((await l('aside').innerText()).includes('Delivery details will be announced soon'));
   assert(!/pick.?up|razorpay|\bupi\b|qr code/i.test(await l('aside').innerText()));
 
   assert.deepEqual(badRequests, [], `Disallowed requests: ${badRequests.join(', ')}`);

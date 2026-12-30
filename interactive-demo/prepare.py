@@ -51,14 +51,22 @@ s = s.replace('CheckCircle2,','').replace('useNavigate,','').replace("import {fo
 s = s[:s.index('          {previewOnly && step===3')] + r"""          {step===3 ? <details><summary>Review sample message</summary><p className="whitespace-pre-wrap wrap-anywhere">{[
             'MRCAS Bazaar appointment request: '+service.name,
             form.eventDate+' '+form.timeSlot+' IST',
-            form.customerName, form.phone, form.email, form.notes
+
           ].join('\n')}</p></details> :
             <button type="submit" className="market-action">Continue<ArrowRight size={16}/></button>}
 """ + s[s.index('        </div>',s.index('          <button type="submit"')):]
 s = s[:s.index('      {receipt?')] + '      <form' + s[s.index(' onSubmit={submit}'):]
 s = s.replace('</form>}', '</form>').replace("receipt?'Request saved':",'')
 s = s[:s.index('const price=')] + "const price=()=> 'Ask the team for pricing and duration';\n\n" + s[s.index('function Booking'):]
-save('ServicesPage', s)
+def anonymous(s):
+ s=s.replace("customerName:'',phone:'',email:'',","").replace("timeSlot:'',notes:''","timeSlot:''")
+ s=s[:s.index('      if(form.customerName.trim()')]+s[s.index('      if(blockedDates.some'):]
+ s=s[:s.index('          <p className="sm:col-span-2 text-sm">Choose a preferred date')]+"""          <p className="sm:col-span-2 text-sm">Demo only. Choose a sample date and time in India. No appointment will be reserved.</p>
+"""+s[s.index("          {field('eventDate'"):]
+ s=s[:s.index('          <label className="market-label sm:col-span-2">Additional requirements')]+s[s.index('        </div>}',s.index('          <label className="market-label sm:col-span-2">Additional requirements')):]
+ return s.replace("'Your details'","'Sample date and time'").replace('ServicesPage({previewOnly=false}', 'ServicesPage({previewOnly=true}')
+
+save('ServicesPage', anonymous(s))
 
 s = original('AuthPage')
 s = s[:s.index('export function Private')] + """export default function AuthPage({register=false}) {

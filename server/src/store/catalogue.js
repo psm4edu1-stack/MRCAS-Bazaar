@@ -64,6 +64,24 @@ export async function catalogue(published = false) {
       startDate:row.offer_start_date, endDate:row.offer_end_date };
     return p;
   });
+  // The commercial stock ledger is authoritative once enabled. Never sell unsynced lines.
+  if(pool&&!isPurchasesDisabled()){
+    const {rows}=await pool.query('SELECT product,stock,active,price_paise FROM bazaar.inventory');
+    const inventory=new Map(rows.map(row=>[row.product,row]));
+    for(const p of products){
+      const entry=inventory.get(String(p.id));
+      const price=Number(entry?.price_paise);
+      p.stockQty=entry?.active&&p.type==='ready'&&Number.isSafeInteger(price)&&price>0 ? entry.stock:0;
+      if(published&&p.stockQty>0){
+        // Never combine a stale published offer with a different checkout price.
+        const expected=price/100;
+        if(Number(p.price)!==expected||p.offer?.enabled){
+          p.price=expected;
+          delete p.offer;
+        }
+      }
+    }
+  }
   // The server client bypasses RLS. Match the publication rules even for direct slug reads.
   if (published) {
     const active = new Set(categories.map(c => c.id));
@@ -83,6 +101,7 @@ export async function adminCatalogue(req,res,next) {
   } catch (err) { next(err); }
 }
 
+import {isPurchasesDisabled} from '../middleware/previewGuard.js';
 import {pool,schedule} from './postgres.js';
 export async function withCatalogue(req, res, next) {
   try {

@@ -36,7 +36,7 @@ export async function codHistory(db,owner){
 
 export async function trackCodOrder(db,orderNumber,phone){
   const cleanId=String(orderNumber||'').trim();
-  const cleanPhone=String(phone||'').replace(/\D/g,'').slice(-10);
+  const cleanPhone=String(phone||'').trim().replace(/^\+91/,'');
   if(!z.string().uuid().safeParse(cleanId).success||!/^[6-9]\d{9}$/.test(cleanPhone))return null;
   const {rows}=await db.query(`
     SELECT id,created_at,status,collected_at,shipping_paise,total_paise,items
@@ -77,6 +77,8 @@ export async function recordWhatsAppOrder(db,admin,body){
   const {requestId,lines,delivery}=parsed.data;
   const hash=createHash('sha256').update(JSON.stringify(parsed.data)).digest('hex');
   return transaction(async c=>{
+    // Serialize duplicate admin submissions before the first stock lock.
+    await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text,0))',[requestId.toLowerCase()]);
     const previous=(await c.query(
       'SELECT id,request_hash FROM bazaar.cod_orders WHERE shopper IS NULL AND request_id=$1',[requestId])).rows[0];
     if(previous){
@@ -84,7 +86,7 @@ export async function recordWhatsAppOrder(db,admin,body){
       return {order:(await adminOrders(c,admin.role,previous.id))[0],reused:true};
     }
     const policy=await lockedDelivery(c);
-    const ordered=[...lines].sort((a,b)=>a.productId.localeCompare(b.productId));
+    const ordered=[...lines].sort((a,b)=>Buffer.compare(Buffer.from(a.productId),Buffer.from(b.productId)));
     const items=[];
     let subtotal=0;
     for(const line of ordered){
@@ -136,7 +138,7 @@ async function calculate(db,owner,body,quote){
     }
     const selection=[owner,[...requested.keys()]];
     const cart=(await c.query(`SELECT product,id,qty,options FROM bazaar.cart_lines
-      WHERE shopper=$1 AND id=ANY($2::text[]) ORDER BY product,id FOR UPDATE`,selection)).rows;
+      WHERE shopper=$1 AND id=ANY($2::text[]) ORDER BY product COLLATE "C",id FOR UPDATE`,selection)).rows;
     ensure(cart.length===lines.length && cart.every(l=>requested.get(l.id)===l.qty),'Cart changed.');
     const items=[];
     const policy=await lockedDelivery(c);
@@ -187,7 +189,7 @@ export async function adminOrders(db,role,id=null,restricted=false){
   const {rows}=await db.query(
     // A whole-row conversion requires SELECT on private columns even if only channel is extracted.
     'SELECT id,created_at,status,items,collected_at,total_paise,shipping_paise'+
-    (restricted?'':",COALESCE(to_jsonb(cod_orders)->>'channel','website') AS channel")+
+    (restricted?'':',channel')+
     (fulfil&&!restricted?',delivery':'')+
     ' FROM bazaar.cod_orders'+(id?' WHERE id=$1':'')+' ORDER BY created_at DESC,id DESC',id?[id]:[]);
   return rows.map(row=>{
@@ -223,15 +225,35 @@ export async function changeCod(db,admin,id,action,{allowCancellation=false}={})
       ensure(!row.collected_at&&steps.includes(row.status)&&row.status!=='Delivered','Order already closed.');
       if(next==='Cancelled'){
         ensure(allowCancellation===true,'Cancellation policy pending approval.',503);
-        // Items are stored in canonical inventory lock order during checkout.
-        for(const item of row.items){
-          const result=await c.query('UPDATE bazaar.inventory SET stock=stock+$1 WHERE product=$2',[item.qty,item.product]);
-          ensure(result.rowCount===1,'Cannot restore inventory.');
-        }
+        await restoreItems(c,row.items);
       }else ensure(steps[steps.indexOf(row.status)+1]===next,'Invalid fulfilment transition.');
       await c.query('UPDATE bazaar.cod_orders SET status=$1 WHERE id=$2',[next,id]);
     }
     await c.query('INSERT INTO bazaar.cod_events(order_id,action,actor) VALUES($1,$2,$3)',[id,next,admin.id]);
     return (await adminOrders(c,admin.role,id))[0];
+  },db);
+}
+
+async function restoreItems(c,items){
+  for(const item of [...items].sort((a,b)=>Buffer.compare(Buffer.from(a.product),Buffer.from(b.product)))){
+    const result=await c.query('UPDATE bazaar.inventory SET stock=stock+$1 WHERE product=$2',[item.qty,item.product]);
+    ensure(result.rowCount===1,'Cannot restore inventory.');
+  }
+}
+
+// The allowlist is supplied by the server, never by customer input.
+export async function cancelOwnedCod(db,owner,id,allowed=[]){
+  ensure(typeof owner==='string'&&owner.length>0, 'Sign in again.',401);
+  ensure(z.string().uuid().safeParse(id).success,'Order unavailable.',404);
+  ensure(Array.isArray(allowed)&&allowed.length,'Cancellation unavailable.',503);
+  return transaction(async c=>{
+    const row=(await c.query(
+      'SELECT status,items,collected_at FROM bazaar.cod_orders WHERE id=$1 AND shopper=$2 FOR UPDATE',[id,owner])).rows[0];
+    ensure(row,'Order unavailable.',404);
+    ensure(!row.collected_at&&steps.includes(row.status)&&row.status!=='Delivered'&&allowed.includes(row.status),
+      'Order cannot be cancelled.',409);
+    await restoreItems(c,row.items);
+    await c.query("UPDATE bazaar.cod_orders SET status='Cancelled' WHERE id=$1",[id]);
+    await c.query("INSERT INTO bazaar.cod_events(order_id,action,actor) VALUES($1,'Cancelled',$2)",[id,owner]);
   },db);
 }

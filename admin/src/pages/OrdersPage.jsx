@@ -35,12 +35,14 @@ export default function OrdersPage() {
   const [paymentError,setPaymentError]=useState('');
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [whatsappEnabled,setWhatsappEnabled]=useState(false);
+  const [cancellationEnabled,setCancellationEnabled]=useState(false);
   const [showWaModal, setShowWaModal] = useState(false);
   const [catalogProducts, setCatalogProducts] = useState([]);
   const [waBusy, setWaBusy] = useState(false);
   const [waError, setWaError] = useState('');
   const [waRequestId, setWaRequestId] = useState(() => crypto.randomUUID());
-  const [waDelivery, setWaDelivery] = useState({name:'',phone:'',house:'',street:'',area:'',city:'Madurai',state:'Tamil Nadu',pin:'',instructions:''});
+  const [waDelivery, setWaDelivery] = useState({name:'',phone:'',house:'',street:'',area:'',city:'',state:'',pin:'',instructions:''});
   const [waLines, setWaLines] = useState([{productId:'',qty:1,selectedSize:'',selectedColour:''}]);
 
   const openWaModal = async () => {
@@ -83,7 +85,7 @@ export default function OrdersPage() {
       });
       setShowWaModal(false);
       setWaLines([{productId:'',qty:1,selectedSize:'',selectedColour:''}]);
-      setWaDelivery({name:'',phone:'',house:'',street:'',area:'',city:'Madurai',state:'Tamil Nadu',pin:'',instructions:''});
+      setWaDelivery({name:'',phone:'',house:'',street:'',area:'',city:'',state:'',pin:'',instructions:''});
       await loadOrders();
       showToast(`WhatsApp COD order ${res.order?.orderNumber || ''} recorded.`);
     } catch (err) {
@@ -103,6 +105,8 @@ export default function OrdersPage() {
     try {
       const res = await adminRequest('/admin/orders');
       setOrders(res.orders || []);
+      setWhatsappEnabled(res.whatsappEnabled===true);
+      setCancellationEnabled(res.cancellationEnabled===true);
     } catch (err) {
       setPaymentError('Orders unavailable.');
     } finally {
@@ -166,7 +170,7 @@ export default function OrdersPage() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {canEditFulfilment && (
+          {canEditFulfilment && whatsappEnabled && (
             <button
               type="button"
               onClick={openWaModal}
@@ -238,7 +242,8 @@ export default function OrdersPage() {
                           className="text-xs font-medium border border-slate-200 rounded-lg px-2 py-1.5 bg-white"
                         >
                           {Object.keys(statuses).filter((st,i,all)=>!order.cod||st===order.orderStatus||
-                            (st!=='Cancelled'&&i===all.indexOf(order.orderStatus)+1)).map((st) => (
+                            (st==='Cancelled' ? cancellationEnabled && !['Delivered','Cancelled'].includes(order.orderStatus)
+                             : i===all.indexOf(order.orderStatus)+1)).map((st) => (
                             <option key={st} value={st}>
                               {statuses[st]}
                             </option>

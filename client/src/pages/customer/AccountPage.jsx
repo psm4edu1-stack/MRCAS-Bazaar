@@ -31,11 +31,23 @@ function BookingRow({item,refresh}) {
   </details>;
 }
 
-function Order({order}){
+function Order({order,refresh}){
+  const {cancelOrder}=useStore();
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  async function cancel(){
+    if(busy||!order.cancellable||!window.confirm('Cancel this order?'))return;
+    setBusy(true);setError('');
+    try{await cancelOrder(order.orderNumber);refresh('Order cancelled.')}
+    catch(e){setError(e.message||'Could not cancel. Refresh the order status.')}
+    finally{setBusy(false)}
+  }
   return <article>
     <h3>{order.orderNumber} &middot; {order.orderStatus}</h3>
     <p>{new Date(order.createdAt).toLocaleDateString('en-IN')} &middot; {formatINR(order.total)}</p>
     {order.paymentStatus&&<p>Cash on delivery · {order.paymentStatus} · Delivery fee {formatINR(order.shippingFee)}</p>}
+    {order.cancellable&&<button type="button" className="market-action" disabled={busy} onClick={cancel}>Cancel order</button>}
+    {error&&<p role="alert">{error}</p>}
     <ul>{order.items.map((line,i)=><li key={i}>{line.qty} &times; {line.name} {line.selectedSize} {line.selectedColour}</li>)}</ul>
   </article>;
 }
@@ -72,7 +84,7 @@ function Dashboard({user,preview}){
     {notice && <p role="status">{notice}</p>}
     {error ? <p role="alert">{error} <button onClick={()=>refresh('')}>Retry</button></p> : !history && <p role="status">Loading records...</p>}
     {orderNumber ? <section>
-      {history && (order?<Order order={order}/>:<p>Order not found in your account.</p>)}
+      {history && (order?<Order order={order} refresh={refresh}/>:<p>Order not found in your account.</p>)}
       <Link to="/account">Back to My Account</Link>
     </section> : <>
       <section><h2>My Profile</h2><p>{user.email}</p>

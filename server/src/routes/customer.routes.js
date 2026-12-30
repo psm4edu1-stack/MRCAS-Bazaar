@@ -165,7 +165,8 @@ const bookingInput=z.object({
 }).strict();
 // Explicitly gated: production remains closed until recovery & policy approvals finish.
 const codConfig = !env.isProduction && process.env.COD_CHECKOUT_ENABLED === 'true' && pool
-  ? { enabled: true, db: pool }
+  ? { enabled:true, db:pool, cancelStages:process.env.ALLOW_COD_CANCELLATION==='true'
+      ? (process.env.CUSTOMER_CANCELLATION_STAGES||'').split(',').map(s=>s.trim()).filter(Boolean):[] }
   : null;
 if(pool)router.use(cloudCustomer(()=>({bookingInput,item}),codConfig));
 router.post('/bookings',blockSubmissions,submissionLimiter,(req,res)=>{
@@ -231,7 +232,7 @@ router.post(['/cart','/wishlist','/quantity','/move'],run(async(req,res)=>{
     return reject(res,'Please sign in again.',401);
   const current=cartKey && db.prepare('SELECT * FROM cart_lines WHERE id=? AND shopper=?').get(cartKey,owner);
   const product=products.find(p=>p.id===(current?.product || parsed.data.productId) && p.status==='active');
-  if (!product) return reject(res,'Product unavailable.',404);
+  if (!product || product.type!=='ready' || personalisationNote) return reject(res,'Product unavailable.',404);
   if (req.path==='/wishlist') {
     db.prepare('INSERT OR IGNORE INTO wishes VALUES (?,?)').run(owner,product.id);
   } else {

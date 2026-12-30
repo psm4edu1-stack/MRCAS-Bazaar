@@ -161,11 +161,13 @@ export function StoreProvider({ children }) {
     return res.booking;
   }, [shopper.user,shopper.reload,dataMode,services]);
 
+  const cancelOrder=useCallback(id=>apiRequest('/customer/orders/'+encodeURIComponent(id)+'/cancel',
+    {method:'POST',body:'{}'}),[]);
   const loadHistory=useCallback(()=>apiRequest('/customer/history'),[]);
   const changeBooking=useCallback((id,body)=>apiRequest('/customer/bookings/'+encodeURIComponent(id),
     {method:'PATCH',body:JSON.stringify(body)}),[]);
   const value = { ...shopper, canRequest, canBook, dataMode, backendError, categories, products, services, offers, makers,
-    reviews, blockedDates, settings, cart, cartCount, cartSubtotal, wishlistCount, loadHistory, changeBooking,
+    reviews, blockedDates, settings, cart, cartCount, cartSubtotal, wishlistCount, loadHistory, changeBooking, cancelOrder,
     refreshStorefront, validateCoupon, placeOrder, trackOrder, submitCustomRequest, submitServiceBooking };
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

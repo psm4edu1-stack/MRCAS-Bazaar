@@ -12,9 +12,10 @@ it('uses the same private records for shoppers and authorized admins',async()=>{
   try{
     await db.exec(readFileSync(new URL('../sql/base.sql',import.meta.url),'utf8'));
     await db.exec(`
+      CREATE TABLE bazaar.booking_events(appointment text,actor text,status text);
       INSERT INTO bazaar.shoppers VALUES ('a','a@example.invalid','x','x'),('b','b@example.invalid','x','x');
       INSERT INTO bazaar.design_requests VALUES ('r','a','{"id":"r","status":"New"}');
-      INSERT INTO bazaar.styling VALUES ('srv-1','{"id":"srv-1","name":"Sample","isActive":true}');
+      INSERT INTO bazaar.styling VALUES ('srv-1','{"id":"srv-1","name":"Sample","isActive":true,"durationMinutes":30,"startingPrice":100}');
     `);
     const query=db.query.bind(db);
     const pool={query,connect:async()=>({query,release(){}})};
@@ -30,6 +31,9 @@ it('uses the same private records for shoppers and authorized admins',async()=>{
     const auth=signDemoToken(getDemoStore().adminUsers.find(u=>u.role==='super_admin'));
     const asAdmin=req=>req.set('Authorization','Bearer '+auth);
     await request(app).get('/custom-requests').expect(401);
+    await asAdmin(request(app).post('/orders/whatsapp')).send({}).expect(503);
+    await expect(appointment('b1','b',{status:'Cancelled'})).rejects.toMatchObject({status:404});
+    await expect(appointment('b1',null,{status:'Confirmed'})).rejects.toMatchObject({status:403});
     expect((await asAdmin(request(app).get('/custom-requests')).expect(200)).body.customRequests).toHaveLength(1);
     await asAdmin(request(app).patch('/custom-requests/r')).send({status:'Quoted'}).expect(200);
     expect((await query('SELECT data FROM bazaar.design_requests')).rows[0].data.status).toBe('Quoted');
@@ -37,6 +41,8 @@ it('uses the same private records for shoppers and authorized admins',async()=>{
     await asAdmin(request(app).patch('/bookings/b1')).send({status:'Confirmed'}).expect(200);
     expect((await cloudSnapshot({id:'a'})).bookings[0].status).toBe('Confirmed');
     expect((await cloudSnapshot({id:'b'})).bookings).toEqual([]);
+    expect((await query('SELECT status FROM bazaar.booking_events ORDER BY status')).rows)
+      .toEqual([{status:'Confirmed'},{status:'Pending'}]);
   }finally{
     vi.doUnmock('../src/store/postgres.js');
     await db.close();

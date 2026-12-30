@@ -3,7 +3,7 @@ import {Router} from 'express';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {pool,transaction} from '../store/postgres.js';
-import {codHistory,persistCodOrder,quoteCodOrder,deliveryAddress} from '../store/codOrders.js';
+import {cancelOwnedCod,codHistory,persistCodOrder,quoteCodOrder,deliveryAddress} from '../store/codOrders.js';
 import {catalogue} from '../store/catalogue.js';
 import {overlaps,allowedBookingChange} from '../store/slots.js';
 import {design,change,requestFields,bookingFields} from './account.routes.js';
@@ -30,8 +30,9 @@ export async function cloudSnapshot(user){
     wishlist:wishes.map(r=>r.product),bookings};
 }
 
-export async function appointment(id,owner,fields,create=false,db=pool){
+export async function appointment(id,owner,fields,create=false,db=pool,actor=owner){
   return transaction(async c=>{
+    if(!actor || (owner && owner!==actor))fail(403,'Booking actor required.');
     // Schedule mutations lock service definitions in a consistent order, including date blocks.
     const services=(await c.query('SELECT data FROM bazaar.styling ORDER BY id FOR UPDATE')).rows.map(r=>r.data);
     const previous=(await c.query('SELECT shopper,data FROM bazaar.appointments WHERE id=$1 FOR UPDATE',[id])).rows[0];
@@ -50,7 +51,7 @@ export async function appointment(id,owner,fields,create=false,db=pool){
     const service=services.find(s=>s.id===(old?.serviceId||fields.serviceId));
     const b={...old,...fields};
     if(create){
-      if(!service?.isActive)fail(409,'Service unavailable.');
+      if(!service?.isActive || service.demo===true || !Number.isInteger(service.durationMinutes) || service.durationMinutes<=0 || !Number.isFinite(service.startingPrice) || service.startingPrice<0)fail(409,'Service unavailable.');
       Object.assign(b,{id,status:'Pending',createdAt:new Date().toISOString(),durationMinutes:service.durationMinutes??null,
         startingPrice:service.startingPrice??null,serviceName:service.name,whatsappNumber:b.phone.slice(-10),
         bookingNumber:'MB-'+id.toUpperCase(),peopleCount:1,venueType:'campus',venueAddress:'MRCAS'});
@@ -65,6 +66,7 @@ export async function appointment(id,owner,fields,create=false,db=pool){
     }
     if(create)await c.query('INSERT INTO bazaar.appointments VALUES($1,$2,$3,$4)',[id,owner,service.id,b]);
     else await c.query('UPDATE bazaar.appointments SET data=$1 WHERE id=$2',[b,id]);
+    await c.query('INSERT INTO bazaar.booking_events(appointment,actor,status) VALUES($1,$2,$3)',[id,actor,b.status]);
     return b;
   },db);
 }
@@ -104,9 +106,16 @@ export function cloudCustomer(schemas,cod=null){
     const order=await persistCodOrder(cod.db,req.shopper.id,req.body);
     res.status(order.reused?200:201).json({order});
   }));
+  const cancellationStages=()=>enabled()&&Array.isArray(cod.cancelStages)?cod.cancelStages:[];
+  r.post('/orders/:id/cancel',blockPurchases,blockSubmissions,submissionLimiter,handler(async(req,res)=>{
+    if(!enabled())return res.sendStatus(503);
+    await cancelOwnedCod(cod.db,req.shopper.id,req.params.id,cancellationStages());
+    res.sendStatus(204);
+  }));
   r.get('/history',handler(async(req,res)=>{
     const id=req.shopper.id;
-    res.json({orders:await codHistory(pool,id),bookings:(await owned('appointments',id)).map(b=>({...bookingFields(b),
+    res.json({orders:(await codHistory(pool,id)).map(order=>({...order,
+      cancellable:cancellationStages().includes(order.orderStatus)&&!['Delivered','Cancelled'].includes(order.orderStatus)})),bookings:(await owned('appointments',id)).map(b=>({...bookingFields(b),
       editable:!isSubmissionsDisabled()&&future(b)&&b.status==='Pending'})),
       customRequests:(await owned('design_requests',id)).map(requestFields)});
   }));
@@ -118,7 +127,7 @@ export function cloudCustomer(schemas,cod=null){
   r.patch('/bookings/:id',blockSubmissions,handler(async(req,res)=>{
     res.json({booking:bookingFields(await appointment(req.params.id,req.shopper.id,read(change,req.body)))});
   }));
-  r.post('/custom-requests',blockSubmissions,submissionLimiter,handler(async(req,res)=>{
+  r.post('/custom-requests',(_req,res)=>res.status(503).json({message:'Custom orders are unavailable.'}),blockSubmissions,submissionLimiter,handler(async(req,res)=>{
     const f=read(design,req.body),owner=req.shopper.id;
     if(!(await catalogue(true)).categories.some(c=>c.isActive&&c.name===f.categoryLabel&&!['services','offers','custom-order'].includes(c.slug)))
       fail(400,'Choose a product category.');
@@ -148,7 +157,7 @@ export function cloudCustomer(schemas,cod=null){
       const current=cartKey&&lines.find(l=>l.id===cartKey);
       if(cartKey&&!current)fail(404,'Cart item unavailable.');
       const p=products.find(p=>p.id===(current?.product||productId)&&p.status==='active');
-      if(!p)fail(404,'Product unavailable.');
+      if(!p||p.type!=='ready'||personalisationNote)fail(404,'Product unavailable.');
       if(req.path==='/wishlist')return c.query('INSERT INTO bazaar.wishes VALUES($1,$2) ON CONFLICT DO NOTHING',[owner,p.id]);
       const options=current?.options||{selectedSize,selectedColour,personalisationNote};
       if((options.selectedSize&&!p.sizes?.includes(options.selectedSize))||(options.selectedColour&&!p.colours?.includes(options.selectedColour)))fail(400,'Invalid product option.');
