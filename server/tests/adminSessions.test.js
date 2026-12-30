@@ -72,3 +72,11 @@ it('uses real Supabase SDK requests against a synthetic provider, rejecting remo
   expect(await store.verify(handle,auth())).toBeNull();
   expect(calls).toEqual([['/auth/v1/token','refresh_token'],['/auth/v1/user',null],['/auth/v1/token','refresh_token']]);
 });
+
+it('invalidates every local handle for a reset administrator',async()=>{
+  const {store,token,auth}=fixture();
+  const second=store.issue(session(),id);
+  store.revokeUser(id);
+  for(const handle of [token,second])expect(await store.verify(handle,auth)).toBeNull();
+  expect(auth.refreshSession).not.toHaveBeenCalled();
+});

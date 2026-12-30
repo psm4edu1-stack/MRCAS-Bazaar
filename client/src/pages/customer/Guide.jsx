@@ -147,13 +147,13 @@ export function Assistant(){
       if(trigger.current){
         const bottom=hero && innerWidth<=980 ? hero.getBoundingClientRect().bottom : 0;
         trigger.current.parentElement.style.bottom=bottom>innerHeight-60
-          ? (innerHeight-bottom+18)+'px' : '';
+          ? Math.max(18,innerHeight-bottom+18)+'px' : '';
       }
       const rect=trigger.current?.getBoundingClientRect();
       if(!rect)return;
       setBlocked([8,25,42].some(x=>[8,25,42].some(y=>
         document.elementsFromPoint(rect.left+x,rect.top+y).some(el=>
-          !el.closest('.bazaar-assistant') && el.closest('a,button,input,select,textarea,summary')
+          !el.closest('.bazaar-assistant') && el.closest('a,button,input,select,textarea,summary,.hero-copy')
         )
       )));
     }

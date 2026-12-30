@@ -206,6 +206,8 @@ router.post('/bookings',blockSubmissions,submissionLimiter,(req,res)=>{
 });
 
 router.use((req,res,next)=>req.shopper ? next() : reject(res,'Sign in to access saved items.',401));
+// The local non-PostgreSQL account has no verified-purchase ledger.
+if(!pool)router.get('/reviews',(req,res)=>res.json({enabled:false,items:false}));
 router.use(accountRoutes);
 router.post('/profile',(req,res)=>{
   const profile=z.object({

@@ -60,6 +60,9 @@ try{
       }
       return errors;
     });
+    if(width!==320){
+      await page.locator('.assistant-trigger').click({trial:true,timeout:6000});
+    }
     if(width===320){
       await page.locator('.scroll-about').scrollIntoViewIfNeeded();
       await page.locator('.assistant-trigger').click({trial:true,timeout:8000});
@@ -71,4 +74,34 @@ try{
   await page.locator('.playback').click({timeout:5000});
   assert.equal(await page.locator('.playback').getAttribute('aria-label'),'Resume slideshow');
   assert.ok(!failed);
+  await page.setViewportSize({width:1366,height:768});
+  await page.goto(url+'/shop');
+  const cards=page.locator('#shop .product');
+  await cards.first().waitFor();
+  assert.equal(await page.locator('#shop .products').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),3);
+  assert.equal(await page.locator('.filter-panel').evaluate(el=>getComputedStyle(el).position),'sticky');
+  const category=page.locator('#shop-category');
+  await category.selectOption({index:1});
+  await page.waitForURL(/shop\//);
+  await cards.first().waitFor();
+  const term=(await cards.first().locator('h3').innerText()).trim().split(' ')[0];
+  await page.locator('#shop-search').fill(term);
+  await page.waitForURL(u=>u.searchParams.get('q')===term);
+  await page.locator('#shop-sort').selectOption('price-asc');
+  await page.locator('#shop-min').fill('1');
+  await page.waitForURL(u=>u.searchParams.has('minPrice')&&u.searchParams.has('sort'));
+  const previous=page.url();
+  await cards.first().locator('a').first().click();
+  await page.waitForURL(/\/product\//);
+  await page.getByText('Customer Ratings & Reviews',{exact:true}).waitFor();
+  await page.locator('.pdp-back-btn').click();
+  await page.waitForURL(previous);
+  assert.equal(await page.locator('#shop-search').inputValue(),term);
+  await page.setViewportSize({width:390,height:844});
+  const toggle=page.locator('.filter-toggle');
+  await toggle.waitFor();
+  const before=await toggle.getAttribute('aria-expanded');
+  await toggle.click();
+  assert.notEqual(await toggle.getAttribute('aria-expanded'),before);
+  console.log('Customer shop, filters, product and return navigation passed');
 }finally{await browser.close();server.close()}

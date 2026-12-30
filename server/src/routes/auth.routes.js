@@ -1,3 +1,4 @@
+import {recoveryTarget,requestReset,resetFields,finishReset} from '../store/adminRecovery.js';
 import rateLimit from 'express-rate-limit';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -11,7 +12,7 @@ import { appendAuditLog, getDemoStore, verifyDemoPassword } from '../store/demoS
 import { revokeDemoSession, signDemoToken } from '../utils/demoToken.js';
 
 const router = Router();
-router.use(['/login','/forgot-password'],rateLimit({
+router.use(['/login','/forgot-password','/reset-password'],rateLimit({
   windowMs:15*60*1000,limit:15,skipSuccessfulRequests:false,
   standardHeaders:true,legacyHeaders:false,
   message:{message:'Please wait before another authentication attempt.'}
@@ -182,27 +183,31 @@ router.post('/login', validate(loginSchema), async (req, res, next) => {
   }
 });
 
-router.post('/forgot-password', validate(forgotSchema), async (req, res, next) => {
-  try {
-    const { email } = req.body;
-    if (env.isSupabaseConfigured && supabasePublic) {
-      await supabasePublic.auth.resetPasswordForEmail(email);
-      return res.json({
-        success: true,
-        message: 'If an administrator account exists for that email, a password reset link has been requested via Supabase Auth.',
-      });
-    }
+const target=()=>env.isSupabaseConfigured && supabaseAdmin &&
+  recoveryTarget(process.env.ADMIN_RECOVERY_ORIGIN,env.corsOrigins);
 
-    return res.json({
-      success: true,
-      isDemoOnly: env.allowDemo,
-      message: env.allowDemo
-        ? 'Demo mode does not send reset emails. Contact the CS Super Admin or use the clearly labelled demo credentials on the login screen.'
-        : 'If an administrator account exists for that email, a password reset request has been recorded.',
-    });
-  } catch (err) {
-    return next(err);
+router.post('/forgot-password',validate(forgotSchema),(req,res)=>{
+  const redirectTo=target();
+  res.set('Cache-Control','no-store').json({success:true,
+    message:'If recovery is available for this account, check your inbox. Otherwise contact the college administrator.'});
+  if(redirectTo){
+    // Keep provider latency and account existence out of the HTTP response.
+    Promise.resolve().then(()=>requestReset(supabaseAdmin,isolatedAdminAuth(),
+      req.body.email.trim().toLowerCase(),redirectTo)).catch(()=>console.warn('Admin recovery request failed.'));
   }
+});
+
+router.post('/reset-password',async(req,res)=>{
+  res.set('Cache-Control','no-store');
+  const link=target();
+  const fields=resetFields.safeParse(req.body);
+  if(link && req.get('Origin')===new URL(link).origin && req.is('application/json') && fields.success){
+    try{
+      if(await finishReset(supabaseAdmin,isolatedAdminAuth(),adminSessions,fields.data))
+        return res.json({success:true});
+    }catch{console.warn('Admin recovery could not complete.')}
+  }
+  return res.status(400).json({success:false,message:'Unable to reset password. Request a new link.'});
 });
 
 router.get('/me', authenticateAdmin, (req, res) => {

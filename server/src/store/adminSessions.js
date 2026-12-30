@@ -60,6 +60,9 @@ export function sessionStore() {
     entry.tail=check.then(()=>undefined);
     return check;
   }
-  return {issue,verify};
+  function revokeUser(id){
+    for(const [key,entry] of sessions)if(entry.id===id)remove(key,entry);
+  }
+  return {issue,verify,revokeUser};
 }
 export const adminSessions=sessionStore();
