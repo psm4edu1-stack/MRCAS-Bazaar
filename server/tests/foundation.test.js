@@ -23,7 +23,7 @@ describe('Phase 2 Foundation — environment and auth guards', () => {
   });
 
   it('keeps the role catalog and permission matrix internally consistent', () => {
-    expect(ALL_ADMIN_ROLES).toHaveLength(5);
+    expect(ALL_ADMIN_ROLES).toHaveLength(6);
     expect(Object.keys(ROLE_META).sort()).toEqual([...ALL_ADMIN_ROLES].sort());
 
     for (const [permission, roles] of Object.entries(PERMISSIONS)) {

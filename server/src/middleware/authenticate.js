@@ -35,11 +35,11 @@ export async function authenticateAdmin(req, res, next) {
 
       const { data: adminRecord, error: adminError } = await supabaseAdmin
         .from('admin_users')
-        .select('id, full_name, email, department, role, is_active')
+        .select('*')
         .eq('id', session.id)
         .single();
 
-      if (adminError || !adminRecord || adminRecord.id!==session.id || !adminRecord.is_active || !ALL_ADMIN_ROLES.includes(adminRecord.role) || !session.valid()) {
+      if (adminError || !adminRecord || adminRecord.id!==session.id || !adminRecord.is_active || !ALL_ADMIN_ROLES.includes(adminRecord.role) || session.version!==adminRecord.access_version || !session.valid()) {
         session.revoke();
         return res.status(403).json({
           success: false,
@@ -53,6 +53,7 @@ export async function authenticateAdmin(req, res, next) {
         email: adminRecord.email,
         department: adminRecord.department,
         role: adminRecord.role,
+        viewOnly:adminRecord.view_only===true,
         isActive: adminRecord.is_active,
       };
       req.adminSession=session;
@@ -78,7 +79,7 @@ export async function authenticateAdmin(req, res, next) {
 
     const store = getDemoStore();
     const admin = store.adminUsers.find((u) => u.id === decoded.sub);
-    if (!admin || !admin.isActive) {
+    if (!admin || !ALL_ADMIN_ROLES.includes(admin.role) || !admin.isActive) {
       return res.status(403).json({
         success: false,
         message: 'Access denied. Administrator account is inactive or not found.',
@@ -91,6 +92,7 @@ export async function authenticateAdmin(req, res, next) {
       email: admin.email,
       department: admin.department,
       role: admin.role,
+      viewOnly:admin.viewOnly===true,
       isActive: admin.isActive,
       isDemo: true,
     };

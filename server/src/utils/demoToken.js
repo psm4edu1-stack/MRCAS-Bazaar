@@ -3,6 +3,9 @@ import { env } from '../config/env.js';
 
 // Demo sessions expire on process restart. Production uses Supabase sessions.
 const active = new Map();
+export function revokeDemoUser(userId){
+  for(const [id,session] of active)if(session.userId===userId)active.delete(id);
+}
 export function revokeDemoSession(id) {
   active.delete(id);
 }
@@ -33,8 +36,8 @@ export function signDemoToken(admin, ttlHours = 24) {
     .createHmac('sha256', env.DEMO_AUTH_SECRET)
     .update(encoded)
     .digest('base64url');
-  for (const [id, exp] of active) if (exp <= Date.now()) active.delete(id);
-  active.set(payload.sid, payload.exp);
+  for (const [id, {exp}] of active) if (exp <= Date.now()) active.delete(id);
+  active.set(payload.sid, {exp:payload.exp,userId:admin.id});
   return `${encoded}.${sig}`;
 }
 
@@ -57,7 +60,7 @@ export function verifyDemoToken(token) {
   try {
     const payload = JSON.parse(base64UrlDecode(encoded));
     if (!payload?.sub || payload.mode !== 'demo' || !Number.isFinite(payload.exp) ||
-        Date.now() >= payload.exp || active.get(payload.sid) !== payload.exp) {
+        Date.now() >= payload.exp || active.get(payload.sid)?.exp !== payload.exp) {
       return null;
     }
     return payload;

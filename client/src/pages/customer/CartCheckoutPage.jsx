@@ -30,11 +30,12 @@ function DeliveryDetails({selected,user,dataMode,onAvailability,delivery,setDeli
     if(!user||PREVIEW||dataMode!=='supabase')return;
     let mounted=true;
     apiRequest('/customer/checkout').then(async result=>{
-      if(!mounted||!result.available)return;
+      if(!mounted||!result.available||![result.rates?.tamilNadu,result.rates?.restOfIndia]
+        .every(rate=>Number.isSafeInteger(rate)&&rate>0))return;
       const {address}=await apiRequest('/customer/delivery-address');
       if(mounted){
         if(address)setDelivery(prev=>Object.keys(prev).length===1?{...address,country:'India'}:prev);
-        setSaved(address);setAvailable(true);onAvailability(true)}
+        setSaved(address);setAvailable(true);onAvailability(result.rates)}
     }).catch(()=>{if(mounted)setAvailable(false)});
     return ()=>{mounted=false};
   },[user?.id,dataMode]);
@@ -96,7 +97,7 @@ function DeliveryDetails({selected,user,dataMode,onAvailability,delivery,setDeli
   return <form ref={formRef} noValidate onSubmit={checkAddress} aria-labelledby="delivery-title"
     className="space-y-4 rounded-2xl border border-sand bg-porcelain p-5 text-sm text-charcoal">
     <h2 id="delivery-title" className="text-xl font-semibold text-midnight">Delivery details</h2>
-    <p>India only · ₹60 per order within Tamil Nadu · ₹100 elsewhere. Confirm PIN eligibility before ordering.</p>
+    <p>India only. Review your PIN eligibility and delivery fee before confirming.</p>
     {saved&&<button type="button" disabled={busy} onClick={removeAddress}>Remove saved address</button>}
     <DeliveryFields delivery={delivery} setDelivery={setDelivery} disabled={busy||!!quote} errors={errors}
       onEdit={id=>{setChecked(false);setErrors(previous=>({...previous,[id]:undefined}))}}/>
@@ -184,9 +185,10 @@ export default function CartCheckoutPage() {
   useEffect(()=>{setDelivery({country:'India'})},[user?.id]);
   const discountAmount = appliedCoupon ? Number(appliedCoupon.discountAmount || 0) : 0;
 
+  const [rates,setRates]=useState(null);
   const draft = backendError || dataMode === 'offline' ? {error:'Refresh the catalogue to check stock and prices.'}
-    : selection.error ? {error:selection.error} : orderDraft(selected,delivery);
-  const [active,setActive]=useState(false);
+    : selection.error ? {error:selection.error} : orderDraft(selected,delivery,demo?undefined:rates);
+  const active=Boolean(rates);
   const preview = <OrderPreview active={active&&!draft.error} cart={selected} cartSubtotal={cartSubtotal} draft={draft} demo={demo}
     settings={settings} />;
 
@@ -361,7 +363,7 @@ export default function CartCheckoutPage() {
             </div>
           </div>
 
-          {COD_ONLY && !draft.error && <DeliveryDetails delivery={delivery} setDelivery={setDelivery} onAvailability={setActive} user={user} dataMode={dataMode} selected={selected}
+          {COD_ONLY && !draft.error && <DeliveryDetails delivery={delivery} setDelivery={setDelivery} onAvailability={setRates} user={user} dataMode={dataMode} selected={selected}
             key={JSON.stringify([user?.id,dataMode,selected.map(i=>[i.cartKey,i.qty,i.price])])}/>}
           {demo && preview}
           {demo && <form

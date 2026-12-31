@@ -100,7 +100,7 @@ try{
   await workers.query("INSERT INTO bazaar.wishes VALUES($1,'1')",[owner]);
   const {appointment}=await import('../src/routes/cloudCustomer.js');
   const serviceId=randomUUID(),booking=randomUUID();
-  await workers.query('INSERT INTO bazaar.styling VALUES($1,$2)',[serviceId,{id:serviceId,isActive:true,name:'Fixture',durationMinutes:30,startingPrice:100}]);
+  await workers.query('INSERT INTO bazaar.styling VALUES($1,$2)',[serviceId,{id:serviceId,isActive:true,name:'Fixture',durationMinutes:30,startingPrice:100,availability:{days:[0,1,2,3,4,5,6],opens:'09:00',closes:'18:00'}}]);
   const slot={serviceAddress,serviceId,phone:'9876543210',eventDate:'2099-05-01',timeSlot:'10:00'};
   await assert.rejects(appointment(booking,owner,{...slot,serviceAddress:undefined},true,workers),{status:400});
   const savedBooking=await appointment(booking,owner,slot,true,workers);
@@ -128,7 +128,7 @@ try{
   console.log('Confirmed interval, simultaneous slot requests and cancellation release passed');
   console.log('Role denials, shopper persistence, booking isolation and audit passed');
   const {recordWhatsAppOrder,persistCodOrder,quoteCodOrder,cancelOwnedCod,trackCodOrder,changeCod}=await import('../src/store/codOrders.js');
-  const policy={tariff:'india-flat-v1',feePaise:null,eligible:['600001'],excluded:[],areas:'',exclusions:''};
+  const policy={tariff:'india-flat-v1',rates:{tamilNadu:6000,restOfIndia:10000},feePaise:null,eligible:['600001'],excluded:[],areas:'',exclusions:''};
   await db.query('UPDATE bazaar.delivery_draft SET approved=$1,draft=$1,active=true',[policy]);
   const delivery={name:'Fixture',phone:'9876543210',house:'1',street:'Test',city:'Test',area:'Test',country:'India',state:'Tamil Nadu',pin:'600001'};
   const web={lines:[{id:line,qty:2}],delivery,requestId:randomUUID(),expectedPaise:7100};
@@ -159,6 +159,24 @@ try{
   await assert.rejects(changeCod(workers,staff,id,'collect'),{status:403});
   await changeCod(workers,{id:'finance',role:'accounts_admin'},id,'collect');
   assert.equal((await db.query('SELECT FROM bazaar.cod_events')).rowCount,8);
+  const {summary,categorySales,customerStats}=await import('../src/store/adminMetrics.js');
+  const report=await summary(workers,'accounts_admin');
+  assert.equal(report.totalOrders,2);
+  assert.equal(report.grossRevenue,71);
+  assert.equal(report.collectedRevenue,71);
+  assert.equal(report.paidOrders,1);
+  assert.equal(report.serviceBookingsCount,3);
+  assert.equal((await summary(workers,'marketing_admin')).grossRevenue,null);
+  const catalogue={categories:[{id:'c',name:'Test'}],products:[{id:'1',price:500,categoryId:'c'}]};
+  assert.deepEqual(await categorySales(workers,catalogue,true),[
+    {category:'Test',prodCount:1,unitsSold:2,revenue:11}
+  ]);
+  assert.equal((await categorySales(workers,catalogue,false))[0].revenue,null);
+  const stats=await customerStats(workers,'marketing_admin');
+  assert.equal(stats.stats.uniqueCustomers,0);
+  assert.deepEqual(stats.customers,[]);
+  assert.ok((await customerStats(workers,'super_admin')).customers.length);
+  console.log('Admin summary, COD collection, cancelled order exclusion and anonymised reports passed');
   console.log('Shared stock, COD quote, cancellation, concurrent WhatsApp replay, tracking and collection passed');
   const sql=readFileSync(new URL('../sql/reviews-rollback.sql',import.meta.url),'utf8');
   assert.match(sql,/ROLLBACK;\s*$/);

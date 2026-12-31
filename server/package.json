@@ -8,6 +8,7 @@
     "staging": "node src/staging.js",
     "staging:admin": "node src/server.js --staging-admin",
     "dev": "node --watch src/server.js",
+    "dev:isolated": "node src/server.js --isolated-dev",
     "start": "node src/server.js",
     "test": "vitest run",
     "seed:super-admin": "node src/scripts/seedSuperAdmin.js"

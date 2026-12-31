@@ -38,7 +38,7 @@ try{
    const headers={authorization:'Bearer '+token};
    const superUser=role==='super_admin';
    const orders=superUser||['cdft_admin','accounts_admin'].includes(role);
-   for(const [path,allowed] of [['settings/delivery',superUser],['users',superUser],['orders/export/csv',superUser||role==='accounts_admin'],['reports',role!=='viscom_admin'],['orders',orders],['audit-logs',superUser||role==='accounts_admin'],['customers',role!=='viscom_admin']]){
+   for(const [path,allowed] of [['settings/delivery',superUser],['users',superUser],['orders/export/csv',superUser||role==='accounts_admin'],['reports',role!=='viscom_admin'],['orders',orders],['audit-logs',superUser||role==='accounts_admin'],['customers',!['viscom_admin','cdft_admin','cs_admin'].includes(role)]]){
      const response=await page.request.get(root+path,{headers});
      assert.equal(response.status(),allowed?200:403,role+' '+path+' '+response.status());
      if(path==='reports' && role==='marketing_admin'){
@@ -52,10 +52,24 @@ try{
    }
    await page.goto(url);
    await page.evaluate(value=>sessionStorage.setItem('mrcas_admin_session_token',value),token);
+   if(!['viscom_admin','cdft_admin','cs_admin'].includes(role)){
+     await page.goto(url+'/customers');
+     await page.getByRole('heading',{name:role==='marketing_admin'?'Anonymised Customer Statistics':'Customer Directory'}).waitFor();
+   }
+   if(!['viscom_admin','cdft_admin','cs_admin'].includes(role)){
+     await page.goto(url+'/reports');
+     await page.getByRole('heading',{name:'Analytics & Reports'}).waitFor();
+     assert.equal(await page.getByText('Export Orders CSV').count(),superUser||role==='accounts_admin'?1:0);
+   }
+   if(superUser||role==='accounts_admin'){
+     await page.goto(url+'/audit-logs');
+     await page.getByRole('heading',{name:'Security Audit Logs'}).waitFor();
+   }
    if(superUser){
      await page.goto(url+'/settings');
-     const fee=page.getByLabel('Fee per order',{exact:false});
-     await fee.fill('12.50');
+     const tariff=page.getByLabel('Tamil Nadu fee (INR)');
+     await tariff.fill('60');
+     await page.getByLabel('Rest of India fee (INR)').fill('100');
      await page.getByLabel('Eligible PIN codes').fill('600001');
      await page.getByLabel('Excluded PIN codes').fill('600001');
      await page.getByText('Save delivery draft').click();
@@ -64,9 +78,10 @@ try{
      await page.getByText('Save delivery draft').click();
      await page.getByText('Draft saved. Orders remain closed.').waitFor();
      await page.reload();
-     await fee.waitFor();
-     assert.equal(await fee.inputValue(),'12.50');
+     await tariff.waitFor();
+     await page.waitForFunction(()=>Array.from(document.querySelectorAll('textarea,input')).some(el=>el.value==='600001'));
      assert.equal(await page.getByLabel('Eligible PIN codes').inputValue(),'600001');
+     assert.equal(await tariff.inputValue(),'60');
    }
    const path=orders?'/orders':'/users';
    await page.goto(url+path);

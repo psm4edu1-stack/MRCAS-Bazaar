@@ -49,7 +49,7 @@ export async function checkDatabaseConnection() {
       configured: true,
       status: 'error',
       latencyMs,
-      message: error.message,
+      message: 'Catalogue connection failed.',
     };
   }
 

@@ -20,6 +20,7 @@ import StatusBadge from '../components/StatusBadge';
 export default function OverviewPage() {
   const { admin } = useAdminAuth();
   const [data, setData] = useState(null);
+  const [notice,setNotice]=useState('');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -28,6 +29,7 @@ export default function OverviewPage() {
       .then((res) => {
         if (active) setData(res);
       })
+      .catch(() => { if(active)setData(null); })
       .finally(() => {
         if (active) setLoading(false);
       });
@@ -36,7 +38,8 @@ export default function OverviewPage() {
     };
   }, []);
 
-  if (loading || !data) {
+  if (!loading && !data) return <p role="alert">Dashboard unavailable. Check the API connection and reload.</p>;
+  if (loading) {
     return (
       <div className="py-12 text-center text-sm text-slate-500">
         Loading role-specific dashboard...
@@ -57,7 +60,7 @@ export default function OverviewPage() {
       show: kpis.totalOrders !== null,
     },
     {
-      label: 'Total Revenue',
+      label: data.dataMode==='supabase'?'COD collected':'Gross order value',
       value: kpis.totalRevenue !== null ? formatINR(kpis.totalRevenue) : null,
       icon: IndianRupee,
       show: kpis.totalRevenue !== null,
@@ -87,6 +90,15 @@ export default function OverviewPage() {
 
   return (
     <div className="space-y-6">
+      {data.technical && <section className="bg-white border rounded-xl p-5 text-sm">
+        <h2 className="font-bold">System monitoring</h2>
+        <p>API uptime {data.technical.uptimeMinutes} minutes | Auth {data.technical.authentication} | Storage {data.technical.storage}</p>
+        <p>Purchase guard {data.technical.purchasesBlocked?'on':'off'} | Submission guard {data.technical.submissionsBlocked?'on':'off'}</p>
+        <button onClick={()=>window.location.reload()} className="underline">Refresh status</button>
+        {!admin.viewOnly&&<button className="ml-4 underline" onClick={()=>adminRequest('/admin/technical/refresh',{method:'POST'})
+          .then(()=>setNotice('Storefront refresh requested.')).catch(e=>setNotice(e.message))}>Refresh connected storefronts</button>}
+        <p role="status">{notice}</p>
+      </section>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-navy-950">

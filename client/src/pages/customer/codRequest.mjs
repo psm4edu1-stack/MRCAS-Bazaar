@@ -8,6 +8,6 @@ export function requestLink(settings, message, preview) {
 
 export const paymentLabel = 'Cash on Delivery (COD)';
 
-export function orderDraft(cart,address) {
-  return orderSummary(cart,formatINR,address);
+export function orderDraft(cart,address,rates) {
+  return orderSummary(cart,formatINR,address,rates);
 }

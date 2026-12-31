@@ -1,4 +1,6 @@
 import {adminReviews} from './reviews.js';
+import {categorySales,customerStats,summary} from '../store/adminMetrics.js';
+import {supabaseAdmin} from '../config/supabase.js';
 import {adminOrders,changeCod,recordWhatsAppOrder} from '../store/codOrders.js';
 import {approvedPolicy} from '../store/delivery.js';
 import {pool,schedule,transaction} from '../store/postgres.js';
@@ -13,7 +15,8 @@ import { pricingEvents } from '../utils/productOffers.js';
 import productsRouter from './products.js';
 import { adminCatalogue, categoryAction, referenceData } from '../store/catalogue.js';
 import { env } from '../config/env.js';
-import { ALL_ADMIN_ROLES, PERMISSIONS, ROLE_META } from '../config/roles.js';
+import directory from './directory.js';
+import { PERMISSIONS } from '../config/roles.js';
 import { authenticateAdmin } from '../middleware/authenticate.js';
 import { requireRole } from '../middleware/authorize.js';
 import { blockPurchases, blockSubmissions, isPurchasesDisabled, isSubmissionsDisabled } from '../middleware/previewGuard.js';
@@ -42,13 +45,10 @@ import {
   serviceUpdateSchema,
   settingsUpdateSchema,
   deliveryDraftSchema,
-  userCreateSchema,
-  userUpdateSchema,
 } from './admin.schemas.js';
 import {
   appendAuditLog,
   getDemoStore as loadDemoStore,
-  hashPassword,
   resetDemoStore,
   saveDemoStore,
 } from '../store/demoStore.js';
@@ -57,6 +57,10 @@ const router = Router();
 
 // Every /admin/* endpoint requires verified authentication
 router.use(authenticateAdmin);
+router.use((req,res,next)=>{
+  if(req.admin.viewOnly && !['GET','HEAD'].includes(req.method))return res.status(403).json({message:'View-only account.'});
+  next();
+});
 
 // Keep each route's authentication and role checks ahead of its storage access.
 function getDemoStore() {
@@ -89,15 +93,26 @@ export function escapeCsv(val) {
 // =========================================================================
 // 1. OVERVIEW DASHBOARD (Role-Specific Widgets)
 // =========================================================================
+router.post('/technical/refresh',requireRole(...PERMISSIONS.VIEW_TECHNICAL),handler(async(req,res)=>{
+  if(supabaseAdmin){
+    const {error}=await supabaseAdmin.from('audit_logs').insert({admin_id:req.admin.id,action:'CATALOGUE_REFRESH',entity_type:'catalogue'});
+    if(error)return res.sendStatus(503);
+  }else appendAuditLog(req.admin,'CATALOGUE_REFRESH','catalogue','global','Requested storefront refresh');
+  pricingEvents.emit('change');
+  res.json({success:true});
+}));
+
 router.get('/overview', requireRole(...PERMISSIONS.VIEW_OVERVIEW), adminCatalogue, handler(async (req, res) => {
   const store = req.catalogue;
   const role = req.admin.role;
   const canSeeRevenue = PERMISSIONS.VIEW_REVENUE.includes(role);
   const canSeeOrders = PERMISSIONS.VIEW_ORDERS.includes(role);
   const canSeeCustom = PERMISSIONS.VIEW_CUSTOM_ADVANCES.includes(role);
-  const canSeeBookings = PERMISSIONS.MANAGE_BOOKINGS.includes(role);
+  const monitoring=['cs_admin','marketing_admin'].includes(role);
+  const canSeeBookings = monitoring||PERMISSIONS.MANAGE_BOOKINGS.includes(role);
 
   const catalogueOnly = env.dataMode === 'supabase';
+  const metrics=pool&&(monitoring||PERMISSIONS.VIEW_REPORTS.includes(role))?await summary(pool,role):null;
   const { orders = [], customRequests = [], serviceBookings = [], services = [], offers = [] } = store;
   const validOrders = orders.filter((o) => o.orderStatus !== 'Cancelled');
   const totalRevenue = validOrders.reduce((s, o) => s + Number(o.total || 0), 0);
@@ -129,25 +144,35 @@ router.get('/overview', requireRole(...PERMISSIONS.VIEW_OVERVIEW), adminCatalogu
   res.json({
     success: true,
     dataMode: env.dataMode,
+    technical:PERMISSIONS.VIEW_TECHNICAL.includes(role)?{
+      authentication:req.authMode,storage:env.dataMode,uptimeMinutes:Math.floor(process.uptime()/60),
+      purchasesBlocked:isPurchasesDisabled(),submissionsBlocked:isSubmissionsDisabled()
+    }:undefined,
     kpis: {
       totalProducts: store.products.filter((p) => p.status !== 'archived').length,
       totalCategories: store.categories.filter((c) => c.isActive).length,
-      ...(catalogueOnly ? {
+      ...(metrics ? {
+        totalOrders:metrics.totalOrders,totalRevenue:metrics.collectedRevenue,
+        pendingOrders:monitoring||canSeeOrders?metrics.pendingOrders:null,pendingPayments:metrics.pendingPayments,
+        pendingCustomRequests:canSeeCustom?metrics.pendingCustomRequests:null,
+        upcomingBookings:canSeeBookings?metrics.upcomingBookings:null,
+        activeOffers:null,pendingReviews:null,
+      } : catalogueOnly ? {
         totalOrders:null, totalRevenue:null, pendingOrders:null, pendingPayments:null,
         pendingCustomRequests:null, upcomingBookings:canSeeBookings ? (pool?await cloudBookings():appointments()).filter(b=>['Pending','Confirmed'].includes(b.status) && b.eventDate>=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Kolkata'})).length : null, activeOffers:null, pendingReviews:null,
       } : {
-        totalOrders: canSeeOrders || role === 'marketing_admin' ? store.orders.length : null,
+        totalOrders: canSeeOrders || monitoring ? store.orders.length : null,
         totalRevenue: canSeeRevenue ? totalRevenue : null,
-        pendingOrders: canSeeOrders ? pendingOrdersCount : null,
+        pendingOrders: monitoring||canSeeOrders ? pendingOrdersCount : null,
         pendingPayments: canSeeRevenue ? pendingPaymentCount : null,
         pendingCustomRequests: canSeeCustom ? pendingCustomCount : null,
         upcomingBookings: canSeeBookings ? upcomingBookingsCount : null,
         activeOffers: activeOffersCount,
         pendingReviews: store.reviews.filter((r) => !r.approved).length,
       }),
-      lowStockCount: lowStockProducts.length,
+      lowStockCount: PERMISSIONS.MANAGE_INVENTORY.includes(role)?lowStockProducts.length:null,
     },
-    lowStockProducts: lowStockProducts.map((p) => ({
+    lowStockProducts: (PERMISSIONS.MANAGE_INVENTORY.includes(role)?lowStockProducts:[]).map((p) => ({
       id: p.id,
       name: p.name,
       stockQty: p.stockQty,
@@ -155,7 +180,7 @@ router.get('/overview', requireRole(...PERMISSIONS.VIEW_OVERVIEW), adminCatalogu
     })),
     categoryBreakdown,
     recentOrders: canSeeOrders ? orders.slice(0, 5) : [],
-    recentActivity: catalogueOnly ? [] : store.auditLogs.slice(0, 8),
+    recentActivity: catalogueOnly || role!=='super_admin' ? [] : store.auditLogs.slice(0, 8),
   });
 }));
 
@@ -350,7 +375,12 @@ router.get('/orders', requireRole(...PERMISSIONS.VIEW_ORDERS), handler(async(req
   if(pool){
     const restricted=isPurchasesDisabled()||isSubmissionsDisabled();
     const orders=await adminOrders(pool,req.admin.role,null,restricted);
-    return res.json({success:true,orders,whatsappEnabled:!restricted&&Boolean(env.whatsappNumber),
+    let rates=null;
+    if(!restricted&&env.whatsappNumber&&PERMISSIONS.UPDATE_ORDER_FULFILMENT.includes(req.admin.role)){
+      const {rows}=await pool.query('SELECT approved FROM bazaar.delivery_draft WHERE singleton AND active AND approved=draft');
+      try{rates=approvedPolicy(rows[0]?.approved).rates}catch{ /* Keep recording closed. */ }
+    }
+    return res.json({success:true,orders,rates,whatsappEnabled:Boolean(rates),
       cancellationEnabled:!restricted&&process.env.ALLOW_COD_CANCELLATION==='true'});
   }
   const store = getDemoStore();
@@ -573,21 +603,27 @@ async function stylingStore(){
     {services:services(),serviceBookings:appointments(),blockedDates:blockedDates()};
 }
 
-router.get('/custom-requests', requireRole(...PERMISSIONS.VIEW_CUSTOM_ADVANCES), handler(async (req,res) => {
+router.get('/custom-requests', requireRole(...PERMISSIONS.VIEW_ENQUIRIES), handler(async (req,res) => {
   const store = await requestStore(req.params.id);
-  res.json({ success: true, customRequests: store.customRequests });
+  const customRequests=req.admin.role==='marketing_admin'?store.customRequests.map(
+    ({id,requestNumber,categoryLabel,status,whatsappNumber})=>({id,requestNumber,categoryLabel,status,
+      whatsappNumber:status==='New'?whatsappNumber:undefined})):store.customRequests;
+  res.json({success:true,customRequests});
 }));
 
 router.patch(
   '/custom-requests/:id',
   blockSubmissions,
-  requireRole('super_admin', 'cdft_admin', 'accounts_admin'),
+  requireRole(...PERMISSIONS.VIEW_ENQUIRIES),
   validate(customRequestUpdateSchema),
   handler(async (req,res) => {
     const store = await requestStore(req.params.id);
     const item = store.customRequests.find((r) => r.id === req.params.id);
     if (!item) return res.status(404).json({ success: false, message: 'Custom request not found.' });
 
+    const marketing=req.admin.role==='marketing_admin';
+    if(marketing&&(item.status!=='New'||req.body.status!=='Cancelled'||Object.keys(req.body).length!==1))
+      return res.status(403).json({message:'Only new enquiry cancellation is permitted.'});
     const original=JSON.stringify(item);
     const transitions={'New':['Quoted','Cancelled'],'Quoted':['Advance Paid','In Making','Cancelled'],
       'Advance Paid':['In Making','Cancelled'],'In Making':['Ready','Cancelled'],'Ready':['Delivered','Cancelled']};
@@ -615,11 +651,11 @@ router.patch(
     if(pool){
       const saved=await pool.query('UPDATE bazaar.design_requests SET data=$1 WHERE id=$2 AND data=$3',[item,item.id,original]);
       if(!saved.rowCount)return res.status(409).json({message:'Request changed. Reload and retry.'});
-      return res.json({success:true,customRequest:item});
+      return res.json({success:true,customRequest:marketing?{id:item.id,status:item.status}:item});
     }
     if (market().prepare('SELECT 1 FROM design_requests WHERE id=?').get(item.id)) {
       market().prepare('UPDATE design_requests SET data=? WHERE id=?').run(JSON.stringify(item),item.id);
-      return res.json({success:true,customRequest:item});
+      return res.json({success:true,customRequest:marketing?{id:item.id,status:item.status}:item});
     }
     appendAuditLog(
       req.admin,
@@ -629,7 +665,7 @@ router.patch(
       `Updated custom request ${item.requestNumber} (${item.status}).`
     );
     saveDemoStore();
-    return res.json({ success: true, customRequest: item });
+    return res.json({ success: true, customRequest: marketing?{id:item.id,status:item.status}:item });
   })
 );
 
@@ -705,6 +741,7 @@ async function saveService(req, res, next) {
     const service = {
       ...(previous || { id:randomUUID(), slug:slugify(name) || randomUUID() }),
       name, description, startingPrice, isActive,
+      ...(req.body.availability!==undefined ? {availability:req.body.availability} : {}),
       ...(req.body.durationMinutes!==undefined ? {durationMinutes:req.body.durationMinutes} : {}),
       ...(req.body.demo !== undefined ? {demo:req.body.demo} : {}),
       pricePlaceholder:previous && req.body.startingPrice === undefined ? previous.pricePlaceholder :
@@ -809,7 +846,13 @@ router.post('/blocked-dates', requireRole(...PERMISSIONS.MANAGE_BLOCKED_DATES), 
   if(pool){
     await transaction(async c=>{
       await c.query('SELECT id FROM bazaar.styling ORDER BY id FOR UPDATE');
-      const existing=await c.query("SELECT id FROM bazaar.appointments WHERE data->>'eventDate'=$1 AND data->>'status' IN ('Pending','Confirmed')",[date]);
+      const existing=await c.query(`SELECT id FROM bazaar.appointments
+        WHERE data->>'status' IN ('Pending','Confirmed')
+          AND (data->>'eventDate'=$1 OR (
+            data->>'eventDate'=to_char($1::date-1,'YYYY-MM-DD')
+            AND (data->>'eventDate')::date + (data->>'timeSlot')::time
+              + make_interval(mins=>coalesce((data->>'durationMinutes')::int,1)) > $1::date
+          )) LIMIT 1`,[date]);
       if(existing.rowCount)throw Object.assign(Error('Date has active bookings.'),{status:409});
       await c.query('INSERT INTO bazaar.unavailable_dates VALUES($1,$2,$3)',[entry.id,date,entry.reason]);
     });
@@ -959,7 +1002,16 @@ adminReviews(router,requireRole(...PERMISSIONS.MODERATE_REVIEWS),handler);
 
 router.get(
   '/customers',
-  requireRole('super_admin', 'cdft_admin', 'accounts_admin', 'marketing_admin'),
+  requireRole('super_admin', 'accounts_admin', 'marketing_admin'),
+  handler(async(req,res,next)=>{
+    if(pool){
+      const page=req.query.page??'1';
+      if(typeof page!=='string'||!/^[1-9]\d{0,5}$/.test(page))return res.status(400).json({message:'Invalid customer page.'});
+      return res.set('Cache-Control','private, no-store').json({success:true,...await customerStats(pool,req.admin.role,Number(page))});
+    }
+    if(env.dataMode!=='demo_store')return res.status(503).json({message:'Registered customers require the private PostgreSQL connection.'});
+    next();
+  }),
   (req, res) => {
     const store = getDemoStore();
     const byPhone = new Map();
@@ -1005,7 +1057,13 @@ router.get(
   }
 );
 
-router.get('/reports', requireRole(...PERMISSIONS.VIEW_REPORTS), adminCatalogue, (req, res) => {
+router.get('/reports', requireRole(...PERMISSIONS.VIEW_REPORTS), adminCatalogue,handler(async(req,res,next)=>{
+  if(!pool)return next();
+  const canSeeFinancials=PERMISSIONS.VIEW_REVENUE.includes(req.admin.role);
+  const totals=await summary(pool,req.admin.role);
+  const byCategory=await categorySales(pool,req.catalogue,canSeeFinancials);
+  return res.json({success:true,canSeeFinancials,summary:totals,byCategory,source:'cod'});
+}), (req, res) => {
   if (env.dataMode !== 'demo_store') {
     return res.status(503).json({success:false, message:'Order reports are unavailable in catalogue mode.'});
   }
@@ -1064,85 +1122,7 @@ router.get('/reports', requireRole(...PERMISSIONS.VIEW_REPORTS), adminCatalogue,
 // =========================================================================
 // 9. USERS & ROLES, SETTINGS, AUDIT LOGS, DEMO RESET (Super Admin / Accounts)
 // =========================================================================
-router.get('/users', requireRole(...PERMISSIONS.MANAGE_USERS), (req, res) => {
-  const store = getDemoStore();
-  const users = store.adminUsers.map(({ passwordHash, ...safe }) => ({
-    ...safe,
-    roleLabel: ROLE_META[safe.role]?.label || safe.role,
-  }));
-  res.json({ success: true, users, roleMeta: ROLE_META });
-});
-
-router.post('/users', requireRole(...PERMISSIONS.MANAGE_USERS), validate(userCreateSchema), (req, res) => {
-  const store = getDemoStore();
-  const { fullName, email, password, department, role } = req.body;
-  if (!fullName?.trim() || !email?.trim() || !password || password.length < 6) {
-    return res.status(400).json({
-      success: false,
-      message: 'Full name, valid email, and password (min 6 chars) are required.',
-    });
-  }
-  if (!ALL_ADMIN_ROLES.includes(role)) {
-    return res.status(400).json({ success: false, message: 'Invalid administrator role.' });
-  }
-  const normalized = email.trim().toLowerCase();
-  if (store.adminUsers.some((u) => u.email.toLowerCase() === normalized)) {
-    return res.status(409).json({ success: false, message: 'Email is already registered.' });
-  }
-
-  const created = {
-    id: `adm-${Date.now()}`,
-    fullName: fullName.trim(),
-    email: normalized,
-    passwordHash: hashPassword(password),
-    department: department || ROLE_META[role].department,
-    role,
-    isActive: true,
-    isDemo: !env.isSupabaseConfigured,
-  };
-  store.adminUsers.push(created);
-  appendAuditLog(
-    req.admin,
-    'ADMIN_USER_CREATED',
-    'admin_user',
-    created.id,
-    `Created admin "${created.email}" with role "${created.role}".`
-  );
-  saveDemoStore();
-
-  const { passwordHash, ...safe } = created;
-  return res.status(201).json({ success: true, user: safe });
-});
-
-router.patch('/users/:id', requireRole(...PERMISSIONS.MANAGE_USERS), validate(userUpdateSchema), (req, res) => {
-  const store = getDemoStore();
-  const user = store.adminUsers.find((u) => u.id === req.params.id);
-  if (!user) return res.status(404).json({ success: false, message: 'Admin user not found.' });
-
-  if (req.body.role !== undefined) {
-    if (!ALL_ADMIN_ROLES.includes(req.body.role)) {
-      return res.status(400).json({ success: false, message: 'Invalid role.' });
-    }
-    user.role = req.body.role;
-    user.department = req.body.department || ROLE_META[req.body.role].department;
-  }
-  if (req.body.isActive !== undefined) {
-    if (user.id === req.admin.id && req.body.isActive === false) {
-      return res.status(400).json({ success: false, message: 'You cannot deactivate your own account.' });
-    }
-    user.isActive = Boolean(req.body.isActive);
-  }
-  appendAuditLog(
-    req.admin,
-    'ADMIN_USER_UPDATED',
-    'admin_user',
-    user.id,
-    `Updated "${user.email}" (role=${user.role}, active=${user.isActive}).`
-  );
-  saveDemoStore();
-  const { passwordHash, ...safe } = user;
-  return res.json({ success: true, user: safe });
-});
+router.use('/users',requireRole(...PERMISSIONS.MANAGE_USERS),directory);
 
 // A draft cannot authorize delivery or change the fee charged at checkout.
 const settingsAdmin=requireRole(...PERMISSIONS.MANAGE_SETTINGS);
@@ -1198,10 +1178,20 @@ router.patch('/settings', requireRole(...PERMISSIONS.MANAGE_SETTINGS), validate(
   res.json({ success: true, settings: store.settings });
 });
 
-router.get('/audit-logs', requireRole(...PERMISSIONS.VIEW_AUDIT_LOGS), (req, res) => {
+router.get('/audit-logs', requireRole(...PERMISSIONS.VIEW_AUDIT_LOGS), handler(async(req,res)=>{
+  if(supabaseAdmin){
+    const {data,error}=await supabaseAdmin.from('audit_logs')
+      .select('id,created_at,action,entity_type,admin_id,entity_id,metadata').order('created_at',{ascending:false}).limit(100);
+    if(error)return res.status(503).json({message:'Audit log unavailable.'});
+    return res.json({success:true,auditLogs:data.map(row=>({
+      id:row.id,createdAt:row.created_at,action:row.action,summary:row.entity_type==='admin_user'?
+        [row.entity_type,row.entity_id,row.metadata?.role,row.metadata?.status,row.metadata?.viewOnly?'view':'manage'].join(' / '):row.entity_type,
+      adminEmail:row.admin_id?'Admin '+row.admin_id.slice(0,8):'System or removed account'
+    }))});
+  }
   const store = getDemoStore();
   res.json({ success: true, auditLogs: store.auditLogs });
-});
+}));
 
 router.post('/demo-reset', requireRole('super_admin'), (req, res) => {
   if (!env.allowDemo || env.isSupabaseConfigured) {

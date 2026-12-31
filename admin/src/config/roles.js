@@ -1,7 +1,8 @@
-export const API_URL = import.meta.env.MODE === 'staging' ? 'http://127.0.0.1:5051/api/v1' : import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
-export const CUSTOMER_URL = import.meta.env.VITE_CUSTOMER_URL || (import.meta.env.DEV ? 'http://localhost:5173' : '');
+export const API_URL = import.meta.env.MODE === 'staging' ? 'http://127.0.0.1:5051/api/v1' : import.meta.env.MODE==='isolated' ? '/api/v1' : import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
+export const CUSTOMER_URL = import.meta.env.MODE==='isolated' ? 'http://127.0.0.1:5183' : import.meta.env.VITE_CUSTOMER_URL || (import.meta.env.DEV ? 'http://localhost:5173' : '');
 
 export const ROLE_BADGES = {
+  cs_admin: {label:'Computer Science Admin',dept:'Computer Science',color:'bg-indigo-100 text-indigo-900'},
   super_admin: { label: 'Super Admin', dept: 'Computer Science', color: 'bg-navy-900 text-white' },
   cdft_admin: { label: 'CDFT Admin', dept: 'CDFT', color: 'bg-indigo-100 text-indigo-900' },
   viscom_admin: { label: 'VisCom Admin', dept: 'Visual Communication', color: 'bg-sky-100 text-sky-900' },
@@ -14,7 +15,7 @@ export const ADMIN_NAV_ITEMS = [
     id: 'overview',
     label: 'Overview',
     to: '/dashboard',
-    roles: ['super_admin', 'cdft_admin', 'viscom_admin', 'marketing_admin', 'accounts_admin'],
+    roles: ['cs_admin','super_admin', 'cdft_admin', 'viscom_admin', 'marketing_admin', 'accounts_admin'],
   },
   {
     id: 'orders',
@@ -98,7 +99,7 @@ export const ADMIN_NAV_ITEMS = [
     id: 'customers',
     label: 'Customers',
     to: '/customers',
-    roles: ['super_admin', 'cdft_admin', 'accounts_admin', 'marketing_admin'],
+    roles: ['super_admin', 'accounts_admin', 'marketing_admin'],
   },
   {
     id: 'reports',
@@ -106,6 +107,7 @@ export const ADMIN_NAV_ITEMS = [
     to: '/reports',
     roles: ['super_admin', 'cdft_admin', 'marketing_admin', 'accounts_admin'],
   },
+  {id:'custom-requests',label:'Enquiries',to:'/custom-requests',roles:['super_admin','marketing_admin','cdft_admin','accounts_admin']},
   {
     id: 'users',
     label: 'Users & Roles',

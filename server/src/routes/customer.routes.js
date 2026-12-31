@@ -19,7 +19,7 @@ import { blockSubmissions, isSubmissionsDisabled } from '../middleware/previewGu
 
 const router = Router();
 const lifetime = 7*86400000;
-const cookie = env.isProduction ? '__Host-mrcas' : 'mrcas_local';
+const cookie = env.isProduction ? '__Host-mrcas' : env.isolatedDev ? 'mrcas_isolated' : 'mrcas_local';
 const flags = {httpOnly:true,sameSite:'lax',secure:env.isProduction,path:'/'};
 const digest = value => createHash('sha256').update(value).digest('hex');
 const run = handler => (req,res,next) => Promise.resolve(handler(req,res)).catch(next);

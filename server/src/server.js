@@ -40,7 +40,7 @@ export async function startServer() {
       market();
     }
     if (closing) return;
-    const host = env.vpsPeer ? '127.0.0.1' : env.isProduction ? '0.0.0.0' : env.stagingAdmin || env.localMarket ? '127.0.0.1' : undefined;
+    const host = env.isProduction && !env.vpsPeer ? '0.0.0.0' : '127.0.0.1';
     server = createServer(app);
     server.listen(env.PORT, host);
     await once(server, 'listening');
@@ -58,8 +58,9 @@ export async function startServer() {
 }
 
 if (import.meta.main) {
-  startServer().catch(() => {
-    console.error('API startup failed. Check configuration, database readiness and port availability.');
+  startServer().catch(error => {
+    if(error.code==='EADDRINUSE') console.error('API port already in use. For parallel local work use npm run dev:isolated in server, client and admin.');
+    else console.error('API startup failed. Check configuration, database readiness and port availability.');
     process.exitCode = 1;
   });
 }

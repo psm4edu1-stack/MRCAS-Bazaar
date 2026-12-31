@@ -7,16 +7,22 @@ import { useToast } from '../context/ToastContext';
 import { formatINR } from '../utils/formatters';
 
 export function CustomersPage() {
-  const { showToast } = useToast();
   const {admin}=useAdminAuth();
   const [data, setData] = useState(null);
+  const [page,setPage]=useState(1);
 
+  const [failure,setFailure]=useState('');
   useEffect(() => {
-    adminRequest('/admin/customers')
-      .then((res) => setData(res))
-      .catch((err) => showToast(err.message, 'error'));
-  }, []);
+    let active=true;
+    setData(null);
+    setFailure('');
+    adminRequest('/admin/customers?page='+page)
+      .then((res) => {if(active)setData(res)})
+      .catch((err) => {if(active)setFailure(err.message || 'Data unavailable.')});
+    return ()=>{active=false};
+  }, [page]);
 
+  if(failure)return <p role="alert">{failure}</p>;
   if (!data) return <div className="py-10 text-sm text-slate-500">Loading customers...</div>;
 
   if (!data.anonymised && !['super_admin','accounts_admin','cdft_admin'].includes(admin?.role)) return <p role="alert">Aggregate statistics unavailable.</p>;
@@ -26,7 +32,7 @@ export function CustomersPage() {
         <div>
           <h1 className="text-2xl font-bold text-navy-950">Anonymised Customer Statistics</h1>
           <p className="text-sm text-slate-600 mt-0.5">
-            Marketing role sees aggregate counts only (customer phone/email PII is protected).
+            Only aggregate counts are shown.
           </p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -52,9 +58,14 @@ export function CustomersPage() {
       <div>
         <h1 className="text-2xl font-bold text-navy-950">Customer Directory</h1>
         <p className="text-sm text-slate-600 mt-0.5">
-          Historical orders grouped by contact. Registered profiles are pending integration.
+          {data.registered?'Registered accounts by order volume. Cancelled and guest orders are excluded.':'Historical orders grouped by contact.'}
         </p>
       </div>
+      {data.registered && (data.hasNext||page>1) && <nav aria-label="Customer pages" className="flex gap-4 text-sm">
+        <button disabled={page===1} onClick={()=>setPage(page-1)}>Previous</button>
+        <span>Page {page}</span>
+        <button disabled={!data.hasNext} onClick={()=>setPage(page+1)}>Next</button>
+      </nav>}
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -67,14 +78,14 @@ export function CustomersPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {data.customers.map((c) => (
-                <tr key={c.phone}>
+              {data.customers.map((c,index) => (
+                <tr key={index}>
                   <td className="px-5 py-3.5 font-semibold text-navy-950">
                     {c.name?.slice(0,1)}***
                   </td>
                   <td className="px-5 py-3.5 font-mono text-xs">***{String(c.phone||'').slice(-4)}</td>
                   <td className="px-5 py-3.5">{c.ordersCount}</td>
-                  <td className="px-5 py-3.5 font-semibold">{formatINR(c.totalSpent)}</td>
+                  <td className="px-5 py-3.5 font-semibold">{c.totalSpent==null?'Restricted':formatINR(c.totalSpent)}</td>
                 </tr>
               ))}
             </tbody>
@@ -90,10 +101,11 @@ export function ReportsPage() {
   const { showToast } = useToast();
   const [report, setReport] = useState(null);
 
+  const [failure,setFailure]=useState('');
   useEffect(() => {
     adminRequest('/admin/reports')
       .then((res) => setReport(res))
-      .catch((err) => showToast(err.message, 'error'));
+      .catch((err) => setFailure(err.message || 'Data unavailable.'));
   }, []);
 
   const financial=report?.canSeeFinancials && ['super_admin','accounts_admin'].includes(admin?.role);
@@ -113,6 +125,7 @@ export function ReportsPage() {
     }
   };
 
+  if(failure)return <p role="alert">{failure}</p>;
   if (!report) return <div className="py-10 text-sm text-slate-500">Loading analytics...</div>;
 
   return (
@@ -122,7 +135,7 @@ export function ReportsPage() {
           <h1 className="text-2xl font-bold text-navy-950">Analytics &amp; Reports</h1>
           <p className="text-sm text-slate-600 mt-0.5">
             {financial
-              ? 'Historical order values. COD reconciliation is unavailable.'
+              ? 'Order totals include shipping. Category values exclude shipping and use the current catalogue grouping.'
               : 'Operational volume & category metrics (revenue figures restricted to Accounts & Super Admin).'}
           </p>
         </div>
@@ -151,7 +164,7 @@ export function ReportsPage() {
               </p>
             </div>
             <div className="bg-white border border-slate-200 rounded-2xl p-5">
-              <span className="text-xs text-slate-500">Legacy paid value</span>
+              <span className="text-xs text-slate-500">{report.source==='cod'?'COD collected':'Paid value'}</span>
               <p className="text-2xl font-bold text-emerald-700 mt-1">
                 {formatINR(report.summary.collectedRevenue)}
               </p>
@@ -196,112 +209,7 @@ export function ReportsPage() {
   );
 }
 
-export function UsersRolesPage() {
-  const { admin } = useAdminAuth();
-  const { showToast } = useToast();
-  const [users, setUsers] = useState([]);
-  useEffect(() => {
-    adminRequest('/admin/users')
-      .then((res) => setUsers(res.users || []))
-      .catch((err) => showToast(err.message, 'error'));
-  }, []);
-
-  const lastSuper=user=>user.role==='super_admin' && user.isActive &&
-    users.filter(u=>u.role==='super_admin' && u.isActive).length<=1;
-  const updateUser = async (user, patch) => {
-    if(lastSuper(user) || !window.confirm('Change access for '+user.fullName+'?'))return;
-    try {
-      const res = await adminRequest(`/admin/users/${user.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify(patch),
-      });
-      setUsers((prev) => prev.map((u) => (u.id === user.id ? res.user : u)));
-      showToast(`Updated ${user.email}`);
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
-  };
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-navy-950">Users &amp; Role Governance</h1>
-        <p className="text-sm text-slate-600 mt-0.5">
-          Only Super Admin (Computer Science) can create administrator accounts, assign roles, or
-          deactivate access.
-        </p>
-      </div>
-
-      <fieldset disabled className="min-w-0 bg-white border rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-        <legend>Invitation preview</legend>
-        <p className="sm:col-span-2">Invitations are unavailable. Institutional email verification and Super Admin approval are required before assignment and activation.</p>
-        {['Full name','Institutional email','Department'].map(label=><label key={label}>{label}<input className="w-full border rounded-xl p-2"/></label>)}
-        <label>Requested role
-        <select className="w-full border rounded-xl p-2">
-          <option value="super_admin">Super Admin (CS)</option>
-          <option value="cdft_admin">CDFT Admin</option>
-          <option value="viscom_admin">VisCom Admin</option>
-          <option value="marketing_admin">Marketing Admin</option>
-          <option value="accounts_admin">Accounts Admin</option>
-        </select></label>
-      </fieldset>
-
-      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
-              <tr>
-                <th className="px-5 py-3">Administrator</th>
-                <th className="px-5 py-3">Department</th>
-                <th className="px-5 py-3">Assigned Role</th>
-                <th className="px-5 py-3 text-right">Account Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {users.map((u) => (
-                <tr key={u.id}>
-                  <td className="px-5 py-3.5">
-                    <p className="font-semibold text-navy-950">{u.fullName}</p>
-                    <p className="text-xs text-slate-500">{u.email}</p>
-                  </td>
-                  <td className="px-5 py-3.5 text-xs text-slate-600">{u.department}</td>
-                  <td className="px-5 py-3.5">
-                    <select
-                      aria-label={"Assigned role for "+u.fullName} value={u.role}
-                      disabled={u.id === admin?.id || lastSuper(u)}
-                      onChange={(e) => updateUser(u, { role: e.target.value })}
-                      className="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white disabled:opacity-60"
-                    >
-                      <option value="super_admin">Super Admin</option>
-                      <option value="cdft_admin">CDFT Admin</option>
-                      <option value="viscom_admin">VisCom Admin</option>
-                      <option value="marketing_admin">Marketing Admin</option>
-                      <option value="accounts_admin">Accounts Admin</option>
-                    </select>
-                  </td>
-                  <td className="px-5 py-3.5 text-right">
-                    <button
-                      type="button"
-                      disabled={u.id === admin?.id || lastSuper(u)}
-                      onClick={() => updateUser(u, { isActive: !u.isActive })}
-                      className={`px-3 py-1 rounded-full text-xs font-semibold border disabled:opacity-50 ${
-                        u.isActive
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          : 'bg-rose-50 text-rose-700 border-rose-200'
-                      }`}
-                    >
-                      {u.isActive ? 'Active' : 'Deactivated'}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  );
-}
+export {default as UsersRolesPage} from './DirectoryPage';
 
 const pinList=value=>value.split(/[,\s]+/).filter(Boolean);
 export function SettingsAdminPage() {
@@ -324,7 +232,8 @@ export function SettingsAdminPage() {
     let current=true;
     adminRequest('/admin/settings/delivery').then(({draft,active,approved})=>{
       if(current)setState({active:!!active,approved:!!approved});
-      if(current)setForm({eligible:draft?.eligible.join(', ')??'',excluded:draft?.excluded.join(', ')??'',
+      if(current)setForm({tamilNadu:draft?.rates?String(draft.rates.tamilNadu/100):'',
+        restOfIndia:draft?.rates?String(draft.rates.restOfIndia/100):'',eligible:draft?.eligible.join(', ')??'',excluded:draft?.excluded.join(', ')??'',
         areas:draft?.areas??'',exclusions:draft?.exclusions??''});
     }).catch(()=>{if(current)setMessage('Delivery settings unavailable. Orders remain closed.')});
     return ()=>{current=false};
@@ -338,11 +247,20 @@ export function SettingsAdminPage() {
       setMessage('Enter unique six-digit PIN codes. Remove duplicates and overlaps.');return;
     }
     if(!eligible.length){setMessage('Enter at least one eligible PIN for review.');return;}
+    const rates={};
+    for(const key of ['tamilNadu','restOfIndia']){
+      const amount=form[key];
+      const paise=Math.round(Number(amount)*100);
+      if(!/^\d+(?:\.\d{1,2})?$/.test(amount)||!Number.isSafeInteger(paise)||paise<=0){
+        setMessage('Enter both positive delivery fees in rupees with up to two decimals.');return;
+      }
+      rates[key]=paise;
+    }
     if(state.active&&!window.confirm('Saving a draft will disable delivery. Continue?'))return;
     setBusy(true);setMessage('');
     try{
       await adminRequest('/admin/settings/delivery',{method:'PUT',body:JSON.stringify({
-        tariff:'india-flat-v1',feePaise:null,eligible,excluded,areas:form.areas,exclusions:form.exclusions})});
+        tariff:'india-flat-v1',rates,feePaise:null,eligible,excluded,areas:form.areas,exclusions:form.exclusions})});
       setState({active:false,approved:false});setDirty(false);
       setMessage('Draft saved. Orders remain closed.');
     }catch{setMessage('Draft could not be saved. Check the settings and try again.')}
@@ -352,7 +270,7 @@ export function SettingsAdminPage() {
     <h1 className="text-2xl font-bold text-navy-950">Store settings</h1>
     <div className="rounded-2xl border bg-white p-5 space-y-3">
       <h2 className="font-semibold">Home delivery &middot; Cash on Delivery</h2>
-      <p>Shipping per order within India · ₹60 in Tamil Nadu · ₹100 elsewhere. Styling bookings are exempt.</p>
+      <p>Set domestic shipping fees per order. Rates require separate approval. Styling bookings are exempt.</p>
       <p>Delivery {state.active?'active':'inactive'} · {state.approved?'Approved configuration':'Awaiting approval'}</p>
       <button type="button" className="rounded-lg border px-3 py-2 disabled:opacity-50" disabled={busy||(!state.active&&(!state.approved||dirty))} onClick={toggle}>
         {state.active?'Deactivate delivery':'Activate approved delivery'}
@@ -360,6 +278,11 @@ export function SettingsAdminPage() {
       {form && <form onSubmit={save} onChange={()=>setDirty(true)}>
         <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
           <legend className="font-semibold mb-2">Delivery draft</legend>
+          {[['tamilNadu','Tamil Nadu fee (INR)'],['restOfIndia','Rest of India fee (INR)']].map(([key,label])=>
+            <label className="grid gap-1 text-sm" key={key}>{label}
+              <input type="number" min="0.01" step="0.01" required className="rounded-lg border p-2"
+                value={form[key]} onChange={e=>setForm({...form,[key]:e.target.value})}/>
+            </label>)}
           <p className="sm:col-span-2 text-sm">Separate eligible PINs with commas or spaces. Enter one area per line. Saving disables delivery until separate review of the state rates and coverage.</p>
           {[['areas','Delivery areas'],['eligible','Eligible PIN codes'],['excluded','Excluded PIN codes'],['exclusions','Other exclusions']].map(([key,label])=>
             <label key={key} className="grid gap-1 text-sm">{label}
@@ -379,18 +302,20 @@ export function AuditLogsPage() {
   const { showToast } = useToast();
   const [logs, setLogs] = useState([]);
 
+  const [failure,setFailure]=useState('');
   useEffect(() => {
     adminRequest('/admin/audit-logs')
       .then((res) => setLogs(res.auditLogs || []))
-      .catch((err) => showToast(err.message, 'error'));
+      .catch((err) => setFailure(err.message || 'Data unavailable.'));
   }, []);
 
+  if(failure)return <p role="alert">{failure}</p>;
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-navy-950">Security Audit Logs</h1>
         <p className="text-sm text-slate-600 mt-0.5">
-          Chronological record of logins, order updates, product changes, and role governance.
+          Latest recorded events. The hosted view shows up to 100 catalogue audit entries.
         </p>
       </div>
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">

@@ -28,14 +28,6 @@ const forgotSchema = z.object({
   email: z.string().email(),
 });
 
-const DEMO_PASSWORDS_FOR_DISPLAY = {
-  'superadmin@mrcas.edu.in': 'Mrcas@2026',
-  'cdft@mrcas.edu.in': 'Cdft@2026',
-  'viscom@mrcas.edu.in': 'Viscom@2026',
-  'marketing@mrcas.edu.in': 'Marketing@2026',
-  'accounts@mrcas.edu.in': 'Accounts@2026',
-};
-
 router.get('/mode', (req, res) => {
   res.json({
     success: true,
@@ -56,11 +48,10 @@ router.get('/demo-accounts', (req, res) => {
 
   const store = getDemoStore();
   const accounts = store.adminUsers
-    .filter((u) => u.isActive && DEMO_PASSWORDS_FOR_DISPLAY[u.email])
+    .filter((u) => u.isActive && Object.hasOwn(ROLE_META,u.role))
     .map((u) => ({
       fullName: u.fullName,
       email: u.email,
-      demoPassword: DEMO_PASSWORDS_FOR_DISPLAY[u.email],
       department: u.department,
       role: u.role,
       roleLabel: ROLE_META[u.role]?.label || u.role,
@@ -95,7 +86,7 @@ router.post('/login', validate(loginSchema), async (req, res, next) => {
 
       const { data: adminRecord, error: adminErr } = await supabaseAdmin
         .from('admin_users')
-        .select('id, full_name, email, department, role, is_active')
+        .select('*')
         .eq('id', data.user.id)
         .single();
 
@@ -108,7 +99,7 @@ router.post('/login', validate(loginSchema), async (req, res, next) => {
 
       let handle;
       try{
-        handle=adminSessions.issue(data.session,data.user.id);
+        handle=adminSessions.issue(data.session,data.user.id,adminRecord.access_version);
         if(!await adminSessions.verify(handle,isolatedAdminAuth()))throw Error();
       }catch {
         return res.status(503).json({ success: false, message: 'Cannot verify session.' });
@@ -124,6 +115,7 @@ router.post('/login', validate(loginSchema), async (req, res, next) => {
           email: adminRecord.email,
           department: adminRecord.department,
           role: adminRecord.role,
+          viewOnly:adminRecord.view_only===true,
           roleLabel: ROLE_META[adminRecord.role]?.label || adminRecord.role,
         },
       });
@@ -174,6 +166,7 @@ router.post('/login', validate(loginSchema), async (req, res, next) => {
         email: admin.email,
         department: admin.department,
         role: admin.role,
+        viewOnly:admin.viewOnly===true,
         roleLabel: ROLE_META[admin.role]?.label || admin.role,
         isDemo: true,
       },

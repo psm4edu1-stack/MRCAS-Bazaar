@@ -272,10 +272,16 @@ function ServiceEditor({ service, cancel, saved }) {
   async function submit(event) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
+    const days=values.getAll('serviceDay').map(Number);
+    const opens=values.get('opens'),closes=values.get('closes');
+    const availability=days.length||opens||closes?{days,opens,closes}:null;
+    if(availability&&(!days.length||!opens||!closes||opens===closes))
+      return showToast('Choose working days and distinct opening and closing times.','error');
     const body = new FormData();
     const data = {
       name: values.get('name'), description: values.get('description'),
       durationMinutes: values.get('duration') === '' ? null : Number(values.get('duration')),
+      availability,
       startingPrice: values.get('price') === '' ? null : Number(values.get('price')),
       isActive: values.has('active'),
       ...(service.demo ? {demo:values.has('demo')} : {}),
@@ -311,6 +317,13 @@ function ServiceEditor({ service, cancel, saved }) {
       <label className="block">Service name<input name="name" className={input} required minLength={2} maxLength={80} defaultValue={service.name} /></label>
       <label className="block">Description<textarea name="description" className={input} required maxLength={1200} defaultValue={service.description} /></label>
       <label className="block">Duration in minutes<input name="duration" className={input} type="number" min="1" max="1440" defaultValue={service.durationMinutes ?? ''} /></label>
+      <fieldset><legend>Working days (IST)</legend>
+        <div className="flex flex-wrap gap-3">{['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((day,i)=>
+          <label key={day}><input type="checkbox" name="serviceDay" value={i} defaultChecked={service.availability?.days?.includes(i)}/> {day}</label>)}</div>
+        <label>Opens<input type="time" className={input} name="opens" defaultValue={service.availability?.opens||''}/></label>
+        <label>Closes<input type="time" className={input} name="closes" defaultValue={service.availability?.closes||''}/></label>
+        <p>Leave all blank to keep booking closed. Earlier closing times mean the next day.</p>
+      </fieldset>
       <label className="block">Starting price (₹, optional)<input name="price" className={input} type="number" min="0" step="0.01" defaultValue={service.startingPrice ?? ''} /></label>
       {['image', 'banner'].map(field => <div key={field}>
         <label className="block">{field === 'image' ? 'Service card image' : 'Booking page banner'}

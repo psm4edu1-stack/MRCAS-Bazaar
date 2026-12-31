@@ -8,7 +8,7 @@ const reject=(status,message)=>{throw Object.assign(new Error(message),{status})
 export function approvedPolicy(value){
   const result=deliveryDraftSchema.safeParse(value);
   // A prior fee or free delivery approval cannot activate a different tariff.
-  if(!result.success||result.data.tariff!=='india-flat-v1'||result.data.feePaise!==null||
+  if(!result.success||!result.data.rates||result.data.tariff!=='india-flat-v1'||result.data.feePaise!==null||
      result.data.freeFromPaise!=null||result.data.pinFees?.length||!result.data.eligible.length)
     reject(503,'Delivery details will be announced soon');
   return result.data;
@@ -23,7 +23,7 @@ export function deliveryCharge(value,address,subtotal){
   if(!config.eligible.includes(address.pin)||config.excluded.includes(address.pin)||
      !area||blocked.includes(area)||blocked.includes(normalize(address.city))||
      (allowed.length&&!allowed.includes(area)))reject(422,'Delivery unavailable for this address.');
-  try { return shippingPaise(subtotal,address); }
+  try { return shippingPaise(subtotal,address,config.rates); }
   catch { reject(422,'Delivery unavailable for this address.'); }
 }
 
