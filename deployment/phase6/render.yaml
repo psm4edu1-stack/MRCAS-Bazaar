@@ -27,8 +27,6 @@ services:
         value: "cod"
       - key: COD_CHECKOUT_ENABLED
         value: "false"
-      - key: RAZORPAY_TEST_ENABLED
-        value: "false"
       - key: RESET_TEST_ENABLED
         value: "false"
       - key: PRIVATE_PHOTOS_ENABLED

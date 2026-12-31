@@ -24,8 +24,8 @@ test('Render uses the reviewed non-automatic service with a guarded start comman
 
 test('all production safety flags match the backend startup guard', () => {
   const vars = Object.fromEntries(entries.map(([,name,kind,value])=>[name,kind==='sync'?null:JSON.parse(value)]));
-  assert.equal(entries.length,17);
-  assert.equal(Object.keys(vars).length,17);
+  assert.equal(entries.length,16);
+  assert.equal(Object.keys(vars).length,16);
   assert.equal(vars.NODE_ENV,'production');
   assert.equal(vars.PAYMENT_MODE,'cod');
   assert.equal(vars.COD_CHECKOUT_ENABLED,'false');
@@ -52,7 +52,7 @@ for (const app of ['client','admin']) {
     assert.equal(config.env,undefined);
     assert.equal(config.build,undefined);
     const env = {VITE_API_URL:'/api/v1',...(app==='admin'?
-      {VITE_CUSTOMER_URL:'https://shop.example.invalid'}:{VITE_RAZORPAY_TEST:'false'})};
+      {VITE_CUSTOMER_URL:'https://shop.example.invalid'}:{})};
     publicEnvGuard.configResolved({env,command:'build',mode:'production'});
   });
   test(app+' API prefix wins and deep links use the SPA fallback', () => {
@@ -71,3 +71,19 @@ for (const app of ['client','admin']) {
       assert.match(rules.find(x=>x.key===key).value,/no-store/);
   });
 }
+
+test('Render staging export excludes credentials, placeholders and unapproved settings',async()=>{
+  const {stagingImport}=await import('./render-import.mjs');
+  const {parseEnv}=await import('node:util');
+  const template=read('../../docs/phase6.env.example');
+  const result=parseEnv(stagingImport(template+'\nGEMINI_API_KEY=fixture\n',spec));
+  assert.equal(Object.keys(result).length,11);
+  assert.equal(result.SUPABASE_URL,'https://mkhhridvddijgsgshcam.supabase.co');
+  assert.equal(result.DISABLE_PURCHASES,'true');
+  assert.equal(result.DISABLE_SUBMISSIONS,'true');
+  assert.equal(result.COD_CHECKOUT_ENABLED,'false');
+  assert.equal(result.NODE_VERSION,'>=24.16.0 <25');
+  for(const key of Object.keys(result))assert.doesNotMatch(key,/KEY|SECRET|PASSWORD|DATABASE_URL/);
+  assert.throws(()=>stagingImport(template.replace('DISABLE_SUBMISSIONS=true','DISABLE_SUBMISSIONS=false'),spec));
+  assert.throws(()=>stagingImport(template,spec.replace('DISABLE_PURCHASES','UNREVIEWED')));
+});

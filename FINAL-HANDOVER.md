@@ -51,10 +51,15 @@ Require exit 0, then separately check server-side controls. With college-authori
 | Advanced → Health Check Path | /api/v1/health |
 | Advanced → Auto-Deploy | Off |
 
-**Render → Environment** — enter privately, never upload the local file. Render supplies PORT. Copy these nonsecret settings only.
+**Render → Environment Variables** — after the duplicate check, use Add from .env to paste only the contents of the ignored `server/.env.render.staging` from the P6 checkout. Never paste `server/.env` or upload a file containing secrets. Recreate the defaults if absent with `node deployment/phase6/render-import.mjs` from the repository root. It refuses overwrites and exports no credentials. Confirm exactly 11 defaults including the staging URL below. Verify the Node range has no literal quote characters in the field.
+
+Add five mandatory fields separately in the private form — MARKET_DATABASE_URL, MARKET_CA_PEM, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY and CORS_ORIGIN. If any are unavailable, leave the form unsubmitted. Render assigns PORT, RENDER and RENDER_EXTERNAL_URL. Leave pre-deploy command, persistent disks and secret files empty. No separate session secret is required. Stop before Deploy Web Service. The recovery gate blocks the permanent database setup and restricted runtime needed for this backend. Require separate protected deployment approval after prerequisites pass.
+
+The generated defaults passed seven deployment checks. Isolated startup validation rejected the incomplete set and attempts to enable purchases, submissions or COD checkout. The holds do not provide network isolation.
 
 ```dotenv
-NODE_VERSION=>=24.16.0 <25
+NODE_VERSION=">=24.16.0 <25"
+SUPABASE_URL=https://mkhhridvddijgsgshcam.supabase.co
 NODE_ENV=production
 MARKET_POSTGRES=true
 ALLOW_DEMO_MODE=false
@@ -69,11 +74,13 @@ PRIVATE_PHOTOS_ENABLED=false
 - Mandatory private inputs — Supabase staging → Connect → Session pooler. Set MARKET_DATABASE_URL to `postgresql://<approved-restricted-login>.<ref>:<percent-encoded-password>@<session-pooler>:5432/postgres` without query parameters. Use matching project CA certificate PEM in MARKET_CA_PEM. No owner, backup or elevated login. No login creation here.
 - Set SUPABASE_URL from staging and SUPABASE_PUBLISHABLE_KEY plus SUPABASE_SECRET_KEY from the same project's Settings → API Keys. Backend only. CORS_ORIGIN is the two exact approved HTTPS preview origins separated by a comma, no paths, wildcards or trailing slashes.
 - Local comparison — project URL matches. Local NODE_ENV and MARKET_POSTGRES differ. Node version setting, hosted database URL, CA and modern pair are absent. Legacy key names exist locally. Never mix pairs. Omit ALLOW_COD_CANCELLATION entirely despite its local presence. No new JWT secret or demo secret is required for these server-managed sessions. Dashboard values remain unknown.
+- Optional after approval — ADMIN_RECOVERY_ORIGIN must match the approved HTTPS admin site and CORS allowlist for Supabase admin recovery. Do not enable customer test mail on Render.
 - Optional for startup — GEMINI_API_KEY on Render only, required for hosted AI. Verify catalogue stock, prices, English/Tamil, throttling and fallback with approved staging access. Omit WHATSAPP_NUMBER and WHATSAPP_ORDERING_APPROVED until business release.
 - Email blocker — reset.js only supports a registered test mailbox. Its RESEND_API_KEY, RESET_FROM, RESET_TEST_TO and RESET_ORIGIN belong in approved private test settings only. Production startup forbids RESET_TEST_ENABLED=true. A verified sender alone cannot enable hosted customer recovery. Require a separately reviewed recovery path and database permissions. Verify a 15-minute expiry, single use and session invalidation. Admin Auth email is separate. No Resend order or booking mailer was found.
 - Routing — neither app root in the integration checkout has a generated vercel.json. The templates require preparation below. Public HTML and 404 responses confirm missing usable proxy routes, but the exact deployed settings require owner inspection. Vercel → each project → Settings → Environment Variables → Preview only. Set BAZAAR_RENDER_ORIGIN, VITE_API_URL and admin VITE_CUSTOMER_URL as below. Keep production and the existing protected demo unchanged. Inspect deployment source revision and generated rewrites, with API before SPA fallback.
 - After staging approval — require backend Events revision equal to the approved commit. Inspect Logs for startup errors without copying secrets. Verify HTTPS health JSON on cold and warm starts. Following an approved isolated restart verify old admin handles fail. Use two synthetic shoppers and a separate authorized admin, never the primary account. Confirm profile, cart, wishlist persistence, cookie attributes, invalid and expired sessions, cross-account denial, role denial, logout and replay rejection. Check refresh on a product URL, photos, badges and filter return. Intercept WhatsApp navigation. Exercise write scenarios only in disposable fixtures while hosted writes are held.
 - College sign-off — approve hosting, recovery resources, authorized administrators, sender domain, official Bazaar contacts, delivery-only coverage and fees, COD confirmation, cancellations, returns, privacy and terms. The policies page explicitly lacks approved text. General college contacts are not ordering destinations. Confirm availability, prices, working hours, duration, capacity and cancellation rules for each of the four services. Require separate production and commercial approvals.
+- Fulfilment remains delivery only. Campus pickup is out of scope.
 - Evidence recheck — both encrypted SHA-256 sidecars and pinned hashes matched. Database manifest size and checksum matched. Both successful receipts agree on the decrypted dump fingerprint, 147 definitions and 18 tables. Prior verification covered 28 Storage objects. No new decryption or provider rehearsal was performed.
 
 ## Retained Phase 8 evidence

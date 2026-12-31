@@ -36,8 +36,6 @@ services:
         value: "cod"
       - key: COD_CHECKOUT_ENABLED
         value: "false"
-      - key: RAZORPAY_TEST_ENABLED
-        value: "false"
       - key: RESET_TEST_ENABLED
         value: "false"
       - key: PRIVATE_PHOTOS_ENABLED
@@ -63,7 +61,7 @@ services:
 - Use the platform's `PORT`, `RENDER` and HTTPS `RENDER_EXTERNAL_URL`. Production listens on all interfaces and includes the external URL in the origin check. Enter the customer and admin HTTPS origins as a comma-separated `CORS_ORIGIN` without wildcards, paths, trailing slashes or empty items.
 - Set `SUPABASE_URL` to the staging project HTTPS origin. Use its publishable and secret keys only on the API. Keep secrets out of Git, client builds, screenshots and logs. Omit initial administrator, demo, payment, SMS, mail and reset credentials, local modes and `MARKET_DATA_DIR`.
 - Set `MARKET_DATABASE_URL` in the secret manager with the approved restricted login, URL-encoded credentials, verified pooler host, session port 5432 and database `postgres`. Use a pooler-qualified login for this project. The API does not issue `SET ROLE`. Verify inherited runtime permissions and the absence of ownership, privileged memberships, superuser and RLS bypass. Never reuse the backup login. Exclude query parameters, whitespace and fragments. Put the verified staging CA certificate contents in `MARKET_CA_PEM`, with actual or escaped newlines. [The pool](../server/src/store/postgres.js) enables certificate verification and allows six connections per process. Budget for overlapping revisions and the platform connection limit.
-- Configure each browser site separately with `VITE_API_URL=/api/v1` and a same-origin reverse proxy for `/api/v1/*` before SPA fallback. Set the admin `VITE_CUSTOMER_URL` to the exact HTTPS storefront origin and customer `VITE_RAZORPAY_TEST=false`. No proxy rewrites were verified here. Preserve query, method, request body, Origin, Authorization, X-MRCAS, Cookie and Set-Cookie. Disable API caching. Check forwarded IP handling against Express's single trusted hop.
+- Configure each browser site separately with `VITE_API_URL=/api/v1` and a same-origin reverse proxy for `/api/v1/*` before SPA fallback. Set the admin `VITE_CUSTOMER_URL` to the exact HTTPS storefront origin. No proxy rewrites were verified here. Preserve query, method, request body, Origin, Authorization, X-MRCAS, Cookie and Set-Cookie. Disable API caching. Check forwarded IP handling against Express's single trusted hop.
 
 ## Release gates
 
