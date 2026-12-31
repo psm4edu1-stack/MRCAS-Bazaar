@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {checkHosted} from './hosted-smoke.mjs';
+import {checkHosted,previewSettings} from './hosted-smoke.mjs';
 const api='https://fixture.onrender.com';
 const sites=['https://shop-fixture.vercel.app','https://admin-fixture.vercel.app'];
 function fixture(fault){
@@ -55,3 +55,17 @@ for(const fault of ['leak','signup','cache','customer/history','admin/orders','p
 
 test('reject missing catalogue categories',()=>assert.rejects(checkHosted(api,sites,fixture('categories')),/Catalogue/));
 test('distinguish fallback from configured Gemini',()=>assert.rejects(checkHosted(api,sites,fixture('provider')),/Gemini/));
+
+test('preview settings separate browser variables from backend recovery and CORS',()=>{
+  const settings=previewSettings(api,sites);
+  assert.deepEqual(settings.client,{VITE_API_URL:'/api/v1',BAZAAR_RENDER_ORIGIN:api});
+  assert.deepEqual(settings.admin,{...settings.client,VITE_CUSTOMER_URL:sites[0]});
+  assert.deepEqual(settings.render,{CORS_ORIGIN:sites.join(','),ADMIN_RECOVERY_ORIGIN:sites[1]});
+  assert.equal(settings.recoveryRedirect,sites[1]+'/reset-password');
+});
+test('reject missing, duplicate, wildcard, credential-bearing and known production targets',()=>{
+  for(const origin of [undefined,sites[0],'https://*.vercel.app','https://user@fixture.vercel.app',
+      'https://mrcasbazaar.vercel.app','https://mrcas-bazaar.vercel.app',sites[1]+'/reset-password'])
+    assert.throws(()=>previewSettings(api,[sites[0],origin]));
+  assert.throws(()=>previewSettings('https://user@fixture.onrender.com',sites));
+});

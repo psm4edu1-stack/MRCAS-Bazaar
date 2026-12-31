@@ -2,6 +2,14 @@
 
 Primary deployment remains Vercel, Render and Supabase. Nothing here authorizes a purchase, live migration or public release. Use only on a fresh dedicated Ubuntu 24.04 x86-64 VPS after approval, with recovery console access. These commands run as root in one Bash shell. Keep DNS separate from existing production. Replace uppercase placeholders privately. Stop on any failed command.
 
+## College acceptance before provisioning
+
+No plan is certified. Confirm dedicated administrator access, the OS and architecture above, systemd, inbound HTTPS, private PostgreSQL 17, outbound TLS, enough disk for an isolated restore, off-host encrypted backups and console rollback. Verify the workload on representative traffic before sizing. Keep Supabase Auth and Storage under college control throughout the rehearsal.
+
+One college-owned DNS zone can host separate shop, admin and API names. The rehearsal uses the restricted configuration below. Before any public cutover, require a separate review of virtual hosts, DNS records, TLS renewal, exact origins, API proxy order, session cookies and admin reset redirects. Do not transfer Render credentials or its database URL into the peer-authenticated VPS profile.
+
+College IT must demonstrate independent backup retrieval, restore, monitoring alerts, rollback and credential rotation. Assign owners for certificate expiry, database capacity and security updates. See [college transfer and operations](FINAL-HANDOVER.md#college-transfer-and-operations) for account transfer, sender verification, policy sign-off and separate activation gates. A local restore cannot close the Supabase provider recovery gate.
+
 ## 1. Install and build
 
 Use a read-only GitHub deploy key. Verify the [Node 24.16.0 Linux x64](https://nodejs.org/en/download/archive/v24.16.0) tar.xz digest independently against the signed SHASUMS256.txt and review security updates before installation. The installer pins the [PostgreSQL Apt key](https://www.postgresql.org/download/linux/ubuntu/).
