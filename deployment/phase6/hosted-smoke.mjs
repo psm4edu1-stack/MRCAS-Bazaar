@@ -1,7 +1,7 @@
 import {renderOrigin} from './proxy.mjs';
 import {pathToFileURL} from 'node:url';
 
-export async function checkHosted(api,sites,get=fetch){
+export async function checkHosted(api,sites,get=fetch,{backendOnly=false}={}){
   renderOrigin(api);
   if(sites.length!==2 || new Set(sites).size!==2 ||
      sites.some(s=>!/^https:\/\/[a-z0-9][a-z0-9-]*\.vercel\.app$/.test(s)))
@@ -31,16 +31,19 @@ export async function checkHosted(api,sites,get=fetch){
   }
   for(const site of sites){
     await read(api,site);
-    await read(site);
+    if(!backendOnly)await read(site);
   }
   await read(api,'https://blocked.invalid');
-  await read(sites[0],null,'storefront');
+  await read(api,sites[0],'storefront');
+  if(!backendOnly)await read(sites[0],null,'storefront');
 }
 
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   try{
-    await checkHosted(process.env.BAZAAR_RENDER_ORIGIN,process.argv.slice(2));
-    console.log('Health, proxy routes, CORS and storefront hold passed');
+    const backendOnly=process.argv[2]==='--backend-only';
+    await checkHosted(process.env.BAZAAR_RENDER_ORIGIN,process.argv.slice(backendOnly?3:2),fetch,{backendOnly});
+    console.log(backendOnly?'Backend health, CORS and storefront hold passed. Proxies untested.':
+      'Health, proxy routes, CORS and storefront hold passed');
   }catch(e){
     console.error('Hosted verification incomplete:',e.name==='Error'?e.message:e.name);
     process.exitCode=1;

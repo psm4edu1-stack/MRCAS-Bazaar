@@ -15,7 +15,7 @@ The gateway router and its CSP exceptions are disconnected. Keep submissions dis
 
 - Staging Supabase anonymous HEAD on categories (id only, limit one) returned 200 JSON. This covers catalogue API connectivity only. Restricted PostgreSQL, hosted Auth, Storage and email still require staging verification.
 - Public /api/v1/health returned 200 HTML on mrcasbazaar.vercel.app and 404 on mrcas-bazaar.vercel.app. Neither proves Express readiness. Leave both domains and preview protection unchanged.
-- Disposable PostgreSQL 17 passed concurrent slot rejection, confirmed interval protection, cancellation release, amended WhatsApp replay rejection, shared inventory, tracking and status safeguards. Five isolated smoke-runner tests passed. No live messages, orders or bookings. Prior English and Tamil Gemini evidence retained. Hosted assistant remains pending.
+- Disposable PostgreSQL 17 passed concurrent slot rejection, confirmed interval protection, cancellation release, amended WhatsApp replay rejection, shared inventory, tracking and status safeguards. Eight isolated smoke-runner tests passed. No live messages, orders or bookings. Prior English and Tamil Gemini evidence retained. Hosted assistant remains pending.
 
 **Next owner action** — Render Dashboard → mrcas-bazaar-api → Settings. Verify the service belongs to this repository. Supply only its HTTPS origin and deployed revision. If absent, report it absent and obtain separate staging approval. Never substitute another service.
 
@@ -25,10 +25,56 @@ After authorized staging configuration, from the repository root in PowerShell u
 $env:BAZAAR_RENDER_ORIGIN = Read-Host 'Confirmed Render HTTPS origin'
 $customer = Read-Host 'Approved customer Vercel staging origin'
 $admin = Read-Host 'Approved admin Vercel staging origin'
+# After the approved protected backend is up, before proxy deployment
+node deployment/phase6/hosted-smoke.mjs --backend-only $customer $admin
+if ($LASTEXITCODE) { throw 'Stop at direct backend verification' }
+# Only once the protected proxy previews are available
 node deployment/phase6/hosted-smoke.mjs $customer $admin
 ```
 
 Require exit 0, then separately check server-side controls. With college-authorized synthetic accounts only, test customer registration, login, refresh, logout, isolation and admin role separation plus replay rejection. Use an authorized recovery mailbox, confirm Resend → Emails shows delivered, verify inbox receipt, reset and single use. Keep test-only mail settings off production. Verify the assistant against current catalogue prices and fallback in staging. Do not authorize deployment or commerce from a smoke result alone.
+
+## Render configuration worksheet — prepare only
+
+**Mandatory owner check** — [Render Dashboard](https://dashboard.render.com/) → Overview → search all projects and environments in the connected workspace. Check existing services by both name and repository. If one matches, close the creation wizard and inspect Settings and Events. Record its public origin, deployed revision and branch. A connected repository alone proves no service identity. If absent, leave Step 2 unsubmitted pending explicit creation approval. Free compute alone does not restrict access. Require approved ingress protection covering the direct backend too, isolated staging data and restricted runtime permissions before exposing anything.
+
+| Step 2 field | Value from deployment/phase6/render.yaml |
+|---|---|
+| Name | mrcas-bazaar-api |
+| Repository | psm4edu1-stack/MRCAS-Bazaar |
+| Branch | integration/phase6-combined |
+| Runtime / Region | Node / Singapore |
+| Root Directory | server |
+| Build Command | `npm ci --omit=dev` |
+| Start Command | `node src/server.js` |
+| Instance | Free if available for isolated testing only |
+| Advanced → Health Check Path | /api/v1/health |
+| Advanced → Auto-Deploy | Off |
+
+**Render → Environment** — enter privately, never upload the local file. Render supplies PORT. Copy these nonsecret settings only.
+
+```dotenv
+NODE_VERSION=>=24.16.0 <25
+NODE_ENV=production
+MARKET_POSTGRES=true
+ALLOW_DEMO_MODE=false
+DISABLE_PURCHASES=true
+DISABLE_SUBMISSIONS=true
+PAYMENT_MODE=cod
+COD_CHECKOUT_ENABLED=false
+RESET_TEST_ENABLED=false
+PRIVATE_PHOTOS_ENABLED=false
+```
+
+- Mandatory private inputs — Supabase staging → Connect → Session pooler. Set MARKET_DATABASE_URL to `postgresql://<approved-restricted-login>.<ref>:<percent-encoded-password>@<session-pooler>:5432/postgres` without query parameters. Use matching project CA certificate PEM in MARKET_CA_PEM. No owner, backup or elevated login. No login creation here.
+- Set SUPABASE_URL from staging and SUPABASE_PUBLISHABLE_KEY plus SUPABASE_SECRET_KEY from the same project's Settings → API Keys. Backend only. CORS_ORIGIN is the two exact approved HTTPS preview origins separated by a comma, no paths, wildcards or trailing slashes.
+- Local comparison — project URL matches. Local NODE_ENV and MARKET_POSTGRES differ. Node version setting, hosted database URL, CA and modern pair are absent. Legacy key names exist locally. Never mix pairs. Omit ALLOW_COD_CANCELLATION entirely despite its local presence. No new JWT secret or demo secret is required for these server-managed sessions. Dashboard values remain unknown.
+- Optional for startup — GEMINI_API_KEY on Render only, required for hosted AI. Verify catalogue stock, prices, English/Tamil, throttling and fallback with approved staging access. Omit WHATSAPP_NUMBER and WHATSAPP_ORDERING_APPROVED until business release.
+- Email blocker — reset.js only supports a registered test mailbox. Its RESEND_API_KEY, RESET_FROM, RESET_TEST_TO and RESET_ORIGIN belong in approved private test settings only. Production startup forbids RESET_TEST_ENABLED=true. A verified sender alone cannot enable hosted customer recovery. Require a separately reviewed recovery path and database permissions. Verify a 15-minute expiry, single use and session invalidation. Admin Auth email is separate. No Resend order or booking mailer was found.
+- Routing — neither app root in the integration checkout has a generated vercel.json. The templates require preparation below. Public HTML and 404 responses confirm missing usable proxy routes, but the exact deployed settings require owner inspection. Vercel → each project → Settings → Environment Variables → Preview only. Set BAZAAR_RENDER_ORIGIN, VITE_API_URL and admin VITE_CUSTOMER_URL as below. Keep production and the existing protected demo unchanged. Inspect deployment source revision and generated rewrites, with API before SPA fallback.
+- After staging approval — require backend Events revision equal to the approved commit. Inspect Logs for startup errors without copying secrets. Verify HTTPS health JSON on cold and warm starts. Following an approved isolated restart verify old admin handles fail. Use two synthetic shoppers and a separate authorized admin, never the primary account. Confirm profile, cart, wishlist persistence, cookie attributes, invalid and expired sessions, cross-account denial, role denial, logout and replay rejection. Check refresh on a product URL, photos, badges and filter return. Intercept WhatsApp navigation. Exercise write scenarios only in disposable fixtures while hosted writes are held.
+- College sign-off — approve hosting, recovery resources, authorized administrators, sender domain, official Bazaar contacts, delivery-only coverage and fees, COD confirmation, cancellations, returns, privacy and terms. The policies page explicitly lacks approved text. General college contacts are not ordering destinations. Confirm availability, prices, working hours, duration, capacity and cancellation rules for each of the four services. Require separate production and commercial approvals.
+- Evidence recheck — both encrypted SHA-256 sidecars and pinned hashes matched. Database manifest size and checksum matched. Both successful receipts agree on the decrypted dump fingerprint, 147 definitions and 18 tables. Prior verification covered 28 Storage objects. No new decryption or provider rehearsal was performed.
 
 ## Retained Phase 8 evidence
 

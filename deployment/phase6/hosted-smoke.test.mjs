@@ -20,3 +20,17 @@ test('read-only staging path',()=>checkHosted(api,sites,fixture()));
 for(const fault of ['spa','cors','writes'])
   test('reject '+fault,()=>assert.rejects(checkHosted(api,sites,fixture(fault)),/Expected API JSON|cross-origin|submission hold/));
 test('reject arbitrary destinations',()=>assert.rejects(checkHosted(api,[sites[0],'http://localhost'],fixture()),/Vercel/));
+
+test('backend-only verification never contacts frontend hosts',async()=>{
+  const requests=[];
+  await checkHosted(api,sites,(url,options)=>{
+    requests.push(url);
+    return fixture()(url,options);
+  },{backendOnly:true});
+  assert.deepEqual(requests,[...Array(3).fill(api+'/api/v1/health'),api+'/api/v1/storefront']);
+});
+test('backend-only mode rejects enabled submissions before previews',()=>
+  assert.rejects(checkHosted(api,sites,fixture('writes'),{backendOnly:true}),/submission hold/));
+test('a successful proxy cannot mask an unhealthy direct backend',()=>
+  assert.rejects(checkHosted(api,sites,(url,opts)=>url===api+'/api/v1/health'
+    ?new Response(null,{status:503}):fixture()(url,opts)),/HTTP 503/));
