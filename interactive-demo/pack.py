@@ -30,10 +30,15 @@ expected = {
 for i in range(1, 15):
     expected.update([f'photos/{i}.webp', f'photos/{i}-small.webp', f'photos/{i}-thumb.webp'])
 overlay = base / 'catalogue.expanded.json'
+assert overlay.is_file(), 'Missing approved 34-product preview overlay'
 if overlay.exists():
     additions = json.loads(overlay.read_text(encoding='utf8'))['products']
     assert len(additions) == 34
     products = catalog['products'] + additions
+    assert {int(p['slug'].split('-pd2-')[-1]) for p in additions} == set(range(1,45)) - {7,11,12,13,14,15,16,29,33,43}
+    assert all(p['name'].strip() and p['images'] and any(
+        c['id']==p['categoryId'] and c['slug']==p['categorySlug'] for c in catalog['categories']
+    ) for p in additions)
     for key in ('slug', 'id'):
         assert len({p[key] for p in products}) == len(products)
     for p in additions:
@@ -61,6 +66,7 @@ for name in sorted(expected):
         b,
     ), name
     if name.endswith('.js'):
+        assert all(p['slug'].encode() in b for p in products), 'Stale build or missing products'
         assert b.count(b'localhost') == b.count(b'http://localhost"') == 2  # Router URL parsing fallbacks, no network
         assert not re.search(
             rb'[\w.-]+@[\w.-]+\.[a-zA-Z]{2,}',

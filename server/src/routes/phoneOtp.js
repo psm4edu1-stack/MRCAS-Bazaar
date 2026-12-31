@@ -1,6 +1,7 @@
 import {createClient} from '@supabase/supabase-js';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {mobileKey} from '../store/shopperIdentity.js';
+import {apiTransport} from '../config/apiKeys.js';
 
 export function mobile(value) {
   if(typeof value!=='string'||value.length>18)return null;
@@ -14,7 +15,7 @@ export function smsProvider(env) {
   if(enabled!=='true'||!/^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(url)||
       url===env.SUPABASE_URL||!/^sb_publishable_[\w-]{20,}$/.test(key))return null;
   const auth=()=>createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
-    global:{fetch:(input,init)=>fetch(input,{...init,signal:AbortSignal.timeout(8000),redirect:'error'})}}).auth;
+    global:{fetch:apiTransport(key,(input,init)=>fetch(input,{...init,signal:AbortSignal.timeout(8000),redirect:'error'}))}}).auth;
   return {
     async send(phone){
       const {error}=await auth().signInWithOtp({phone,options:{shouldCreateUser:true,channel:'sms'}});

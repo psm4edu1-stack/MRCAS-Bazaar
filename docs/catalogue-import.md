@@ -1,5 +1,12 @@
 # MRCAS catalogue review
 
+The approved demo overlay and 108 public WebP derivatives are versioned alongside
+the original nine records and 42 image files. A clean checkout can build all 43
+pages without Word documents or local SQLite files. Run `npm.cmd --prefix interactive-demo ci`,
+`npm.cmd --prefix interactive-demo run build` and `python interactive-demo/pack.py --hostinger`.
+The package check rejects a missing overlay, held products and stale bundles.
+The extraction steps below are only for a source review or regeneration.
+
 Run from the repository root with Python 3.11+ and Pillow. Put the two reviewed Word files in Downloads or pass `--source` with their directory. Both files are pinned by SHA-256 so changed editions require a new mapping review.
 
 ```powershell
@@ -12,7 +19,7 @@ python interactive-demo/pack.py --hostinger
 
 The first command extracts all originals and writes review files under `interactive-demo/publish/catalogue-review/`. It rolls back local candidate rows. Inspect `reconciliation.csv` for decisions and `entries.json` for complete text, file hashes and Word crop coordinates. The five service photos stay separate in `services.json`. Only share the verified demo ZIP. The parent directory contains private review materials.
 
-The staging command writes to a separate SQLite candidate database and adds a generated preview overlay. A repeated import produces zero changes to identical rows. A failed transaction rolls back. Previous SQLite files are backed up as `before-<digest>.sqlite`. To restore, close the importer, preserve the current candidate database, and copy the selected backup to `candidates.sqlite`. To return to the original demo, move the generated `catalogue.expanded.json` and `public/photos/pd2-*.webp` outside the demo directory before rebuilding. Existing approved JSON, photos, prices and stock stay intact.
+The staging command writes to a separate SQLite candidate database and adds a generated preview overlay. A repeated import produces zero changes to identical rows. A failed transaction rolls back. Previous SQLite files are backed up as `before-<digest>.sqlite`. To restore, close the importer, preserve the current candidate database, and copy the selected backup to `candidates.sqlite`. For a static rollback restore the previous approved ZIP as a unit. Existing approved JSON, photos, prices and stock stay intact.
 
 ## Decisions needed
 

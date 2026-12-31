@@ -102,7 +102,7 @@ router.post(['/otp/request','/otp/verify','/otp/complete','/recovery/otp'], auth
       return res.json({sent:true});
     }
     for(const [key,t] of tickets)if(t.expires<=Date.now())tickets.delete(key);
-    let subject,proof,name;
+    let subject,proof,name,verifiedHash;
     if(req.path==='/otp/verify'){
       const code=req.body.code;
       if(typeof code!=='string'||!(subject=await codes.verify(phone,code)))return fail();
@@ -129,6 +129,7 @@ router.post(['/otp/request','/otp/verify','/otp/complete','/recovery/otp'], auth
           const hash=await derive(password,row.salt,64,{N:131072,r:8,p:1,maxmem:192*1024*1024});
           if(!timingSafeEqual(hash,Buffer.from(row.password_hash,'hex')))return fail();
           proof=t.prior;
+          verifiedHash=row.password_hash;
         } finally {hashing--}
       }else{
         name=z.string().trim().min(2).max(100).parse(req.body.name);
@@ -137,6 +138,10 @@ router.post(['/otp/request','/otp/verify','/otp/complete','/recovery/otp'], auth
     }
     const token=randomBytes(32).toString('hex');
     const user=await transaction(async c=>{
+      if(proof){
+        const locked=await c.query('SELECT id FROM bazaar.shoppers WHERE id=$1 AND password_hash=$2 FOR UPDATE',[proof,verifiedHash]);
+        if(!locked.rows.length)throw Error('Credentials changed');
+      }
       const account=await bindPhone(c,phone,subject,proof,name);
       if(!account)throw Error('Identity conflict');
       await c.query('DELETE FROM bazaar.sessions WHERE digest=$1 OR expires<=$2',[req.sessionDigest||'',Date.now()]);

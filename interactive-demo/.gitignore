@@ -4,5 +4,3 @@ publish/
 previous-output-*/
 .env*
 .vercel/
-catalogue.expanded.json
-public/photos/pd2-*.webp
