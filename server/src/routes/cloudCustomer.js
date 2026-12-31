@@ -8,6 +8,7 @@ import {cancelOwnedCod,codHistory,persistCodOrder,quoteCodOrder,deliveryAddress}
 import {catalogue} from '../store/catalogue.js';
 import {overlaps,allowedBookingChange} from '../store/slots.js';
 import {serviceAddress} from '../store/serviceAddress.js';
+import {approvedPolicy} from '../store/delivery.js';
 import {isDeepStrictEqual} from 'node:util';
 import {design,change,requestFields,bookingFields} from './account.routes.js';
 import {blockPurchases,blockSubmissions,isSubmissionsDisabled,isPurchasesDisabled} from '../middleware/previewGuard.js';
@@ -63,7 +64,11 @@ export async function appointment(id,owner,fields,create=false,db=pool,actor=own
     }else if(!allowedBookingChange(old.status,b.status)||['Completed','Cancelled'].includes(old.status))
       fail(409,'Invalid booking transition.');
     if(['Pending','Confirmed'].includes(b.status)){
-      if(!future(b)||!service?.isActive||(await c.query('SELECT id FROM bazaar.unavailable_dates WHERE date=$1',[b.eventDate])).rows.length)
+      // Use the booked duration. An interval ending exactly at midnight excludes the next day.
+      const lastMinute=Date.parse(b.eventDate+'T'+b.timeSlot+':00Z')+60000*((b.durationMinutes||1)-1);
+      if(!future(b)||!service?.isActive||!Number.isFinite(lastMinute)||
+        (await c.query('SELECT id FROM bazaar.unavailable_dates WHERE date BETWEEN $1 AND $2',
+          [b.eventDate,new Date(lastMinute).toISOString().slice(0,10)])).rows.length)
         fail(409,'Choose a future available date.');
       const rows=await c.query("SELECT data FROM bazaar.appointments WHERE service=$1 AND id<>$2 AND data->>'status' IN ('Confirmed','Pending')",[service.id,id]);
       if(overlaps(b,rows.rows.map(r=>r.data)))fail(409,'Choose another appointment.');
@@ -84,8 +89,10 @@ export function cloudCustomer(schemas,cod=null){
   r.get('/checkout',handler(async(req,res)=>{
     res.set('Cache-Control','private, no-store');
     if(!enabled())return res.json({available:false});
-    const result=await cod.db.query('SELECT 1 FROM bazaar.delivery_draft WHERE singleton AND active AND approved=draft AND approved->>\'tariff\'=\'india-flat-v1\'');
-    res.json({available:result.rowCount===1});
+    const {rows}=await cod.db.query('SELECT approved FROM bazaar.delivery_draft WHERE singleton AND active AND approved=draft');
+    try { approvedPolicy(rows[0]?.approved); }
+    catch { return res.json({available:false}); }
+    res.json({available:true});
   }));
   r.route('/delivery-address').all((req,res,next)=>{
     res.set('Cache-Control','private, no-store');

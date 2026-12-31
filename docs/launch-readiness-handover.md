@@ -53,6 +53,39 @@ test accounts only. Stop the three local processes with Ctrl+C.
 
 ## Unresolved release gates
 
+### Coordinated verification and rollback
+
+1. Supabase owner must provide a passing isolated managed restore receipt for
+   Vault continuity, original roles/ACLs, triggers and replication as well as
+   the existing row and Storage comparisons. The current receipt has 44 errors.
+2. With the protected server environment from step 3 above, run
+   `node server/src/scripts/checkRestrictedRuntime.mjs` from the repository root.
+   It requires verified TLS and rolls back its read-only transaction. Stop on
+   nonzero exit. Active RLS counts alone cannot establish ownership isolation.
+   Verify two synthetic customers cannot read or mutate each other's orders,
+   carts or bookings. Test role denials and revoked sessions.
+3. No live flag combination is authorised in this revision. Only after recovery,
+   separately reviewed scoped writer integration and test authorisation, rehearse
+   on an isolated hosted copy. The future COD target requires MARKET_POSTGRES=true,
+   PAYMENT_MODE=cod, DISABLE_SUBMISSIONS=false, DISABLE_PURCHASES=false and
+   COD_CHECKOUT_ENABLED=true. Booking tests alone require DISABLE_SUBMISSIONS=false
+   with purchases disabled and COD_CHECKOUT_ENABLED=false. The current production
+   validator rejects these targets. Never remove the validator to run a test.
+4. Match all nine product IDs, ledger stock and prices. Verify approved PINs,
+   exclusions and ₹60/₹100 shipping with test addresses. Record initial stock,
+   replay one order twice, verify one deduction, test tracking with correct and
+   incorrect phone, cancellation and exact restoration. Use a separate order
+   for fulfilment and collection. Confirm approved service rates, duration,
+   operating hours and closures. Race two requests, confirm one as authorised
+   staff, verify customer history and overlap rejection. Check events and restore
+   the disposable target. Record redacted results before separate release approval.
+5. On failure stop new requests and drain in-flight operations. Restore
+   DISABLE_PURCHASES=true, DISABLE_SUBMISSIONS=true, COD_CHECKOUT_ENABLED=false,
+   leave ALLOW_COD_CANCELLATION unset, revert to the restricted login and previous
+   approved API and builds, then verify health and write denials. Reconcile orders,
+   stock, appointments and audit events before reopening. Never overwrite live
+   data with the rehearsal snapshot.
+
 - Verify provider recovery, private schema and Storage restoration, ownership,
   grants, RLS, Vault and replication before any hosted write or migration.
   Local verification used HTTPS catalogue and image reads. A successful health

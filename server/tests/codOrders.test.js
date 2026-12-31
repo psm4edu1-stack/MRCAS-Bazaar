@@ -66,7 +66,11 @@ it('requires separate approval, activation and eligible PINs and quotes without 
   await query('UPDATE bazaar.delivery_draft SET draft=$1',[rule]);
   await quote(input).expect(503);
   await expect(query('UPDATE bazaar.delivery_draft SET active=true')).rejects.toMatchObject({code:'23514'});
+  await query('UPDATE bazaar.delivery_draft SET draft=$1,approved=$1,active=true',[{...rule,eligible:[]}]);
+  expect((await api('a',writer).get('/checkout').expect(200)).body.available).toBe(false);
+  await query('UPDATE bazaar.delivery_draft SET draft=$1,active=false',[rule]);
   await query('UPDATE bazaar.delivery_draft SET approved=draft,active=true');
+  expect((await api('a',writer).get('/checkout').expect(200)).body.available).toBe(true);
   expect((await quote(input).expect(200)).body).toEqual({subtotalPaise:2400,shippingPaise:6000,totalPaise:8400});
   const {quoteCodOrder}=await import('../src/store/codOrders.js');
   for(const change of [{country:'France'},{country:undefined},{state:'TN'},{pin:'000000'},{pin:'12345'}])

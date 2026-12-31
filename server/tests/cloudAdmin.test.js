@@ -1,4 +1,5 @@
 import {serviceAddress} from './serviceAddressFixture.js';
+import {checkRestricted,roleDiagnostics} from '../src/scripts/checkRestrictedRuntime.mjs';
 import {it,expect,vi} from 'vitest';
 import {PGlite} from '@electric-sql/pglite';
 import {readFileSync} from 'node:fs';
@@ -29,6 +30,7 @@ it('uses the same private records for shoppers and authorized admins',async()=>{
       .toMatchObject({email:'legacy@example.invalid',status:'Completed'});
     await db.exec("DELETE FROM bazaar.appointments WHERE id='legacy'");
     const query=db.query.bind(db);
+    await expect(checkRestricted({connection:{stream:{encrypted:true,authorized:false}},query})).rejects.toThrow('TLS');
     const pool={query,connect:async()=>({query,release(){}})};
     vi.doMock('../src/store/postgres.js',async original=>{
       const pg=await original();
@@ -46,6 +48,9 @@ it('uses the same private records for shoppers and authorized admins',async()=>{
       INSERT INTO bazaar.shopper_profiles VALUES ('a','Fixture','9876543210');
       INSERT INTO bazaar.cod_orders VALUES ('1','a','Delivered',now(),31000,'[{"product":"one","unitPaise":12500,"qty":2}]');
     `);
+    await db.exec('CREATE ROLE fixture_reader; GRANT USAGE ON SCHEMA bazaar TO fixture_reader; SET ROLE fixture_reader');
+    expect(await roleDiagnostics(db)).toEqual({tables:7,rls_active:0,order_insert:false,booking_insert:false,booking_update:false});
+    await db.exec('RESET ROLE');
     const report=(await asAdmin(request(app).get('/reports')).expect(200)).body;
     expect(report.summary).toMatchObject({totalOrders:1,collectedRevenue:310,grossRevenue:310});
     expect(report.byCategory.find(c=>c.unitsSold===2).revenue).toBe(250);
@@ -72,6 +77,14 @@ it('uses the same private records for shoppers and authorized admins',async()=>{
     expect((await cloudSnapshot({id:'b'})).bookings).toEqual([]);
     expect((await query('SELECT status FROM bazaar.booking_events ORDER BY status')).rows)
       .toEqual([{status:'Confirmed'},{status:'Pending'}]);
+    const late={serviceAddress,serviceId:'srv-1',phone:'9000000000',eventDate:'2099-01-02',timeSlot:'23:45'};
+    const block={date:'2099-01-03',reason:'Closed'};
+    await appointment('late','a',late,true);
+    await asAdmin(request(app).post('/blocked-dates')).send(block).expect(409);
+    await appointment('late','a',{status:'Cancelled'});
+    await asAdmin(request(app).post('/blocked-dates')).send(block).expect(201);
+    await expect(appointment('overlap','a',late,true)).rejects.toMatchObject({status:409});
+    await appointment('boundary','a',{...late,timeSlot:'23:30'},true);
   }finally{
     vi.doUnmock('../src/store/postgres.js');
     await db.close();

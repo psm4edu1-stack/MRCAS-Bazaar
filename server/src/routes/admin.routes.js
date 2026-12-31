@@ -818,7 +818,13 @@ router.post('/blocked-dates', requireRole(...PERMISSIONS.MANAGE_BLOCKED_DATES), 
   if(pool){
     await transaction(async c=>{
       await c.query('SELECT id FROM bazaar.styling ORDER BY id FOR UPDATE');
-      const existing=await c.query("SELECT id FROM bazaar.appointments WHERE data->>'eventDate'=$1 AND data->>'status' IN ('Pending','Confirmed')",[date]);
+      const existing=await c.query(`SELECT id FROM bazaar.appointments
+        WHERE data->>'status' IN ('Pending','Confirmed')
+          AND (data->>'eventDate'=$1 OR (
+            data->>'eventDate'=to_char($1::date-1,'YYYY-MM-DD')
+            AND (data->>'eventDate')::date + (data->>'timeSlot')::time
+              + make_interval(mins=>coalesce((data->>'durationMinutes')::int,1)) > $1::date
+          )) LIMIT 1`,[date]);
       if(existing.rowCount)throw Object.assign(Error('Date has active bookings.'),{status:409});
       await c.query('INSERT INTO bazaar.unavailable_dates VALUES($1,$2,$3)',[entry.id,date,entry.reason]);
     });
