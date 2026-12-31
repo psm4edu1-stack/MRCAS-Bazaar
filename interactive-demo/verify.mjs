@@ -1,11 +1,17 @@
+import {checkDelivery} from './shipping-check.mjs';
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { preview } from 'vite';
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE);
 const catalog = JSON.parse(readFileSync(new URL('./catalogue.json', import.meta.url), 'utf8'));
+const overlay = new URL('./catalogue.expanded.json', import.meta.url);
+if (existsSync(overlay)) catalog.products.push(...JSON.parse(readFileSync(overlay, 'utf8')).products);
+const total = catalog.products.length;
+const categoryCount = slug => catalog.products.filter(p=>p.categorySlug===slug).length;
+const budget = catalog.products.filter(p=>p.price<=199);
 const outDir = process.env.QA_SHOTS || '';
 if (outDir) mkdirSync(outDir, { recursive: true });
 
@@ -76,7 +82,11 @@ try {
   await p.waitForURL('**/about');
 
   await go('/shop');
-  await count(9);
+  await count(total);
+  await go('/makers');
+  assert.equal(await l('.maker-teams article').count(),4);
+  await go('/shop');
+  await count(total);
   // 2. Responsive checks across 1440, 1024, 768, 390, 360
   for (const width of [1920, 1440, 1366, 1280, 1024, 768, 430, 390, 360, 320]) {
     await p.setViewportSize({ width, height: 850 });
@@ -93,18 +103,21 @@ try {
   // 3. Shop filters, search, sorting, and NO modal on product click
   await p.setViewportSize({ width: 1440, height: 900 });
   await go('/shop');
-  await count(9);
+  await count(total);
   await p.waitForTimeout(300);
   await shot(p, 'after-desktop-shop');
-  await p.selectOption('#shop-category', 'demo-accessories'); await count(7);
-  await p.selectOption('#shop-category', 'demo-home-decor'); await count(2);
-  assert.equal(await l('option[value="demo-others"]').count(), 0);
-  await click('#shop-controls button'); await count(9);
-  await p.fill('#shop-price', '199'); await count(3);
+  for(const slug of ['demo-accessories','demo-home-decor','demo-others']){
+    const n=categoryCount(slug);
+    if(!n) assert.equal(await l('#shop-category option[value="'+slug+'"]').count(), 0);
+    else { await p.selectOption('#shop-category', slug); await count(n); }
+  }
+  await click('#shop-controls button'); await count(total);
+  await p.fill('#shop-price', '199'); await count(budget.length);
   await p.selectOption('#shop-sort', 'price-asc');
-  await p.waitForFunction(() => document.querySelector('.shop .product h3').innerText.includes('Rings'));
-  await p.selectOption('#shop-availability', 'out'); await count(0);
-  await click('#shop-controls button'); await count(9);
+  await p.waitForFunction(name => document.querySelector('.shop .product h3').innerText === name,
+    [...budget].sort((a,b)=>a.price-b.price)[0].name);
+  await p.selectOption('#shop-availability', 'out'); await count(budget.filter(p=>!(p.stockQty>0)).length);
+  await click('#shop-controls button'); await count(total);
   await l('#shop-search').pressSequentially('cushion');
   await count(1);
   assert.equal(await l('#shop-search').inputValue(), 'cushion');
@@ -151,6 +164,29 @@ try {
   assert.equal(await l('.pdp-counter').innerText(), '2 / 2');
   await click('.pdp-thumb >> nth=0');
   assert.equal(await l('.pdp-counter').innerText(), '1 / 2');
+  await click('.pdp-main-img');
+  await l('.pdp-lightbox[open]').waitFor();
+  await click('.pdp-lightbox-img');
+  await l('.pdp-lightbox-img[data-large=true]').waitFor();
+  await l('.photo-pan').evaluate(el=>{
+    const point=(x,id)=>new Touch({identifier:id,target:el,clientX:x,clientY:100});
+    for(const [type,x] of [['touchstart',130],['touchmove',170]]){
+      el.dispatchEvent(new TouchEvent(type,{bubbles:true,touches:[point(50,1),point(x,2)]}));
+    }
+  });
+  await p.waitForFunction(()=>document.querySelector('.pdp-lightbox-img').style.width==='300%');
+  await p.keyboard.press('ArrowRight');
+  assert.equal(await l('.pdp-counter').innerText(),'2 / 2');
+  await p.keyboard.press('Escape');
+  await l('.pdp-lightbox[open]').waitFor({state:'detached'});
+  assert(await l('.pdp-zoom-btn').evaluate(el=>el===document.activeElement));
+  await l('.pdp-main-frame').evaluate(el=>{
+    const point=x=>new Touch({identifier:1,target:el,clientX:x,clientY:100});
+    el.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,touches:[point(50)]}));
+    el.dispatchEvent(new TouchEvent('touchend',{bubbles:true,changedTouches:[point(150)]}));
+  });
+  await p.waitForFunction(()=>document.querySelector('.pdp-counter').innerText==='1 / 2');
+  await click('.pdp-thumb >> nth=0');
 
   // Scroll down inside PDP info to verify sticky gallery stays visible & then scrolls to Similar Products
   await p.evaluate(() => window.scrollTo(0, 320));
@@ -175,7 +211,7 @@ try {
   await p.reload({ waitUntil: 'load' });
   await l('.pdp-title').waitFor();
 
-  // 5. Open ALL 9 products and confirm each loads cleanly with no modal/overflow/broken image
+  // 5. Include each generated preview and confirm no modal, overflow or broken image.
   for (const prod of catalog.products) {
     await go('/product/' + prod.slug);
     await l('.pdp-title').waitFor();
@@ -222,11 +258,16 @@ try {
   for (let j = 0; j < 4; j++) {
     await l('.service-card button').nth(j).click();
     await click('dialog[open] [type=submit]');
-    assert.equal(await l('dialog input:not([type=date]):not([type=time]), dialog textarea').count(),0);
+    assert.equal(await l('dialog input[type=email]').count(),0);
+    for(const [name,value] of Object.entries({customerName:'Test Student',phone:'9000000000',
+      house:'10',street:'Sample Street',area:'Sample Area',city:'Madurai',pin:'625001'}))
+      await p.fill('dialog input[name='+name+']',value);
+    await p.selectOption('dialog select[name=state]','Tamil Nadu');
     await p.fill('input[type=date]', '2030-09-10');
     await p.fill('input[type=time]', '10:30');
     await click('dialog[open] [type=submit]');
     await l('dialog dl').waitFor();
+    assert((await l('dialog dl').textContent()).includes('10, Sample Street, Sample Area, Madurai, Tamil Nadu, 625001'));
     const draft = l('dialog a[href^="https://wa.me/"]');
     const message = await draft.count() ? new URL(await draft.getAttribute('href')).searchParams.get('text') : await l('dialog details').textContent();
     assert.equal(await draft.count(),0);
@@ -277,24 +318,8 @@ try {
   await go('/missing-page');
   await p.getByRole('heading',{name:'Page not found'}).waitFor();
   await click('main a[href="/shop"]');
-  await count(9);
-  await p.evaluate(ids=>localStorage.setItem('mrcas:interactive:v1',JSON.stringify({
-    cart:ids.map(id=>({id,qty:1})), wishlist:[]
-  })),catalog.products.slice(0,2).map(p=>p.id));
-  await go('/cart');
-  await l('aside > h2').waitFor();
-  const order = l('aside a[href^="https://wa.me/"]');
-  await click('aside .wa-preview');
-  const message = await l('aside dialog[open] .draft').innerText();
-  for (const item of catalog.products.slice(0,2)) assert(message.includes(item.name));
-  assert.equal(message.match(/Qty 1/g).length,2);
-  assert(message.includes('Product subtotal: '+(await l('aside > h2').innerText()).replace('Selected subtotal ','')));
-  assert.equal(await order.count(),0);
-  for (const text of ['Delivery method: Home delivery','Cash on Delivery (COD)','Delivery charges: Pending approval','Final payable amount: Pending approval']) assert(message.includes(text));
-  assert((await l('aside').innerText()).includes('Delivery only'));
-  assert((await l('aside').innerText()).includes('Delivery details will be announced soon'));
-  assert(!/pick.?up|razorpay|\bupi\b|qr code/i.test(await l('aside').innerText()));
-
+  await count(total);
+  await checkDelivery(p,catalog,go,l,click);
   assert.deepEqual(badRequests, [], `Disallowed requests: ${badRequests.join(', ')}`);
   assert.deepEqual(errors, [], `Page/HTTP errors: ${errors.join(', ')}`);
   console.log('ALL FUNCTIONAL, RESPONSIVE, AND SECURITY CHECKS PASSED!');

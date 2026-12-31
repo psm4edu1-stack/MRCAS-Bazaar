@@ -236,6 +236,7 @@ export const settingsUpdateSchema = z.object({
 const pins=z.array(z.string().regex(/^[1-9]\d{5}$/)).max(10000)
   .refine(list=>new Set(list).size===list.length,'Remove duplicate PIN codes.');
 export const deliveryDraftSchema=z.object({
+  tariff:z.literal('india-flat-v1').optional(),
   feePaise:z.number().int().nonnegative().safe().nullable(),
   freeFromPaise:z.number().int().positive().safe().nullable().optional(),
   pinFees:z.array(z.object({

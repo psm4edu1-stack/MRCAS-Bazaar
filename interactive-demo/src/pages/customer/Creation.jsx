@@ -75,7 +75,6 @@ export default function Creation({ product: p, similar=false }) {
         <div className="card-price">
           <span className="price"><Price item={p}/></span>
         </div>
-        {!stockLimit(p)&&<span className="card-stock">Out of stock</span>}
         <div className="card-actions">
           <Link className="button secondary" to={'/product/'+p.slug} state={linkState} onClick={saveShopContext}>View Details</Link>
           <button type="button" className="button primary" aria-busy={saving}

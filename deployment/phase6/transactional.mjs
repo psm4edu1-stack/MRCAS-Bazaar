@@ -10,7 +10,7 @@ function part(name){
 }
 export function additions(which){
   if(which==='commerce')return part('cod_orders_channel')+part('commerce_access');
-  if(which==='booking')return part('booking_access');
+  if(which==='booking')return part('booking_access')+part('booking_address');
   throw Error('Expected commerce or booking');
 }
 export function rehearsal(which){

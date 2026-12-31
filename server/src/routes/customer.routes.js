@@ -1,8 +1,11 @@
 import {mobileKey,contactEmail,publicShopper} from '../store/shopperIdentity.js';
 import {pool,transaction} from '../store/postgres.js';
+import {bindPhone,challenges,mobile,smsProvider} from './phoneOtp.js';
 import {cloudCustomer,cloudSnapshot} from './cloudCustomer.js';
 import accountRoutes from './account.routes.js';
 import { unavailable } from '../store/slots.js';
+import { serviceAddress } from '../store/serviceAddress.js';
+import { isDeepStrictEqual } from 'node:util';
 import { Router } from 'express';
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -74,17 +77,76 @@ function snapshot(user) {
   };
 }
 const registrationClosed=()=>env.isProduction&&isSubmissionsDisabled();
+const provider=pool&&!registrationClosed()&&smsProvider(env);
+const codes=provider&&challenges(provider);
+const tickets=new Map();
 router.get('/session',run(async(req,res)=>{
   const account=pool&&req.shopper?await cloudSnapshot(req.shopper):snapshot(req.shopper);
   res.json({
     ...account,
-    otpEnabled: false,
+    otpEnabled: Boolean(codes),
     ...(registrationClosed()?{registrationClosed:true}:{}),
   });
 }));
-router.post(['/otp/request','/otp/verify','/recovery/otp'], authLimit, (req,res) => {
+router.post(['/otp/request','/otp/verify','/otp/complete','/recovery/otp'], authLimit,
+  rateLimit({windowMs:900000,limit:18,message:{message:'Please try again later.'}}),run(async(req,res)=>{
+  if(!codes||req.path==='/recovery/otp'){
   return reject(res, 'SMS OTP verification is not configured yet. Please use mobile number and password.', 503);
-});
+  }
+  const phone=mobile(req.body?.phone);
+  const fail=()=>reject(res,'Verification unavailable or expired. Please try again.',400);
+  if(!phone)return fail();
+  try {
+    if(req.path==='/otp/request'){
+      if(!await codes.request(phone))return fail();
+      return res.json({sent:true});
+    }
+    for(const [key,t] of tickets)if(t.expires<=Date.now())tickets.delete(key);
+    let subject,proof,name;
+    if(req.path==='/otp/verify'){
+      const code=req.body.code;
+      if(typeof code!=='string'||!(subject=await codes.verify(phone,code)))return fail();
+      const email=mobileKey(phone);
+      const {rows}=await pool.query('SELECT id, EXISTS(SELECT FROM bazaar.phone_identities WHERE shopper=id AND phone=$2 AND subject=$3) AS linked FROM bazaar.shoppers WHERE email=$1',[email,phone,subject]);
+      if(!rows[0]?.linked){
+        if(tickets.size>=2000)return fail();
+        const ticket=randomBytes(32).toString('hex');
+        tickets.set(digest(ticket),{phone,subject,prior:rows[0]?.id,expires:Date.now()+300000});
+        return res.json({ticket,step:rows.length?'link':'profile'});
+      }
+    }else{
+      const key=digest(String(req.body.ticket||''));
+      const t=tickets.get(key);
+      tickets.delete(key);
+      if(!t||t.phone!==phone)return fail();
+      subject=t.subject;
+      if(t.prior){
+        const password=req.body.password;
+        if(typeof password!=='string'||password.length>128||hashing>=2)return fail();
+        const {rows:[row]}=await pool.query('SELECT salt,password_hash FROM bazaar.shoppers WHERE id=$1',[t.prior]);
+        hashing++;
+        try {
+          const hash=await derive(password,row.salt,64,{N:131072,r:8,p:1,maxmem:192*1024*1024});
+          if(!timingSafeEqual(hash,Buffer.from(row.password_hash,'hex')))return fail();
+          proof=t.prior;
+        } finally {hashing--}
+      }else{
+        name=z.string().trim().min(2).max(100).parse(req.body.name);
+        if(req.body.consent!==true)return fail();
+      }
+    }
+    const token=randomBytes(32).toString('hex');
+    const user=await transaction(async c=>{
+      const account=await bindPhone(c,phone,subject,proof,name);
+      if(!account)throw Error('Identity conflict');
+      await c.query('DELETE FROM bazaar.sessions WHERE digest=$1 OR expires<=$2',[req.sessionDigest||'',Date.now()]);
+      await c.query('INSERT INTO bazaar.sessions VALUES($1,$2,$3)',[digest(token),account.id,Date.now()+lifetime]);
+      return account;
+    });
+    const snapshot=await cloudSnapshot(user);
+    return res.cookie(cookie,token,{...flags,maxAge:lifetime}).json(snapshot);
+  }catch{return fail()}
+}));
 let hashing=0;
 router.post(['/register','/login'],authLimit,run(async(req,res)=>{
   const register=req.path==='/register';
@@ -159,9 +221,10 @@ router.post('/logout',run(async(req,res)=>{
 
 const bookingInput=z.object({
   id:z.string().uuid(),serviceId:z.string().uuid(),customerName:z.string().trim().min(2).max(100),
-  phone:z.string().trim().regex(/^(?:\+91)?[6-9]\d{9}$/),email:z.string().trim().email().max(254),
+  phone:z.string().trim().regex(/^(?:\+91)?[6-9]\d{9}$/),email:z.string().trim().email().max(254).optional(),
+  serviceAddress,
   eventDate:z.string().date(),timeSlot:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-  notes:z.string().trim().max(1000),
+  notes:z.string().trim().max(1000).default(''),
 }).strict();
 // Explicit opt-in. The disable switches, approved delivery draft and least-privilege
 // roles still gate every write; COD_CHECKOUT_ENABLED stays unset until recovery approval.
@@ -173,7 +236,7 @@ if(pool)router.use(cloudCustomer(()=>({bookingInput,item}),codConfig));
 router.post('/bookings',blockSubmissions,submissionLimiter,(req,res)=>{
   if (!req.shopper) return reject(res,'Sign in before requesting an appointment.',401);
   const parsed=bookingInput.safeParse(req.body);
-  if (!parsed.success) return reject(res,'Check your name, mobile number, email, date and time.');
+  if (!parsed.success) return reject(res,'Check your name, mobile number, address, date and time.');
   const {id,phone,...form}=parsed.data;
   const db=market();
   const service=services().find(s=>s.id===form.serviceId && s.isActive);
@@ -183,7 +246,7 @@ router.post('/bookings',blockSubmissions,submissionLimiter,(req,res)=>{
   if (db.prepare('SELECT id FROM unavailable_dates WHERE date=?').get(form.eventDate))
     return reject(res,'That date is unavailable. Choose another day.',409);
   const booking={...form,id,durationMinutes:service.durationMinutes??null,startingPrice:service.startingPrice??null,serviceName:service.name,whatsappNumber:phone.slice(-10),
-    bookingNumber:'MB-'+id.toUpperCase(),peopleCount:1,venueType:'campus',venueAddress:'MRCAS',
+    bookingNumber:'MB-'+id.toUpperCase(),peopleCount:1,venueType:'Service address',
     status:'Pending',createdAt:new Date().toISOString()};
   db.exec('BEGIN IMMEDIATE');
   try {
@@ -197,11 +260,11 @@ router.post('/bookings',blockSubmissions,submissionLimiter,(req,res)=>{
   if (!saved.changes) {
     const prior=db.prepare('SELECT data FROM appointments WHERE id=? AND shopper=?').get(id,req.shopper.id);
     const original=prior && JSON.parse(prior.data);
-    if (!original || Object.keys(booking).some(k=>k!=='createdAt' && k!=='status' && original[k]!==booking[k]))
+    if (!original || Object.keys(booking).some(k=>k!=='createdAt' && k!=='status' && !isDeepStrictEqual(original[k],booking[k])))
       return reject(res,'That request already exists. Please check before submitting again.',409);
   }
   db.exec('COMMIT');
-  res.status(saved.changes ? 201 : 200).json({booking:{bookingNumber:booking.bookingNumber}});
+  res.status(saved.changes ? 201 : 200).json({booking:{bookingNumber:booking.bookingNumber,serviceAddress:booking.serviceAddress}});
   } finally { if(db.isTransaction)db.exec('ROLLBACK'); }
 });
 

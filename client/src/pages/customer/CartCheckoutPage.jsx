@@ -1,6 +1,7 @@
+import {DeliveryFields} from './DeliveryFields';
 import {orderDraft,paymentLabel,requestLink} from './codRequest.mjs';
 import {sellingPrice} from '../../../../shopping.mjs';
-import {Guide,useOrderRequest,LineCheck,SelectAll,useCartSelection} from './Guide';
+import {Guide,LineCheck,SelectAll,useCartSelection} from './Guide';
 import {remainingStock} from '../../utils/catalogue';
 import {apiRequest} from '../../services/apiClient';
 import { useEffect, useRef, useState } from 'react';
@@ -9,25 +10,12 @@ import { Minus, Plus, ShieldAlert, ShoppingBag, Tag, Trash2 } from 'lucide-react
 import { useStore } from '../../context/StoreContext';
 import { useToast } from '../../context/ToastContext';
 import { formatINR } from '../../utils/formatters';
-import { PREVIEW, SITE_URL } from '../../config/constants';
+import { PREVIEW } from '../../config/constants';
 import SmartImage from '../../components/common/SmartImage';
 
 // Phase 1 policy. Environment flags must not reactivate legacy checkout.
 const COD_ONLY = true;
-const deliveryFields = [
-  ['name', 'Full name', 'name'],
-  ['phone', 'Phone number', 'tel-national', '[6-9][0-9]{9}', 'Enter a 10-digit Indian mobile number starting with 6–9.'],
-  ['house', 'House or flat number', 'address-line1'],
-  ['street', 'Street', 'address-line2'],
-  ['area', 'Area', 'address-line3'],
-  ['city', 'City', 'address-level2'],
-  ['state', 'State', 'address-level1'],
-  ['pin', 'PIN code', 'postal-code', '[1-9][0-9]{5}', 'Enter a six-digit PIN code that does not start with zero.'],
-  ['landmark', 'Landmark (optional)', 'off'],
-  ['instructions', 'Delivery instructions (optional)', 'off'],
-];
-
-function DeliveryDetails({selected,user,dataMode,onAvailability}) {
+function DeliveryDetails({selected,user,dataMode,onAvailability,delivery,setDelivery}) {
   const [available,setAvailable]=useState(false);
   const [saved,setSaved]=useState(null);
   const [quote,setQuote]=useState(null);
@@ -44,7 +32,9 @@ function DeliveryDetails({selected,user,dataMode,onAvailability}) {
     apiRequest('/customer/checkout').then(async result=>{
       if(!mounted||!result.available)return;
       const {address}=await apiRequest('/customer/delivery-address');
-      if(mounted){setSaved(address);setAvailable(true);onAvailability(true)}
+      if(mounted){
+        if(address)setDelivery(prev=>Object.keys(prev).length===1?{...address,country:'India'}:prev);
+        setSaved(address);setAvailable(true);onAvailability(true)}
     }).catch(()=>{if(mounted)setAvailable(false)});
     return ()=>{mounted=false};
   },[user?.id,dataMode]);
@@ -68,7 +58,7 @@ function DeliveryDetails({selected,user,dataMode,onAvailability}) {
     lock.current=true;setBusy(true);
     try{
       await submit('delivery-address',{},'DELETE');
-      setSaved(null);formRef.current.reset();setQuote(null);setNotice('Saved address removed.');
+      setSaved(null);setDelivery({country:'India'});formRef.current.reset();setQuote(null);setNotice('Saved address removed.');
     }catch{setNotice('Could not remove the address.')}
     finally{lock.current=false;setBusy(false)}
   }
@@ -78,7 +68,7 @@ function DeliveryDetails({selected,user,dataMode,onAvailability}) {
   async function checkAddress(event) {
     event.preventDefault();
     if(quote||busy)return;
-    const fields = Array.from(event.currentTarget.querySelectorAll('input:not([type=checkbox])'));
+    const fields = Array.from(event.currentTarget.querySelectorAll('input:not([type=checkbox]),select'));
     const invalid = fields.filter(field => !field.validity.valid);
     const messages = {};
     for (const field of invalid) {
@@ -88,46 +78,29 @@ function DeliveryDetails({selected,user,dataMode,onAvailability}) {
     setChecked(!invalid.length);
     invalid[0]?.focus();
     if(invalid.length||!available||lock.current)return;
-    const delivery=Object.fromEntries(fields.map(input=>[input.name,input.value.trim()]));
+    const details=Object.fromEntries(fields.map(input=>[input.name,input.value.trim()]));
     const lines=selected.map(({cartKey,qty})=>({id:cartKey,qty}));
-    const request={delivery,lines,requestId:crypto.randomUUID()};
+    const request={delivery:details,lines,requestId:crypto.randomUUID()};
     lock.current=true;setBusy(true);setNotice('');
     try{
       const amounts=await submit('orders/quote',request);
       if(formRef.current?.querySelector('[name=saveAddress]')?.checked){
-        await submit('delivery-address',delivery,'PUT');setSaved(delivery);
+        await submit('delivery-address',details,'PUT');setSaved(details);
       }
       setQuote({...amounts,request});
     }catch(err){setQuote(null);setNotice(err.message)}
     finally{lock.current=false;setBusy(false)}
   }
 
-  if(!available)return null;
+
   return <form ref={formRef} noValidate onSubmit={checkAddress} aria-labelledby="delivery-title"
     className="space-y-4 rounded-2xl border border-sand bg-porcelain p-5 text-sm text-charcoal">
     <h2 id="delivery-title" className="text-xl font-semibold text-midnight">Delivery details</h2>
-    <p>Delivery only. Review the delivery fee and total before confirming.</p>
+    <p>India only · ₹60 per order within Tamil Nadu · ₹100 elsewhere. Confirm PIN eligibility before ordering.</p>
     {saved&&<button type="button" disabled={busy} onClick={removeAddress}>Remove saved address</button>}
-    <div className="grid gap-4 sm:grid-cols-2">
-      {deliveryFields.map(([key, label, autocomplete, pattern, hint]) => {
-        const id = 'delivery-' + key;
-        const optional = key === 'landmark' || key === 'instructions';
-        return <div key={key} className="min-w-0">
-          <label className="block font-semibold mb-1" htmlFor={id}>{label}</label>
-          <input id={id} name={key} disabled={busy||!!quote} defaultValue={saved?.[key]??''} type={key === 'phone' ? 'tel' : 'text'} autoComplete={autocomplete}
-            required={!optional} pattern={pattern || (optional ? undefined : '.*\\S.*')}
-            inputMode={pattern ? 'numeric' : 'text'} maxLength={key === 'instructions' ? 300 : 120}
-            style={errors[id] ? {outline: '2px solid currentColor'} : undefined}
-            data-hint={hint} aria-invalid={!!errors[id]} aria-describedby={hint || errors[id] ? id + '-help' : undefined}
-            onChange={() => {
-              setChecked(false);
-              if (errors[id]) setErrors(previous => ({...previous, [id]: undefined}));
-            }}
-            className="min-h-11 w-full rounded-lg border border-charcoal bg-white px-3 text-base focus:ring-2 focus:ring-midnight" />
-          {(hint || errors[id]) && <p id={id + '-help'} className="mt-1">{errors[id] || hint}</p>}
-        </div>;
-      })}
-    </div>
+    <DeliveryFields delivery={delivery} setDelivery={setDelivery} disabled={busy||!!quote} errors={errors}
+      onEdit={id=>{setChecked(false);setErrors(previous=>({...previous,[id]:undefined}))}}/>
+    {available&&<>
     <label><input type="checkbox" name="saveAddress" disabled={busy||!!quote}/> Save this address to my account</label>
     {notice&&<p role="alert">{notice}</p>}
     {quote?<div className="space-y-3">
@@ -136,14 +109,14 @@ function DeliveryDetails({selected,user,dataMode,onAvailability}) {
       <strong>Pay {formatINR(quote.totalPaise/100)} in cash on delivery</strong>
       <button type="button" disabled={busy} onClick={()=>{setQuote(null);setNotice('')}}>Edit details</button>
       <button type="button" className="button primary min-h-11" disabled={busy} onClick={confirm}>Confirm COD order</button>
-    </div>:<button type="submit" disabled={busy} className="button primary min-h-11">Check delivery details</button>}
+    </div>:<button type="submit" disabled={busy} className="button primary min-h-11">Check delivery details</button>}</>}
     <p role="status">{checked ? 'Delivery details checked.' :
       Object.keys(errors).some(key => errors[key]) ? 'Please correct the highlighted delivery details.' : ''}</p>
   </form>;
 }
 
 function OrderPreview({cart,cartSubtotal,draft, demo, settings,active}) {
-  const request=useOrderRequest(draft.message);
+  const request=draft.message;
   const url = requestLink(settings,request,PREVIEW||demo);
   return <section className="min-w-0 rounded-2xl border border-sand bg-porcelain p-5 space-y-4 text-sm text-charcoal wrap-anywhere">
     <h2 className="text-xl font-semibold text-midnight">Order summary</h2>
@@ -168,14 +141,14 @@ function OrderPreview({cart,cartSubtotal,draft, demo, settings,active}) {
           <dt>Total payable</dt><dd>{draft.payable}</dd>
         </div>
       </dl>
-      {draft.pendingFee && <p>{active?'Check the delivery details for the final total.':'Delivery details will be announced soon'}</p>}
-      <Guide items={cart} request={request}/><Guide/>
+      {!request&&<p>Complete your delivery details to preview your message.</p>}
+      <Guide items={cart} request={request} disabled={!request}/><Guide/>
       <p>Opening WhatsApp does not place an order or deduct stock. Our team confirms availability before recording your COD order.</p>
     </>}
     {url && url.length <= 2000 ?
       <a href={url} target="_blank" rel="noopener noreferrer" className="button primary">Order on WhatsApp</a> :
       <p className="font-semibold text-midnight">{url ? 'Shorten your cart to open WhatsApp.' :
-        active?'Review the final amount before confirming your COD order.':'Website checkout is awaiting delivery fee approval. Use Order via WhatsApp to copy your order draft.'}</p>}
+        active?'Review the final amount before confirming your COD order.':'Website checkout is closed. You can review a draft without placing an order.'}</p>}
   </section>;
 }
 
@@ -207,11 +180,12 @@ export default function CartCheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
 
-  const deliveryFee = dataMode === 'supabase' && settings?.deliveryFeeApproved === true ? settings.deliveryFee : null;
+  const [delivery,setDelivery]=useState({country:'India'});
+  useEffect(()=>{setDelivery({country:'India'})},[user?.id]);
   const discountAmount = appliedCoupon ? Number(appliedCoupon.discountAmount || 0) : 0;
 
   const draft = backendError || dataMode === 'offline' ? {error:'Refresh the catalogue to check stock and prices.'}
-    : selection.error ? {error:selection.error} : orderDraft(selected, deliveryFee, discountAmount, SITE_URL);
+    : selection.error ? {error:selection.error} : orderDraft(selected,delivery);
   const [active,setActive]=useState(false);
   const preview = <OrderPreview active={active&&!draft.error} cart={selected} cartSubtotal={cartSubtotal} draft={draft} demo={demo}
     settings={settings} />;
@@ -387,7 +361,7 @@ export default function CartCheckoutPage() {
             </div>
           </div>
 
-          {COD_ONLY && !draft.error && <DeliveryDetails onAvailability={setActive} user={user} dataMode={dataMode} selected={selected}
+          {COD_ONLY && !draft.error && <DeliveryDetails delivery={delivery} setDelivery={setDelivery} onAvailability={setActive} user={user} dataMode={dataMode} selected={selected}
             key={JSON.stringify([user?.id,dataMode,selected.map(i=>[i.cartKey,i.qty,i.price])])}/>}
           {demo && preview}
           {demo && <form

@@ -1,3 +1,4 @@
+import {serviceAddress} from './serviceAddressFixture.js';
 import {it,expect,vi} from 'vitest';
 import request from 'supertest';
 import {randomUUID} from 'node:crypto';
@@ -27,10 +28,13 @@ it('protects mutations and isolates persistent cart, wishlist and bookings',asyn
   await post(a,'quantity',{cartKey,qty:2}).expect(200);
   await post(a,'wishlist',product).expect(200);
   const booking={id:randomUUID(),serviceId:services()[0].id,eventDate:'2099-01-01',timeSlot:'11:00',
-    customerName:'Test User',email:account.email,phone:'9000000000',notes:''};
+    serviceAddress,customerName:'Test User',phone:'9000000000',notes:''};
+  for(const invalid of [undefined,{...serviceAddress,city:' '},{...serviceAddress,pin:'123'},{...serviceAddress,state:'invalid'}])
+    await post(a,'bookings',{...booking,serviceAddress:invalid}).expect(400);
   await post(a,'bookings',{...booking,phone:'x'}).expect(400);
   await post(a,'bookings',booking).expect(201);
   await post(a,'bookings',booking).expect(200);
+  await post(a,'bookings',{...booking,serviceAddress:{...serviceAddress,house:'99'}}).expect(409);
   await post(a,'bookings',{...booking,id:randomUUID()}).expect(409);
   await post(a,'bookings',{...booking,id:randomUUID(),phone:'9000000001'}).expect(409);
   await post(b,'register',{...account,email:'two@example.invalid'}).expect(200);

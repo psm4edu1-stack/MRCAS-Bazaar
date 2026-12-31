@@ -68,7 +68,7 @@ build)
   dest=$base/releases/$2
   install -d -m755 -o bazaar_build "$dest"
   umask 022
-  git archive "$2" server/src server/sql server/package.json server/package-lock.json client admin deployment/phase6 deployment/hostinger publicEnvGuard.mjs brand.css shopping.mjs shopping.css | runuser -u bazaar_build -- tar -xf - -C "$dest"
+  git archive "$2" server/src server/sql server/package.json server/package-lock.json client admin deployment/phase6 deployment/hostinger publicEnvGuard.mjs brand.css shopping.mjs shopping.css shipping.mjs | runuser -u bazaar_build -- tar -xf - -C "$dest"
   cd "$dest"
   runuser -u bazaar_build -- env -i PATH="$PATH" HOME=/home/bazaar_build VITE_API_URL=/api/v1 VITE_CUSTOMER_URL="$3" bash -ec '
     umask 022

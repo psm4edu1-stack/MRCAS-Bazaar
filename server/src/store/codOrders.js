@@ -2,11 +2,12 @@ import {createHash,randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {lockedDelivery,deliveryCharge} from './delivery.js';
 import {transaction} from './postgres.js';
+import {INDIAN_STATES} from '../shared/shipping.mjs';
 
-const field=z.string().trim().min(1).max(150);
+const field=z.string().trim().min(1).max(150).regex(/^[^\r\n]+$/);
 export const deliveryAddress=z.object({
     name:field,phone:z.string().regex(/^[6-9]\d{9}$/),house:field,street:field,area:field,
-    city:field,state:field,pin:z.string().regex(/^[1-9]\d{5}$/),
+    city:field,state:z.enum(INDIAN_STATES),country:z.literal('India'),pin:z.string().regex(/^[1-9]\d{5}$/),
     landmark:z.string().trim().max(150).optional(),instructions:z.string().trim().max(300).optional(),
   }).strict();
 
@@ -27,6 +28,7 @@ export async function codHistory(db,owner){
     WHERE shopper=$1 ORDER BY created_at DESC,id DESC`,[owner]);
   return rows.map(row=>({
     paymentStatus:paymentLabel(row),shippingFee:Number(row.shipping_paise)/100,
+    subtotal:(Number(row.total_paise)-Number(row.shipping_paise))/100,
     orderNumber:row.id,createdAt:row.created_at,orderStatus:row.status,total:Number(row.total_paise)/100,
     paymentMethod:'COD',
     items:row.items.map(({name,qty,unitPaise,selectedSize,selectedColour})=>
@@ -204,7 +206,7 @@ export async function adminOrders(db,role,id=null,restricted=false){
       items:row.items.map(({name,qty,unitPaise,selectedSize,selectedColour})=>
         ({name,qty,unitPrice:unitPaise/100,selectedSize,selectedColour})),
       ...(fulfil&&!restricted?{customerName:d.name,phone:d.phone,notes:d.instructions,
-        address:[d.house,d.street,d.area,d.landmark,d.city,d.state,d.pin].filter(Boolean).join(', ')}:{})
+        address:[d.house,d.street,d.area,d.landmark,d.city,d.state,d.pin,d.country].filter(Boolean).join(', ')}:{})
     };
   });
 }

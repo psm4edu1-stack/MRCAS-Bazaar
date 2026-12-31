@@ -23,9 +23,44 @@ import {availability, productPhotos, optionLimit, stockLimit} from '../../utils/
 
 
 
+function ZoomPhoto({photo,step}) {
+  const [scale,setScale]=useState(1);
+  const gesture=useRef(null);
+  const distance=([a,b])=>Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+  function begin(e){
+    const [a,b]=e.touches;
+    gesture.current={x:a.clientX,y:a.clientY,left:e.currentTarget.scrollLeft,top:e.currentTarget.scrollTop,
+      scale,d:b?Math.max(1,distance(e.touches)):0};
+  }
+  function move(e){
+    const g=gesture.current;
+    if(!g)return;
+    if(g.d && e.touches.length===2){
+      setScale(Math.max(1,Math.min(4,g.scale*distance(e.touches)/g.d)));
+    }else if(!g.d && scale>1){
+      e.currentTarget.scrollTo(g.left+g.x-e.touches[0].clientX,g.top+g.y-e.touches[0].clientY);
+    }
+  }
+  function end(e){
+    const g=gesture.current;
+    gesture.current=null;
+    if(g&&!g.d&&scale===1){
+      const dx=e.changedTouches[0].clientX-g.x;
+      if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(e.changedTouches[0].clientY-g.y))step(Math.sign(-dx));
+    }
+  }
+  return <div className="photo-pan" tabIndex={0} aria-label="Photo. Press Enter to toggle zoom."
+    onKeyDown={e=>{if(e.key==='Enter')setScale(scale===1?2:1)}}
+    onTouchStart={begin} onTouchMove={move} onTouchEnd={end} onTouchCancel={()=>gesture.current=null}>
+    <img src={photo.url} alt={photo.alt} className="pdp-lightbox-img" data-large={scale>1}
+      onClick={()=>setScale(scale===1?2:1)} style={{width:scale*100+'%',height:scale*100+'%'}}/>
+  </div>;
+}
+
 function ProductGallery({ product }) {
   const photos = useMemo(() => productPhotos(product), [product]);
   const [index, setIndex] = useState(0);
+  const [open,setOpen]=useState(false);
   const viewer = useRef(null);
   const touchStart = useRef(null);
 
@@ -62,6 +97,7 @@ function ProductGallery({ product }) {
     >
       <div
         className="pdp-main-frame"
+        onClick={e=>{if(current && e.target.closest('img'))e.currentTarget.querySelector('.pdp-zoom-btn')?.click()}}
         onTouchStart={(e) => { touchStart.current = e.touches[0]; }}
         onTouchEnd={handleTouchEnd}
       >
@@ -89,7 +125,7 @@ function ProductGallery({ product }) {
             type="button"
             className="pdp-zoom-btn"
             aria-label="Enlarge product image"
-            onClick={() => viewer.current?.showModal()}
+            onClick={e=>{e.currentTarget.focus();setOpen(true);viewer.current?.showModal()}}
           >
             <Expand size={18} />
           </button>
@@ -144,7 +180,7 @@ function ProductGallery({ product }) {
       )}
 
       <dialog
-        ref={viewer}
+        ref={viewer} onClose={()=>setOpen(false)}
         className="pdp-lightbox"
         aria-label={product.name}
         onClick={(e) => { if (e.target === e.currentTarget) viewer.current?.close(); }}
@@ -159,7 +195,7 @@ function ProductGallery({ product }) {
             >
               <X size={20} />
             </button>
-            <img src={current.url} alt={current.alt} className="pdp-lightbox-img" />
+            {open && <ZoomPhoto key={current.url} photo={current} step={delta=>go(index+delta)}/>}
             {photos.length > 1 && (
               <div className="pdp-lightbox-controls">
                 <button type="button" aria-label="Previous photo" onClick={() => go(index - 1)}>

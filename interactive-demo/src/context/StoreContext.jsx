@@ -1,6 +1,12 @@
 import {stockLimit} from '../utils/catalogue';
 import {createContext,useContext,useState,useRef,useEffect} from 'react';
-import catalog from '../../catalogue.json';
+import base from '../../catalogue.json';
+const preview = import.meta.glob('../../catalogue.expanded.json', { eager: true, import: 'default' });
+const additions = preview['../../catalogue.expanded.json'];
+const catalog = additions ? {
+ ...base,
+ products: [...base.products.map(p=>({...p,subcategory:additions.subcategories[p.id] || p.subcategory})),...additions.products],
+} : base;
 import {useToast} from './ToastContext';
 const key='mrcas:interactive:v1';
 const products=new Map(catalog.products.map(p=>[p.id,p]));

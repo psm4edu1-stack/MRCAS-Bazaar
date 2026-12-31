@@ -1,3 +1,4 @@
+import {INDIAN_STATES,shippingPaise} from '../../../shipping.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { Download, Eye, Plus, Trash2, X } from 'lucide-react';
 import { adminRequest } from '../services/apiClient';
@@ -41,15 +42,12 @@ export default function OrdersPage() {
   const [catalogProducts, setCatalogProducts] = useState([]);
   const [waBusy, setWaBusy] = useState(false);
   const [waError, setWaError] = useState('');
-  const [reference,setReference] = useState('');
   const [waRequestId, setWaRequestId] = useState(() => crypto.randomUUID());
-  const [waDelivery, setWaDelivery] = useState({name:'',phone:'',house:'',street:'',area:'',city:'',state:'',pin:'',instructions:''});
+  const [waDelivery, setWaDelivery] = useState({name:'',phone:'',house:'',street:'',area:'',landmark:'',city:'',state:'',pin:'',instructions:''});
   const [waLines, setWaLines] = useState([{productId:'',qty:1,selectedSize:'',selectedColour:''}]);
 
   const openWaModal = async () => {
     setWaError('');
-    setReference('');
-    setWaRequestId(crypto.randomUUID());
     setShowWaModal(true);
     try {
       const res = await adminRequest('/admin/products');
@@ -66,9 +64,9 @@ export default function OrdersPage() {
     setWaError('');
     try {
       const payload = {
-        requestId: reference.trim() || waRequestId,
+        requestId: waRequestId,
         delivery: {
-          ...waDelivery,
+          ...waDelivery,country:'India',
           name: waDelivery.name.trim(),
           phone: waDelivery.phone.replace(/\D/g, '').slice(-10),
           pin: waDelivery.pin.trim(),
@@ -86,8 +84,9 @@ export default function OrdersPage() {
         body: JSON.stringify(payload),
       });
       setShowWaModal(false);
+      setWaRequestId(crypto.randomUUID());
       setWaLines([{productId:'',qty:1,selectedSize:'',selectedColour:''}]);
-      setWaDelivery({name:'',phone:'',house:'',street:'',area:'',city:'',state:'',pin:'',instructions:''});
+      setWaDelivery({name:'',phone:'',house:'',street:'',area:'',landmark:'',city:'',state:'',pin:'',instructions:''});
       await loadOrders();
       showToast(`WhatsApp COD order ${res.order?.orderNumber || ''} recorded.`);
     } catch (err) {
@@ -285,11 +284,7 @@ export default function OrdersPage() {
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <label className="block text-sm">Customer request reference (UUID)
-              <input className="block w-full border rounded p-2" value={reference} disabled={waBusy}
-                placeholder="Leave blank only for messages without a reference"
-                onChange={event=>setReference(event.target.value)} />
-            </label>
+            <p>India only. Check order history before recording a repeat message.</p>
             <p className="text-xs text-slate-600">Prices, delivery fees, and stock are validated and deducted server-side using the same inventory as website orders.</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
               <input required placeholder="Customer name *" value={waDelivery.name} onChange={e => setWaDelivery({...waDelivery, name: e.target.value})} className="border border-slate-200 rounded-lg px-3 py-2" />
@@ -298,7 +293,12 @@ export default function OrdersPage() {
               <input required placeholder="Street *" value={waDelivery.street} onChange={e => setWaDelivery({...waDelivery, street: e.target.value})} className="border border-slate-200 rounded-lg px-3 py-2" />
               <input required placeholder="Area *" value={waDelivery.area} onChange={e => setWaDelivery({...waDelivery, area: e.target.value})} className="border border-slate-200 rounded-lg px-3 py-2" />
               <input required placeholder="City *" value={waDelivery.city} onChange={e => setWaDelivery({...waDelivery, city: e.target.value})} className="border border-slate-200 rounded-lg px-3 py-2" />
-              <input required placeholder="State *" value={waDelivery.state} onChange={e => setWaDelivery({...waDelivery, state: e.target.value})} className="border border-slate-200 rounded-lg px-3 py-2" />
+              <input placeholder="Landmark (optional)" value={waDelivery.landmark} onChange={e=>setWaDelivery({...waDelivery,landmark:e.target.value})} className="border border-slate-200 rounded-lg px-3 py-2" />
+              <select required aria-label="State or union territory" value={waDelivery.state} onChange={e=>setWaDelivery({...waDelivery,state:e.target.value})} className="min-w-0 border border-slate-200 rounded-lg px-3 py-2">
+                <option value="">State or union territory *</option>
+                {INDIAN_STATES.map(state=><option key={state}>{state}</option>)}
+              </select>
+              {waDelivery.state && <p>Shipping per order {formatINR(shippingPaise(1,{country:'India',state:waDelivery.state})/100)}</p>}
               <input required pattern="[1-9][0-9]{5}" placeholder="PIN code *" value={waDelivery.pin} onChange={e => setWaDelivery({...waDelivery, pin: e.target.value})} className="border border-slate-200 rounded-lg px-3 py-2" />
               <input placeholder="Instructions (optional)" value={waDelivery.instructions} onChange={e => setWaDelivery({...waDelivery, instructions: e.target.value})} className="sm:col-span-2 border border-slate-200 rounded-lg px-3 py-2" />
             </div>

@@ -11,8 +11,8 @@ const pool={query,connect:async()=>({query,release(){}})};
 const line=randomUUID();
 const available=async()=> (await query("SELECT stock FROM bazaar.inventory WHERE product='sku'")).rows[0].stock;
 const draft={
-  requestId:randomUUID(),lines:[{id:line,qty:2}],expectedPaise:2500,
-  delivery:{name:'Fixture',phone:'9000000000',house:'1',street:'Street',area:'Area',city:'City',state:'State',pin:'600001'}
+  requestId:randomUUID(),lines:[{id:line,qty:2}],expectedPaise:8400,
+  delivery:{name:'Fixture',phone:'9000000000',house:'1',street:'Street',area:'Area',city:'City',country:'India',state:'Tamil Nadu',pin:'600001'}
 };
 let cloudCustomer;
 beforeAll(async()=>{
@@ -61,13 +61,17 @@ it('keeps actual checkout closed independently of flags',async()=>{
 it('requires separate approval, activation and eligible PINs and quotes without mutations',async()=>{
   const {expectedPaise,...input}=draft;
   const quote=body=>api('a',writer).post('/orders/quote').send(body);
-  const rule={feePaise:100,eligible:['600001'],excluded:[],areas:'Area',exclusions:''};
+  const rule={tariff:'india-flat-v1',feePaise:null,eligible:['600001'],excluded:[],areas:'Area',exclusions:''};
   await post(draft).expect(503);
   await query('UPDATE bazaar.delivery_draft SET draft=$1',[rule]);
   await quote(input).expect(503);
   await expect(query('UPDATE bazaar.delivery_draft SET active=true')).rejects.toMatchObject({code:'23514'});
   await query('UPDATE bazaar.delivery_draft SET approved=draft,active=true');
-  expect((await quote(input).expect(200)).body).toEqual({subtotalPaise:2400,shippingPaise:100,totalPaise:2500});
+  expect((await quote(input).expect(200)).body).toEqual({subtotalPaise:2400,shippingPaise:6000,totalPaise:8400});
+  const {quoteCodOrder}=await import('../src/store/codOrders.js');
+  for(const change of [{country:'France'},{country:undefined},{state:'TN'},{pin:'000000'},{pin:'12345'}])
+    await expect(quoteCodOrder(pool,'a',{...input,delivery:{...input.delivery,...change}})).rejects.toMatchObject({status:400});
+  await expect(quoteCodOrder(pool,'a',{...input,shippingPaise:0})).rejects.toMatchObject({status:400});
   await post({...draft,delivery:{...draft.delivery,pin:'600002'}}).expect(422);
   await post({...draft,delivery:{...draft.delivery,area:'outside'}}).expect(422);
   expect(await available()).toBe(3);
@@ -132,7 +136,7 @@ it('returns only session-owned history to the preview runtime, excluding deliver
     await expect(query('SELECT delivery FROM bazaar.cod_orders')).rejects.toMatchObject({code:'42501'});
     await expect(query('DELETE FROM bazaar.cod_orders')).rejects.toMatchObject({code:'42501'});
     const history=(await api('a').get('/history').expect(200)).body;
-    expect(history.orders).toMatchObject([{orderStatus:'Order Placed',total:25,items:[{name:'Fixture',qty:2,unitPrice:12,selectedSize:'M'}]}]);
+    expect(history.orders).toMatchObject([{orderStatus:'Order Placed',subtotal:24,shippingFee:60,total:84,items:[{name:'Fixture',qty:2,unitPrice:12,selectedSize:'M'}]}]);
     expect(JSON.stringify(history)).not.toContain(draft.delivery.phone);
     expect((await api('b').get('/history?shopper=a').expect(200)).body.orders).toEqual([]);
   }finally{await query('RESET ROLE')}

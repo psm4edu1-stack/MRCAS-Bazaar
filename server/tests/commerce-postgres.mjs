@@ -1,3 +1,4 @@
+import {serviceAddress} from './serviceAddressFixture.js';
 // Disposable cluster only. No hosted credentials, application data or archive input.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
@@ -9,6 +10,8 @@ import {createServer} from 'node:net';
 import pg from 'pg';
 import {fixtureTables} from './previewMigration.mjs';
 import {runtimeProbe} from '../src/store/runtimeProbe.js';
+import {readFileSync} from 'node:fs';
+import {bindPhone} from '../src/routes/phoneOtp.js';
 import {rehearsal,additions} from '../../deployment/phase6/transactional.mjs';
 import {candidate} from '../../deployment/phase6/prepare.mjs';
 import {syncInventory} from '../src/scripts/syncInventory.mjs';
@@ -51,8 +54,31 @@ try{
   await db.query('RESET ROLE;SET ROLE bazaar_catalog_sync');
   await syncInventory(db,{expectedProducts:17,apply:true});
   await db.query('RESET ROLE');
+  const identities=readFileSync(new URL('../../deployment/phase6/phone-identities.sql',import.meta.url),'utf8');
+  await db.query('SET ROLE migrator');
+  await db.query(identities);
+  assert.equal((await db.query("SELECT to_regclass('bazaar.phone_identities') AS tbl")).rows[0].tbl,null);
+  await db.query(identities.replace(/ROLLBACK;\s*$/,'SET LOCAL ROLE bazaar_runtime;'));
+  try {
+    const subject=randomUUID();
+    const phone='9000000001';
+    const user=await bindPhone(db,phone,subject,null,'Test fixture');
+    assert.deepEqual(await bindPhone(db,phone,subject),user);
+    assert.equal(await bindPhone(db,phone,randomUUID()),null);
+    await db.query("INSERT INTO bazaar.shoppers VALUES ('prior','phone.9000000002@mobile.mrcas.invalid','salt','hash')");
+    assert.equal(await bindPhone(db,'9000000002',randomUUID()),null);
+    assert.equal((await bindPhone(db,'9000000002',randomUUID(),'prior')).id,'prior');
+    await assert.rejects(db.query('DELETE FROM bazaar.phone_identities'),{code:'42501'});
+  } finally {await db.query('ROLLBACK;RESET ROLE')}
+  console.log('Phone binding, duplicate prevention, permission denial and rollback passed');
   await db.query('BEGIN; CREATE ROLE fixture_reader LOGIN; GRANT bazaar_runtime TO fixture_reader WITH SET FALSE, INHERIT TRUE');
   try {
+    await db.query('CREATE SCHEMA vault; CREATE TABLE vault.secret_fixture(value text); GRANT USAGE ON SCHEMA vault TO fixture_reader');
+    for(const grant of ['SELECT ON vault.secret_fixture','CREATE ON SCHEMA bazaar','TRUNCATE ON bazaar.shoppers']){
+      await db.query('GRANT '+grant+' TO fixture_reader; SET SESSION AUTHORIZATION fixture_reader');
+      assert.equal((await db.query(runtimeProbe)).rows[0].restricted,false);
+      await db.query('RESET SESSION AUTHORIZATION; REVOKE '+grant+' FROM fixture_reader');
+    }
     for (const permission of [null, 'DELETE', 'TRUNCATE']) {
       if (permission) await db.query('GRANT '+permission+' ON bazaar.inventory TO fixture_reader');
       await db.query('SET SESSION AUTHORIZATION fixture_reader');
@@ -75,8 +101,16 @@ try{
   const {appointment}=await import('../src/routes/cloudCustomer.js');
   const serviceId=randomUUID(),booking=randomUUID();
   await workers.query('INSERT INTO bazaar.styling VALUES($1,$2)',[serviceId,{id:serviceId,isActive:true,name:'Fixture',durationMinutes:30,startingPrice:100}]);
-  const slot={serviceId,phone:'9876543210',eventDate:'2099-05-01',timeSlot:'10:00'};
+  const slot={serviceAddress,serviceId,phone:'9876543210',eventDate:'2099-05-01',timeSlot:'10:00'};
+  await assert.rejects(appointment(booking,owner,{...slot,serviceAddress:undefined},true,workers),{status:400});
+  const savedBooking=await appointment(booking,owner,slot,true,workers);
+  assert.equal(savedBooking.serviceAddress.city,serviceAddress.city);
+  assert.equal(savedBooking.email,undefined);
   await appointment(booking,owner,slot,true,workers);
+  await assert.rejects(appointment(booking,owner,{...slot,serviceAddress:{...serviceAddress,house:'99'}},true,workers),{status:409});
+  await assert.rejects(workers.query("UPDATE bazaar.appointments SET data=data-'serviceAddress' WHERE id=$1",[booking]),{code:'23514'});
+  const missingAddress={...savedBooking,id:randomUUID(),eventDate:'2099-05-10',serviceAddress:undefined};
+  await assert.rejects(workers.query('INSERT INTO bazaar.appointments VALUES($1,$2,$3,$4)',[missingAddress.id,owner,serviceId,missingAddress]),{code:'23514'});
   await assert.rejects(appointment(randomUUID(),owner,slot,true,workers),{status:409});
   await assert.rejects(appointment(booking,'unrelated',{status:'Cancelled'},false,workers),{status:404});
   await appointment(booking,null,{status:'Confirmed'},false,workers,'staff');
@@ -94,10 +128,10 @@ try{
   console.log('Confirmed interval, simultaneous slot requests and cancellation release passed');
   console.log('Role denials, shopper persistence, booking isolation and audit passed');
   const {recordWhatsAppOrder,persistCodOrder,quoteCodOrder,cancelOwnedCod,trackCodOrder,changeCod}=await import('../src/store/codOrders.js');
-  const policy={feePaise:0,eligible:['600001'],excluded:[],areas:'',exclusions:''};
+  const policy={tariff:'india-flat-v1',feePaise:null,eligible:['600001'],excluded:[],areas:'',exclusions:''};
   await db.query('UPDATE bazaar.delivery_draft SET approved=$1,draft=$1,active=true',[policy]);
-  const delivery={name:'Fixture',phone:'9876543210',house:'1',street:'Test',city:'Test',area:'Test',state:'Test',pin:'600001'};
-  const web={lines:[{id:line,qty:2}],delivery,requestId:randomUUID(),expectedPaise:1100};
+  const delivery={name:'Fixture',phone:'9876543210',house:'1',street:'Test',city:'Test',area:'Test',country:'India',state:'Tamil Nadu',pin:'600001'};
+  const web={lines:[{id:line,qty:2}],delivery,requestId:randomUUID(),expectedPaise:7100};
   const wa={lines:[{productId:'1',qty:2}],delivery,requestId:randomUUID()};
   const staff={id:'staff',role:'cdft_admin'};
   const stock=async()=>Number((await workers.query("SELECT stock FROM bazaar.inventory WHERE product='1'")).rows[0].stock);
@@ -120,13 +154,12 @@ try{
   await assert.rejects(changeCod(workers,staff,id,'Delivered'),{status:409});
   assert.equal(await stock(),1);
   assert.equal(await trackCodOrder(workers,id,'9999999999'),null);
-  assert.equal((await trackCodOrder(workers,id,delivery.phone)).total,11);
+  assert.equal((await trackCodOrder(workers,id,delivery.phone)).total,71);
   for(const status of ['Confirmed','Packed','Shipped','Delivered'])await changeCod(workers,staff,id,status);
   await assert.rejects(changeCod(workers,staff,id,'collect'),{status:403});
   await changeCod(workers,{id:'finance',role:'accounts_admin'},id,'collect');
   assert.equal((await db.query('SELECT FROM bazaar.cod_events')).rowCount,8);
   console.log('Shared stock, COD quote, cancellation, concurrent WhatsApp replay, tracking and collection passed');
-  const {readFileSync}=await import('node:fs');
   const sql=readFileSync(new URL('../sql/reviews-rollback.sql',import.meta.url),'utf8');
   assert.match(sql,/ROLLBACK;\s*$/);
   await db.query('SET ROLE migrator');

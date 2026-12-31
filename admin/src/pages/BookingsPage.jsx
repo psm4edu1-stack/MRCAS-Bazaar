@@ -4,6 +4,7 @@ import { adminRequest } from '../services/apiClient';
 import { useToast } from '../context/ToastContext';
 import StatusBadge from '../components/StatusBadge';
 import ManagementDialog from '../components/ManagementDialog';
+import {formatServiceAddress} from '../../../server/src/shared/serviceAddress.mjs';
 
 const BOOKING_STATUSES = ['Pending', 'Confirmed', 'Completed', 'Cancelled'];
 
@@ -149,8 +150,8 @@ export default function BookingsPage() {
                     <p className="font-semibold">
                       {b.eventDate} &bull; {b.timeSlot}
                     </p>
-                    <p className="text-slate-500 mt-0.5">
-                      {b.venueType}: {b.venueAddress}
+                    <p className="text-slate-500 mt-0.5 whitespace-normal wrap-anywhere">
+                      {b.serviceAddress ? formatServiceAddress(b.serviceAddress) : [b.venueType,b.venueAddress].filter(Boolean).join(': ')}
                     </p>
                   </td>
                   <td data-label="Customer" className="px-5 py-3.5">

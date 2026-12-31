@@ -1,3 +1,4 @@
+import {serviceAddress} from './serviceAddressFixture.js';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createInitialDemoState } from '../src/store/demoStore.js';
@@ -235,7 +236,7 @@ describe('MRCAS Bazaar Cross-Portal Sync & 5-Role RBAC Integration', () => {
     const bookingRes = await shopper
       .post('/api/v1/bookings').set('X-MRCAS','shop')
       .send({
-        serviceName: 'Hair-do',
+        serviceAddress,serviceName: 'Hair-do',
         eventDate: '2099-12-20',
         timeSlot: '13:00',
         peopleCount: 2,

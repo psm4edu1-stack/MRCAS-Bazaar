@@ -57,6 +57,68 @@ export default function AuthPage({register=false}) {
   return <MobileAuthEntry key={String(register)} register={register} state={state} otpEnabled={otpEnabled===true}/>;
 }
 
+function PhoneCode({authenticate}) {
+  const [phone,setPhone]=useState('');
+  const [step,setStep]=useState('request');
+  const [ticket,setTicket]=useState('');
+  const [wait,setWait]=useState(0);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  useEffect(()=>{
+    if(!wait)return;
+    const timer=setTimeout(()=>setWait(wait-1),1000);
+    return ()=>clearTimeout(timer);
+  },[wait]);
+  async function send(event,resend=false){
+    event.preventDefault();
+    if(busy)return;
+    const number=indianMobile(phone);
+    if(!number)return setError('Enter a valid Indian mobile number.');
+    setBusy(true);
+    setError('');
+    try{
+      if(step==='request'||resend){
+        await authenticate('otp/request',{phone:number});
+        setWait(60);
+        setStep('verify');
+      }else{
+        const fields=Object.fromEntries(new FormData(event.currentTarget));
+        const result=await authenticate(step==='verify'?'otp/verify':'otp/complete',
+          {...fields,phone:number,ticket,consent:fields.consent==='on'});
+        if(result?.ticket){setTicket(result.ticket);setStep(result.step)}
+      }
+    }catch{
+      if(ticket){setTicket('');setStep('request')}
+      setError('Unable to verify. Check your details or request a fresh code after the countdown.');
+    }finally{setBusy(false)}
+  }
+  return <form className="space-y-4" onSubmit={e=>send(e)}>
+    <fieldset disabled={busy} className="space-y-4">
+      <label className="market-label">Mobile number (+91)
+        <input className="market-field" type="tel" autoComplete="tel-national" required readOnly={step!=='request'}
+          value={phone} onChange={e=>setPhone(e.target.value)} placeholder="10-digit mobile number"/>
+      </label>
+      {step==='verify'&&<label className="market-label">Six-digit SMS code
+        <input className="market-field tracking-widest" name="code" inputMode="numeric" autoComplete="one-time-code"
+          required pattern="[0-9]{6}" maxLength={6} autoFocus/>
+      </label>}
+      {step==='link'&&<label className="market-label">Confirm your existing password to link this number
+        <input className="market-field" type="password" name="password" autoComplete="current-password" required/>
+      </label>}
+      {step==='profile'&&<>
+        <label className="market-label">Full name<input className="market-field" name="name" minLength={2} maxLength={100} required/></label>
+        <label><input type="checkbox" required name="consent"/> I accept the <Link to="/policies">Bazaar policies</Link>.</label>
+      </>}
+      <button className="market-action w-full" disabled={step==='request'&&wait>0}>
+        {busy?'Please wait…':step==='request'?(wait?'Wait '+wait+'s':'Send OTP'):'Verify & Continue'}
+      </button>
+      {step==='verify'&&<button type="button" disabled={wait>0} onClick={e=>send(e,true)}>{wait?'Resend in '+wait+'s':'Resend OTP'}</button>}
+      {step!=='request'&&<button type="button" className="block underline" onClick={()=>{setTicket('');setStep('request');setError('')}}>Change mobile number</button>}
+    </fieldset>
+    {error&&<p role="alert">{error}</p>}
+  </form>;
+}
+
 function MobileAuthEntry({register,state,otpEnabled}) {
   const {authenticate,ready,sessionError,registrationClosed}=useStore();
   const [method,setMethod]=useState('password');
@@ -73,7 +135,6 @@ function MobileAuthEntry({register,state,otpEnabled}) {
     const data=new FormData(form);
     const normalized=indianMobile(data.get('mobile'));
     if(!normalized)return setError('Enter a valid 10-digit Indian mobile number (+91).');
-    if(method==='otp')return setError('SMS OTP verification is not configured yet. Please use mobile number and password.');
     const password=String(data.get('password')||'');
     if(password.length<12||password.length>128)return setError('Password must be 12 to 128 characters.');
     let payload={phone:normalized,password};
@@ -100,7 +161,7 @@ function MobileAuthEntry({register,state,otpEnabled}) {
 
   return <div className="mx-auto max-w-lg px-4 py-10">
     <PrivateMetadata title={title} description="Sign in or register with your Indian mobile number on MRCAS Bazaar."/>
-    <form className="bg-white rounded-2xl border border-sand shadow-panel p-6 sm:p-10 space-y-5" onSubmit={submit} noValidate>
+    <div className="bg-white rounded-2xl border border-sand shadow-panel p-6 sm:p-10 space-y-5">
       <p className="eyebrow">MRCAS Bazaar</p>
       <h1 className="font-semibold text-midnight">{title}</h1>
       <p className="text-sm text-charcoal">{state?.message || 'Use your Indian mobile number (+91) to access your cart, wishlist and orders.'}</p>
@@ -123,7 +184,8 @@ function MobileAuthEntry({register,state,otpEnabled}) {
 
       {PREVIEW ? <p role="status" className="text-sm">Account sign-in is disabled in read-only preview.</p>
         : closed ? <p role="status">Registration is currently closed. You can still <Link to="/shop" className="underline">browse the shop</Link>.</p>
-        : <fieldset className="space-y-4 min-w-0" disabled={busy||!ready||!!sessionError}>
+        : method==='otp'&&otpEnabled ? <PhoneCode authenticate={authenticate}/>
+        : <form onSubmit={submit} noValidate><fieldset className="space-y-4 min-w-0" disabled={busy||!ready||!!sessionError}>
             {register && (
               <label className="market-label">Full name
                 <input name="fullName" className="market-field" type="text" autoComplete="name" required minLength={2} maxLength={100} placeholder="Your full name"/>
@@ -165,7 +227,7 @@ function MobileAuthEntry({register,state,otpEnabled}) {
             )}
             {!register && <Link className="inline-block text-sm underline text-midnight" to="/forgot-password">Forgot password?</Link>}
             <button type="submit" className="market-action w-full">{busy?'Please wait…':register?'Create account':'Sign in'}</button>
-          </fieldset>}
+          </fieldset></form>}
 
       {(error||sessionError)&&<p role="alert" className="text-sm text-rose-700 font-medium">{error||sessionError}</p>}
       <p className="text-center text-sm text-charcoal">
@@ -174,6 +236,6 @@ function MobileAuthEntry({register,state,otpEnabled}) {
           {register?'Sign in':'Register'}
         </Link>
       </p>
-    </form>
+    </div>
   </div>;
 }

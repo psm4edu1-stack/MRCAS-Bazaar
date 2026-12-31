@@ -1,3 +1,4 @@
+import {serviceAddress} from './serviceAddressFixture.js';
 import { randomUUID } from 'node:crypto';
 import { afterEach, expect, it, vi } from 'vitest';
 import request from 'supertest';
@@ -136,7 +137,7 @@ it('shares saved requests with authorized admins and publishes verified styling 
   const {body:{services}}=await api.get(root+'storefront').expect(200);
   expect(services).toHaveLength(4);
   const service=services[0];
-  const requestData={id:randomUUID(),serviceId:service.id,customerName:'Test Guest',
+  const requestData={id:randomUUID(),serviceAddress,serviceId:service.id,customerName:'Test Guest',
     phone:'9000000000',email:'guest@example.invalid',eventDate:'2099-03-02',timeSlot:'10:00',notes:''};
   const submit=data=>api.post(root+'customer/bookings').set('X-MRCAS','shop').send(data);
   await submit(requestData).expect(401);
@@ -155,5 +156,6 @@ it('shares saved requests with authorized admins and publishes verified styling 
   const updated=await api.get(root+'storefront').expect(200);
   expect(updated.body.services[0]).toMatchObject({demo:false,startingPrice:100});
   expect(updated.text).not.toContain(requestData.email);
+  expect(updated.text).not.toContain(serviceAddress.street);
   await api.delete(root+'admin/services/'+service.id).set(auth).expect(409);
 });

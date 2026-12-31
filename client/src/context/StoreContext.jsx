@@ -149,7 +149,7 @@ export function StoreProvider({ children }) {
     if(dataMode==='demo_store') {
       const service=services.find(s=>s.id===form.serviceId);
       const {booking}=await apiRequest('/bookings',{method:'POST',headers:{'X-MRCAS':'shop'},body:JSON.stringify({
-        ...form,serviceName:service?.name,venueType:'MRCAS campus',whatsappNumber:form.phone.slice(-10)
+        ...form,serviceName:service?.name,whatsappNumber:form.phone.slice(-10)
       })});
       return booking;
     }

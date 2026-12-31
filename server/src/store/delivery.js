@@ -1,4 +1,5 @@
 import {deliveryDraftSchema} from '../routes/admin.schemas.js';
+import {shippingPaise} from '../shared/shipping.mjs';
 
 const locations=text=>text.split(/[\n,;]+/).map(normalize).filter(Boolean);
 const normalize=text=>text.trim().toLowerCase().replace(/\s+/g,' ');
@@ -6,7 +7,9 @@ const reject=(status,message)=>{throw Object.assign(new Error(message),{status})
 
 export function approvedPolicy(value){
   const result=deliveryDraftSchema.safeParse(value);
-  if(!result.success||result.data.feePaise===null||!result.data.eligible.length)
+  // A prior fee or free delivery approval cannot activate a different tariff.
+  if(!result.success||result.data.tariff!=='india-flat-v1'||result.data.feePaise!==null||
+     result.data.freeFromPaise!=null||result.data.pinFees?.length||!result.data.eligible.length)
     reject(503,'Delivery details will be announced soon');
   return result.data;
 }
@@ -20,8 +23,8 @@ export function deliveryCharge(value,address,subtotal){
   if(!config.eligible.includes(address.pin)||config.excluded.includes(address.pin)||
      !area||blocked.includes(area)||blocked.includes(normalize(address.city))||
      (allowed.length&&!allowed.includes(area)))reject(422,'Delivery unavailable for this address.');
-  if(config.freeFromPaise!=null && subtotal>=config.freeFromPaise)return 0;
-  return config.pinFees?.find(rule=>rule.pin===address.pin)?.feePaise??config.feePaise;
+  try { return shippingPaise(subtotal,address); }
+  catch { reject(422,'Delivery unavailable for this address.'); }
 }
 
 export async function lockedDelivery(client){

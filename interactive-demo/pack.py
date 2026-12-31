@@ -29,6 +29,21 @@ expected = {
 }
 for i in range(1, 15):
     expected.update([f'photos/{i}.webp', f'photos/{i}-small.webp', f'photos/{i}-thumb.webp'])
+overlay = base / 'catalogue.expanded.json'
+if overlay.exists():
+    additions = json.loads(overlay.read_text(encoding='utf8'))['products']
+    assert len(additions) == 34
+    products = catalog['products'] + additions
+    for key in ('slug', 'id'):
+        assert len({p[key] for p in products}) == len(products)
+    for p in additions:
+        assert p['readOnly'] is True and p['stockQty'] is None and p['price'] > 0
+        for image in p['images']:
+            for field in ('url', 'thumbnail', 'thumb'):
+                path = image[field]
+                assert re.fullmatch(r'/photos/pd2-[0-9]{2}-[0-9]{2}(?:-small|-thumb)?\.webp', path)
+                assert path[1:] not in expected
+                expected.add(path[1:])
 for ext in ('js', 'css'):
     asset, = (dist / 'assets').glob('index-*.' + ext)
     expected.add('assets/' + asset.name)

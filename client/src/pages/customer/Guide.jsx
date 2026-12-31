@@ -1,4 +1,4 @@
-import {createContext,useContext,useEffect,useRef,useMemo,useState} from 'react';
+import {createContext,useContext,useEffect,useRef,useState} from 'react';
 import {Link,useLocation} from 'react-router-dom';
 import {ShoppingBag,ShoppingCart,Truck,Banknote,MessageCircle,Minus,Send,X} from 'lucide-react';
 import {useStore} from '../../context/StoreContext';
@@ -6,7 +6,7 @@ import {apiRequest} from '../../services/apiClient';
 import {formatINR} from '../../utils/formatters';
 import {requestLink} from './codRequest.mjs';
 import {PREVIEW} from '../../config/constants';
-import {cartSelection,steps,prompts,answer,draft,deal,listed,sellingPrice} from '../../../../shopping.mjs';
+import {cartSelection,steps,prompts,answer,deal,listed,sellingPrice} from '../../../../shopping.mjs';
 import '../../../../shopping.css';
 
 const SelectionContext=createContext(null);
@@ -68,18 +68,11 @@ export function Steps(){
     return <li key={title}><Icon aria-hidden size={20}/><strong>{i+1}. {title}</strong><p>{text}</p></li>;
   })}</ol>;
 }
-export function useOrderRequest(message) {
-  return useMemo(()=>message && globalThis.crypto?.randomUUID
-    ? 'COD request (not confirmed) — Reference: '+crypto.randomUUID()+'\n'+message
-    : '',[message]);
-}
-
 export function Guide({items,disabled=false,request}) {
   const {settings}=useStore();
   const ref=useRef(null);
   const [copied,setCopied]=useState(false);
-  const fallback=useOrderRequest(items&&!request?draft(items,formatINR):'');
-  const message=request||fallback;
+  const message=request||'';
   const title=items?'Order via WhatsApp':'How to Order';
   const waUrl=requestLink(settings,message,PREVIEW||disabled||!items);
   function open(){

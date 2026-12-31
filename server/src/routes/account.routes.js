@@ -11,8 +11,8 @@ import {submissionLimiter} from '../middleware/rateLimiter.js';
 const router=Router();
 const fail=(res,status,message)=>res.status(status).json({message});
 const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Kolkata'});
-const bookingFields=({id,bookingNumber,serviceName,eventDate,timeSlot,notes,status})=>
-  ({id,bookingNumber,serviceName,eventDate,timeSlot,notes,status});
+const bookingFields=({id,bookingNumber,serviceName,eventDate,timeSlot,notes,status,serviceAddress,venueAddress})=>
+  ({id,bookingNumber,serviceName,eventDate,timeSlot,notes,status,serviceAddress,venueAddress});
 const orderFields=({orderNumber,createdAt,orderStatus,total,items})=>({
   orderNumber,createdAt,orderStatus,total,
   items:items.map(({name,qty,unitPrice,selectedColour,selectedSize})=>({name,qty,unitPrice,selectedColour,selectedSize}))

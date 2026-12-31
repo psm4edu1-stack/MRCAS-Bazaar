@@ -1,3 +1,4 @@
+import {INDIAN_STATES,shippingPaise} from './shipping.mjs';
 export const steps = [
   ['Choose your products','Browse available products and select your favourites.'],
   ['Add to Cart','Select quantities and review your items.'],
@@ -53,23 +54,33 @@ export function cartSelection(cart, excluded) {
   return {eligible,selected,subtotal:Number.isSafeInteger(subtotal)?subtotal/100:0,error};
 }
 
-export function draft(items, money) {
-  const counts=new Map();
-  let subtotal=0;
-  const lines=['Hello MRCAS Bazaar!', '', 'I would like to order the following products:'];
-  for (const p of items) {
-    const count=(counts.get(p.id)||0)+p.qty;
-    counts.set(p.id,count);
-    const unit=Math.round(sellingPrice(p)*100);
-    if (!validLine(p) || count>p.stockQty) return '';
-    subtotal+=unit*p.qty;
-    const options=[p.selectedSize,p.selectedColour].filter(Boolean).join(', ');
-    lines.push('',p.name+(options?' — '+options:''),'Qty '+p.qty+' × '+money(unit/100)+' = '+money(unit*p.qty/100));
+export function orderSummary(items,money,address={}) {
+  const selected=cartSelection(items,new Set());
+  if (selected.error || selected.selected.length!==items.length) return {error:selected.error||'Check unavailable products.'};
+  const subtotal=Math.round(selected.subtotal*100);
+  const pendingFee=address.country!=='India'||!INDIAN_STATES.includes(address.state);
+  const fee=pendingFee?0:shippingPaise(subtotal,address);
+  if (!Number.isSafeInteger(subtotal+fee)) return {error:'Review the total.'};
+  const result={subtotal:money(subtotal/100),feeLabel:pendingFee?'Select a state':money(fee/100),
+    payable:pendingFee?'Select a state':money((subtotal+fee)/100),pendingFee,message:''};
+  const {name,phone,house,street,area,landmark,city,state,pin}=address;
+  if (pendingFee || !/^[6-9][0-9]{9}$/.test(phone)|| !/^[1-9][0-9]{5}$/.test(pin) ||
+      [name,house,street,area,city].some(value=>!value?.trim()) ||
+      [name,house,street,area,landmark,city].some(value=>value && (value.length>150 || /[\r\n]/.test(value)))) return result;
+  const lines=['Hello MRCAS Bazaar!', 'I would like to place an order.', 'Products:'];
+  for (const item of selected.selected) {
+    const title=[item.name,item.selectedSize,item.selectedColour].filter(Boolean).join(' · ');
+    lines.push([title,'Quantity: '+item.qty,'Price: '+money(item.price)].join('\n'));
   }
-  if (!subtotal || !Number.isSafeInteger(subtotal)) return '';
-  return [...lines,'','Product subtotal: '+money(subtotal/100),'Delivery method: Home delivery',
-    'Payment method: Cash on Delivery (COD)','Delivery charges: Pending approval',
-    'Final payable amount: Pending approval','Please confirm availability, delivery charges and order details.'].join('\n');
+  result.message=[...lines,'Product Subtotal: '+result.subtotal,'Shipping Charges: '+result.feeLabel,
+    'Total Payable: '+result.payable,'Customer Name: '+name.trim(),'Mobile Number: '+phone,
+    'Delivery Address: '+[house,street,area,landmark,'India'].filter(Boolean).map(s=>s.trim()).join(', '),
+    'City: '+city.trim(),'State: '+state,'PIN Code: '+pin,'Kindly confirm my order.','Thank you!'].join('\n\n');
+  return result;
+}
+
+export function draft(items,money,address) {
+  return orderSummary(items,money,address).message || '';
 }
 
 export function answer(input, products, previous={}) {
@@ -77,7 +88,7 @@ export function answer(input, products, previous={}) {
   const info=(text,path,label)=>({text,path,label});
   if (/custom|personali[sz]|bespoke/.test(q)) return info('Customized products are not currently offered. Browse the available collection.','/shop','Shop');
   if (/contact|phone|email|reach you/.test(q)) return info('Use the college contact page and ask for the Bazaar team. Do not share private information here.','/contact','College contacts');
-  if (/payment|cod\b|delivery|shipping|upi|cash/.test(q)) return info('Home delivery only, with cash due on delivery. Charges and the final amount await approval. No payment is due in this preview.');
+  if (/payment|cod\b|delivery|shipping|upi|cash/.test(q)) return info('Home delivery only, with cash due on delivery. Shipping is ₹60 per product order in Tamil Nadu and ₹100 elsewhere in India. No shipping for styling bookings. No payment is due in this preview.');
   if (/service|appointment|book|mehendi|henna|nail|saree|hair/.test(q)) return info('Explore Mehendi, Nail Art, Hair-do or Saree Pre-pleating. Choose Explore to preview the three steps. No appointment is reserved.','/services','Explore services');
   if (/wishlist|save item/.test(q)) return info('Use the heart on a product to save or remove it.','/wishlist','Wishlist');
   if (/order|whatsapp|checkout|cart/.test(q)) return info('Choose products, select quantities and review your cart. Delivery details and cash collection apply when ordering opens. WhatsApp shows a draft only.','/cart','Review cart');

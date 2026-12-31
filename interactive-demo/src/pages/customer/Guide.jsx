@@ -3,7 +3,7 @@ import {Link,useLocation} from 'react-router-dom';
 import {ShoppingBag,ShoppingCart,Truck,Banknote,MessageCircle,Minus,Send,X} from 'lucide-react';
 import {useStore} from '../../context/StoreContext';
 import {formatINR} from '../../utils/formatters';
-import {cartSelection,steps,prompts,answer,draft,deal,listed,sellingPrice} from '../../../../shopping.mjs';
+import {cartSelection,steps,prompts,answer,deal,listed,sellingPrice} from '../../../../shopping.mjs';
 import '../../../../shopping.css';
 
 const SelectionContext=createContext(null);
@@ -65,9 +65,9 @@ export function Steps(){
     return <li key={title}><Icon aria-hidden size={20}/><strong>{i+1}. {title}</strong><p>{text}</p></li>;
   })}</ol>;
 }
-export function Guide({items,disabled=false}) {
+export function Guide({items,disabled=false,request}) {
   const ref=useRef(null);
-  const message=items?draft(items,formatINR):'';
+  const message=request||'';
   const title=items?'Order via WhatsApp':'How to Order';
   function open(){
     ref.current.scrollTop=0;

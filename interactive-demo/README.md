@@ -6,7 +6,7 @@ Any temporary anonymous Vercel preview deployment should be treated as ephemeral
 
 - package.json and package-lock.json isolate React Router DOM 7.18.8. The production npm audit returned zero. The original project remains unchanged, including its dependencies. No Zod or Supabase client is required here.
 - export.mjs reads only the public catalogue via the existing server configuration at build time. catalogue.json and public/photos hold approved public fields and the 14 original full and small WebP pairs. No customer queries or writes.
-- prepare.py copies the approved UI and assets from client. It adapts the copied HomePage, ServicesPage, Creation, AuthPage, CartCheckoutPage and navigation observer. Only edit the generator for generated files. src/App.jsx, src/context/StoreContext.jsx and src/config/constants.js provide demo routes, browser-only state and isolated settings. vite.config.js disables env-file loading.
+- prepare.py syncs only shared presentation files. Maintain demo-specific pages directly. Never copy live API or authentication flows into the demo. Follow [catalogue staging](../docs/catalogue-import.md) for the expanded local overlay.
 - verify.mjs checks flows in a fresh Edge context. It blocks the Google Fonts CSS during automation to avoid external font delays. verify-live.mjs compares deployed file hashes. pack.py enforces the static file list and creates publish/.vercel/output with deep link rewrites and restrictive security headers. .gitignore excludes deployment state, credentials and generated outputs.
 - Only the static Build Output folder was submitted. Do not upload the development repository or share the parent publish folder.
 

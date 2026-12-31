@@ -1,3 +1,4 @@
+import {serviceAddress} from './serviceAddressFixture.js';
 import {it,expect} from 'vitest';
 import request from 'supertest';
 import {randomUUID} from 'node:crypto';
@@ -52,7 +53,7 @@ it('keeps orders, appointments and designs scoped to the signed-in shopper',asyn
   expect((await history(a)).customRequests).toMatchObject([{status:'Quoted',quotedPrice:400}]);
   expect((await history(b)).customRequests).toEqual([]);
   const service=services()[0];
-  const booking={id:randomUUID(),serviceId:service.id,customerName:'Fixture A',email:account.email,
+  const booking={id:randomUUID(),serviceAddress,serviceId:service.id,customerName:'Fixture A',
     phone:'9000000000',eventDate:'2099-11-01',timeSlot:'10:00',notes:''};
   await send(a,'bookings',{...booking,eventDate:'2000-02-01'}).expect(400);
   await send(a,'bookings',booking).expect(201);
@@ -64,7 +65,7 @@ it('keeps orders, appointments and designs scoped to the signed-in shopper',asyn
   await send(a,path,{status:'Confirmed'},'patch').expect(400);
   await send(a,path,{...edit,timeSlot:'26:00'},'patch').expect(400);
   await send(a,path,edit,'patch').expect(200);
-  expect((await history(a)).bookings[0].notes).toBe('Updated');
+  expect((await history(a)).bookings[0]).toMatchObject({notes:'Updated',serviceAddress});
   await send(a,path,{status:'Cancelled'},'patch').expect(200);
   await send(a,path,edit,'patch').expect(409);
   const second={...booking,id:randomUUID()};

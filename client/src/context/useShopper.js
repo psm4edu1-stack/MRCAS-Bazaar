@@ -57,6 +57,7 @@ export default function useShopper() {
       : { email: payloadOrEmail, password };
     generation.current++;
     const result = await post(mode, body);
+    if(mode==='otp/request'||result.ticket)return result;
     setState(result); setReady(true); setError('');
     const { from, action, returnY } = location.state || {};
     if (action && ['cart', 'wishlist'].includes(action.path)) await mutate(action, result.user);

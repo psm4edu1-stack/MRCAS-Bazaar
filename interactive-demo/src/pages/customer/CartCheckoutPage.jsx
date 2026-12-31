@@ -1,4 +1,5 @@
-import {sellingPrice} from '../../../../shopping.mjs';
+import {DeliveryFields} from '../../../../client/src/pages/customer/DeliveryFields';
+import {sellingPrice,orderSummary} from '../../../../shopping.mjs';
 import {Guide,LineCheck,SelectAll,useCartSelection} from './Guide';
 import {remainingStock} from '../../utils/catalogue';
 import { useState } from 'react';
@@ -13,6 +14,8 @@ export default function CartCheckoutPage() {
   const {cart,updateCartQty,removeFromCart,clearCart}=useStore();
   const selection=useCartSelection(cart);
   const {selected,subtotal:cartSubtotal}=selection;
+  const [delivery,setDelivery]=useState({country:'India'});
+  const summary=orderSummary(selected,formatINR,delivery);
   if (cart.length === 0) {
     return (
       <div className="max-w-3xl mx-auto px-4 py-16 text-center space-y-4">
@@ -123,16 +126,25 @@ export default function CartCheckoutPage() {
             </div>
           </div>
 
+          <section className="bg-porcelain border border-sand rounded-2xl p-5 space-y-4 text-sm">
+            <h2 className="text-xl font-semibold">Delivery details</h2>
+            <p>Use sample details only. This demonstration keeps the address in memory and never submits it.</p>
+            <DeliveryFields delivery={delivery} setDelivery={setDelivery} preview/>
+          </section>
         </div>
         <aside className="lg:col-span-5 p-6 border border-sand rounded-xl self-start space-y-3">
           <h2 className="font-semibold text-xl" aria-live="polite">Selected subtotal {formatINR(cartSubtotal)}</h2>
           {selection.error&&<p role="status">{selection.error}</p>}
           <p>Delivery only</p>
           <p className="font-semibold">Cash on Delivery (COD) only</p>
-          <p>Delivery details will be announced soon</p>
-          <p className="font-semibold">Final payable amount: Pending approval</p>
+          <p>₹60 per order in Tamil Nadu · ₹100 elsewhere in India</p>
+          {!selection.error&&<div aria-live="polite">
+            <p>Shipping charges: {summary.feeLabel}</p>
+            <p className="font-semibold">Total payable: {summary.payable}</p>
+          </div>}
+          {!summary.message&&<p>Complete sample delivery details to review the message.</p>}
           <p>Demonstration only. No order is placed and no payment is due. Cart and wishlist are saved only in this browser.</p>
-          <Guide items={selected} disabled={!!selection.error}/><Guide/>
+          <Guide items={selected} request={summary.message} disabled={!!selection.error||!summary.message}/><Guide/>
         </aside>
       </div>
     </div>

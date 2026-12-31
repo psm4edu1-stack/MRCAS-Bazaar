@@ -1,3 +1,4 @@
+import {serviceAddress} from './serviceAddressFixture.js';
 // Opt in with node tests/native-postgres.mjs. Never uses an existing cluster.
 import {execFileSync} from 'node:child_process';
 import {mkdtempSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
@@ -102,7 +103,7 @@ try {
     await syncDb.end();
     await stockDb.end();
   }
-  const fields={serviceId:'s',phone:'9000000000',eventDate:'2099-01-01',timeSlot:'10:00'};
+  const fields={serviceAddress,serviceId:'s',phone:'9000000000',eventDate:'2099-01-01',timeSlot:'10:00'};
   const race=async(fn,pattern)=>{
     const results=await Promise.allSettled(['a','b'].map(fn));
     const rejected=results.filter(x=>x.status==='rejected');

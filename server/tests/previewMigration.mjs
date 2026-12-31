@@ -79,10 +79,10 @@ export async function testMigration(db){
       await db.query("INSERT INTO bazaar.shoppers VALUES('peer','peer@example.invalid','s','h')");
       const line=randomUUID();
       await db.query("INSERT INTO bazaar.cart_lines VALUES ('fixture',$1,'1',2,'{}'),('peer',$1,'1',2,'{}')",[line]);
-      const policy={feePaise:0,eligible:['600001'],excluded:[],areas:'',exclusions:''};
+      const policy={tariff:'india-flat-v1',feePaise:null,eligible:['600001'],excluded:[],areas:'',exclusions:''};
       await db.query('UPDATE bazaar.delivery_draft SET approved=$1,draft=$1,active=true',[policy]);
-      const order={requestId:randomUUID(),expectedPaise:1100,lines:[{id:line,qty:2}],
-        delivery:{name:'Test',phone:'9000000000',house:'Sample',street:'Sample',area:'Sample',city:'Sample',state:'Sample',pin:'600001'}};
+      const order={requestId:randomUUID(),expectedPaise:7100,lines:[{id:line,qty:2}],
+        delivery:{name:'Test',phone:'9000000000',house:'Sample',street:'Sample',area:'Sample',city:'Sample',country:'India',state:'Tamil Nadu',pin:'600001'}};
       const results=await Promise.allSettled(['fixture','peer'].map(owner=>persistCodOrder(clients,owner,order)));
       assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
       assert.equal(results.find(r=>r.status==='rejected').reason.status,409);

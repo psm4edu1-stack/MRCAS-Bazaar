@@ -324,10 +324,7 @@ export function SettingsAdminPage() {
     let current=true;
     adminRequest('/admin/settings/delivery').then(({draft,active,approved})=>{
       if(current)setState({active:!!active,approved:!!approved});
-      if(current)setForm({threshold:draft?.freeFromPaise==null?'':(draft.freeFromPaise/100).toFixed(2),
-        rates:(draft?.pinFees||[]).map(({pin,feePaise})=>pin+' '+(feePaise/100).toFixed(2)).join('\n'),
-        fee:draft?.feePaise==null?'':(draft.feePaise/100).toFixed(2),
-        eligible:draft?.eligible.join(', ')??'',excluded:draft?.excluded.join(', ')??'',
+      if(current)setForm({eligible:draft?.eligible.join(', ')??'',excluded:draft?.excluded.join(', ')??'',
         areas:draft?.areas??'',exclusions:draft?.exclusions??''});
     }).catch(()=>{if(current)setMessage('Delivery settings unavailable. Orders remain closed.')});
     return ()=>{current=false};
@@ -340,29 +337,12 @@ export function SettingsAdminPage() {
     if(all.some(pin=>!/^[1-9]\d{5}$/.test(pin))||new Set(all).size!==all.length){
       setMessage('Enter unique six-digit PIN codes. Remove duplicates and overlaps.');return;
     }
-    if(form.fee!==''&&!/^\d+(\.\d{1,2})?$/.test(form.fee)){
-      setMessage('Enter a non-negative fee with up to two decimal places or leave it blank.');return;
-    }
-    const feePaise=form.fee===''?null:Math.round(Number(form.fee)*100);
-    if(feePaise!==null&&!Number.isSafeInteger(feePaise)){setMessage('Fee is too large.');return}
-    const amount=value=>/^\d+(\.\d{1,2})?$/.test(value)?Math.round(Number(value)*100):NaN;
-    const freeFromPaise=form.threshold===''?null:amount(form.threshold);
-    if(freeFromPaise!==null&&(!Number.isSafeInteger(freeFromPaise)||freeFromPaise<1)){
-      setMessage('Enter a positive free delivery threshold or leave it blank.');return;
-    }
-    const pinFees=[];
-    for(const row of form.rates.trim().split(/\n/).filter(x=>x.trim())){
-      const [pin,rate,...extra]=row.trim().split(/\s+/);
-      if(extra.length||!eligible.includes(pin)||!Number.isSafeInteger(amount(rate))||pinFees.some(x=>x.pin===pin)){
-        setMessage('Each rate needs a unique eligible PIN and a valid fee in rupees.');return;
-      }
-      pinFees.push({pin,feePaise:amount(rate)});
-    }
+    if(!eligible.length){setMessage('Enter at least one eligible PIN for review.');return;}
     if(state.active&&!window.confirm('Saving a draft will disable delivery. Continue?'))return;
     setBusy(true);setMessage('');
     try{
       await adminRequest('/admin/settings/delivery',{method:'PUT',body:JSON.stringify({
-        feePaise,freeFromPaise,pinFees,eligible,excluded,areas:form.areas,exclusions:form.exclusions})});
+        tariff:'india-flat-v1',feePaise:null,eligible,excluded,areas:form.areas,exclusions:form.exclusions})});
       setState({active:false,approved:false});setDirty(false);
       setMessage('Draft saved. Orders remain closed.');
     }catch{setMessage('Draft could not be saved. Check the settings and try again.')}
@@ -372,7 +352,7 @@ export function SettingsAdminPage() {
     <h1 className="text-2xl font-bold text-navy-950">Store settings</h1>
     <div className="rounded-2xl border bg-white p-5 space-y-3">
       <h2 className="font-semibold">Home delivery &middot; Cash on Delivery</h2>
-      <p>Delivery details will be announced soon</p>
+      <p>Shipping per order within India · ₹60 in Tamil Nadu · ₹100 elsewhere. Styling bookings are exempt.</p>
       <p>Delivery {state.active?'active':'inactive'} · {state.approved?'Approved configuration':'Awaiting approval'}</p>
       <button type="button" className="rounded-lg border px-3 py-2 disabled:opacity-50" disabled={busy||(!state.active&&(!state.approved||dirty))} onClick={toggle}>
         {state.active?'Deactivate delivery':'Activate approved delivery'}
@@ -380,13 +360,11 @@ export function SettingsAdminPage() {
       {form && <form onSubmit={save} onChange={()=>setDirty(true)}>
         <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
           <legend className="font-semibold mb-2">Delivery draft</legend>
-          <p className="sm:col-span-2 text-sm">Leave the fee blank until confirmed. Separate PIN codes with commas or spaces. Use 0 for free delivery. Enter one area per line for exact matching and one PIN and fee per line for overrides. The optional free delivery threshold applies to the merchandise subtotal. Saving disables delivery pending review.</p>
-          {[['fee','Fee per order (₹)'],['threshold','Free delivery from (₹, optional)'],['rates','PIN and fee overrides (₹)'],['areas','Delivery areas'],['eligible','Eligible PIN codes'],['excluded','Excluded PIN codes'],['exclusions','Other exclusions']].map(([key,label])=>
+          <p className="sm:col-span-2 text-sm">Separate eligible PINs with commas or spaces. Enter one area per line. Saving disables delivery until separate review of the state rates and coverage.</p>
+          {[['areas','Delivery areas'],['eligible','Eligible PIN codes'],['excluded','Excluded PIN codes'],['exclusions','Other exclusions']].map(([key,label])=>
             <label key={key} className="grid gap-1 text-sm">{label}
-              {['fee','threshold'].includes(key)?<input className="rounded-lg border p-2" inputMode="decimal" value={form[key]}
-                onChange={e=>{setForm({...form,[key]:e.target.value});setMessage('')}}/>:
-                <textarea className="rounded-lg border p-2" rows={2} maxLength={['areas','exclusions'].includes(key)?2000:80000}
-                  value={form[key]} onChange={e=>{setForm({...form,[key]:e.target.value});setMessage('')}}/>}
+              <textarea className="rounded-lg border p-2" rows={2} maxLength={['areas','exclusions'].includes(key)?2000:80000}
+                  value={form[key]} onChange={e=>{setForm({...form,[key]:e.target.value});setMessage('')}}/>
             </label>)}
           <button className="rounded-lg bg-slate-900 text-white px-4 py-2 self-end">{busy?'Saving…':'Save delivery draft'}</button>
         </fieldset>

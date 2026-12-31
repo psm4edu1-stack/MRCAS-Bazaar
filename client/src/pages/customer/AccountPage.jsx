@@ -1,4 +1,5 @@
 import {MyReviews} from './Reviews';
+import {formatServiceAddress} from '../../../../server/src/shared/serviceAddress.mjs';
 import {useEffect,useState} from 'react';
 import {Link,useParams} from 'react-router-dom';
 import {useStore} from '../../context/StoreContext';
@@ -18,6 +19,7 @@ function BookingRow({item,refresh}) {
   return <details>
     <summary>{item.serviceName} &middot; {item.eventDate} &middot; {item.status}</summary>
     <p>{item.bookingNumber}</p><p>{item.timeSlot} IST &middot; {item.notes}</p>
+    {(item.serviceAddress||item.venueAddress) && <p className="wrap-anywhere">Service address: {item.serviceAddress?formatServiceAddress(item.serviceAddress):item.venueAddress}</p>}
     {item.editable && changeBooking && <form className="request-grid" onSubmit={e=>{
       e.preventDefault();send(Object.fromEntries(new FormData(e.currentTarget)));
     }}>
@@ -45,8 +47,8 @@ function Order({order,refresh}){
   }
   return <article>
     <h3>{order.orderNumber} &middot; {order.orderStatus}</h3>
-    <p>{new Date(order.createdAt).toLocaleDateString('en-IN')} &middot; {formatINR(order.total)}</p>
-    {order.paymentStatus&&<p>Cash on delivery · {order.paymentStatus} · Delivery fee {formatINR(order.shippingFee)}</p>}
+    <p>{new Date(order.createdAt).toLocaleDateString('en-IN')} &middot; Total payable {formatINR(order.total)}</p>
+    {order.paymentStatus&&<p>Cash on delivery · {order.paymentStatus} · Product subtotal {formatINR(order.subtotal??(order.total-order.shippingFee))} · Shipping {formatINR(order.shippingFee)}</p>}
     {order.cancellable&&<button type="button" className="market-action" disabled={busy} onClick={cancel}>Cancel order</button>}
     {error&&<p role="alert">{error}</p>}
     <ul>{order.items.map((line,i)=><li key={i}>{line.qty} &times; {line.name} {line.selectedSize} {line.selectedColour}</li>)}</ul>
@@ -96,7 +98,7 @@ function Dashboard({user,preview}){
       </form>}</section>
       <section><h2>My Orders</h2>
         {history && !history.orders.length && <p>No orders linked to this account. Opening a draft does not place an order.</p>}
-        {history?.orders.map(o=><p key={o.orderNumber}><Link to={'/order-confirmation/'+encodeURIComponent(o.orderNumber)}>{o.orderNumber}</Link> &middot; {o.orderStatus} &middot; {formatINR(o.total)}</p>)}
+        {history?.orders.map(o=><p key={o.orderNumber}><Link to={'/order-confirmation/'+encodeURIComponent(o.orderNumber)}>{o.orderNumber}</Link> &middot; {o.orderStatus} {o.shippingFee!=null&&<> · Subtotal {formatINR(o.subtotal??(o.total-o.shippingFee))} · Shipping {formatINR(o.shippingFee)}</>} · Total {formatINR(o.total)}</p>)}
       </section>
       {!preview&&<MyReviews/>}
       <section><h2>My Bookings</h2>

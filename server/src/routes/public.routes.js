@@ -2,6 +2,7 @@ import {published,summary} from './reviews.js';
 import {pool} from '../store/postgres.js';
 import {trackCodOrder} from '../store/codOrders.js';
 import {shopperSession} from './customer.routes.js';
+import {serviceAddress} from '../store/serviceAddress.js';
 import { market } from '../store/market.js';
 import { randomUUID } from 'node:crypto';
 import { withCatalogue } from '../store/catalogue.js';
@@ -72,10 +73,9 @@ const bookingSchema = z.object({
   eventDate: z.string().date(),
   timeSlot: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   peopleCount: z.coerce.number().int().min(1).max(50).default(1),
-  venueType: z.string().trim().min(2).max(60),
-  venueAddress: z.string().trim().max(300).optional().default(''),
+  serviceAddress,
   customerName: z.string().trim().min(2).max(120),
-  whatsappNumber: z.string().trim().min(10).max(20),
+  whatsappNumber: z.string().trim().regex(/^(?:\+91)?[6-9]\d{9}$/),
   notes: z.string().trim().max(1000).optional().default(''),
 });
 
@@ -510,13 +510,6 @@ router.post('/bookings', blockSubmissions, shopperSession, (req,res,next)=>req.s
     });
   }
 
-  if (body.venueType === 'External venue' && !body.venueAddress.trim()) {
-    return res.status(400).json({
-      success: false,
-      message: 'Venue address is required for external Madurai venues.',
-    });
-  }
-
   if(store.serviceBookings.some(b=>b.status!=='Cancelled' && b.serviceName===body.serviceName &&
     b.eventDate===body.eventDate && b.timeSlot===body.timeSlot))
     return res.status(409).json({message:'That request already exists.'});
@@ -531,10 +524,8 @@ router.post('/bookings', blockSubmissions, shopperSession, (req,res,next)=>req.s
     eventDate: body.eventDate,
     timeSlot: body.timeSlot,
     peopleCount: body.peopleCount,
-    venueType: body.venueType,
-    venueAddress:
-      body.venueAddress.trim() ||
-      (body.venueType === 'MRCAS campus' ? 'MRCAS CDFT Studio, Madurai' : 'Madurai Venue'),
+    venueType: 'Service address',
+    serviceAddress: body.serviceAddress,
     customerName: body.customerName,
     whatsappNumber: cleanPhone,
     notes: body.notes || '',
@@ -548,7 +539,7 @@ router.post('/bookings', blockSubmissions, shopperSession, (req,res,next)=>req.s
     'BOOKING_CREATED',
     'service_booking',
     record.bookingNumber,
-    `Service booking ${record.bookingNumber} (${record.serviceName}) submitted by ${record.customerName}.`
+    `Service booking ${record.bookingNumber} (${record.serviceName}) submitted.`
   );
   saveDemoStore();
 

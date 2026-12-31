@@ -195,7 +195,7 @@ describe('WhatsApp COD order recording, tracking and cancellation (PostgreSQL)',
   const pool = { query, connect: async () => ({ query, release() {} }) };
   const admin = { id: 'adm-cdft-1', role: 'cdft_admin' };
   const accounts = { id: 'adm-acc-1', role: 'accounts_admin' };
-  const delivery = { name: 'Ananya', phone: '9876543210', house: '12', street: 'Main Rd', area: 'Madurai', city: 'Madurai', state: 'Tamil Nadu', pin: '625005' };
+  const delivery = { name: 'Ananya', phone: '9876543210', house: '12', street: 'Main Rd', area: 'Madurai', city: 'Madurai', country: 'India', state: 'Tamil Nadu', pin: '625005' };
   let orderId;
 
   beforeAll(async () => {
@@ -207,8 +207,8 @@ describe('WhatsApp COD order recording, tracking and cancellation (PostgreSQL)',
       INSERT INTO bazaar.inventory(product, stock, price_paise, name, active, sizes, colours)
       VALUES ('sku-wa', 3, 15000, 'Pearl Clip', true, '{}', ARRAY['Gold']);
       UPDATE bazaar.delivery_draft
-      SET draft='{"feePaise":4000,"eligible":["625005"],"excluded":[],"areas":"Madurai","exclusions":""}'::jsonb,
-          approved='{"feePaise":4000,"eligible":["625005"],"excluded":[],"areas":"Madurai","exclusions":""}'::jsonb,
+      SET draft='{"tariff":"india-flat-v1","feePaise":null,"eligible":["625005"],"excluded":[],"areas":"Madurai","exclusions":""}'::jsonb,
+          approved='{"tariff":"india-flat-v1","feePaise":null,"eligible":["625005"],"excluded":[],"areas":"Madurai","exclusions":""}'::jsonb,
           active=true;
     `);
   }, 120000);
@@ -226,8 +226,8 @@ describe('WhatsApp COD order recording, tracking and cancellation (PostgreSQL)',
     expect(created.reused).toBe(false);
     expect(created.order.channel).toBe('whatsapp');
     expect(created.order.subtotal).toBe(300);
-    expect(created.order.shippingFee).toBe(40);
-    expect(created.order.total).toBe(340);
+    expect(created.order.shippingFee).toBe(60);
+    expect(created.order.total).toBe(360);
     orderId = created.order.orderNumber;
 
     const replay = await recordWhatsAppOrder(pool, admin, payload);
@@ -254,7 +254,7 @@ describe('WhatsApp COD order recording, tracking and cancellation (PostgreSQL)',
       orderNumber: orderId,
       paymentMethod: 'COD',
       paymentStatus: 'COD pending',
-      total: 340,
+      total: 360,
     });
     expect(JSON.stringify(found)).not.toContain('Main Rd');
   });

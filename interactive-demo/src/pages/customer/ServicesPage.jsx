@@ -4,6 +4,8 @@ import {createPortal} from 'react-dom';
 import {useSearchParams} from 'react-router-dom';
 import SmartImage from '../../components/common/SmartImage';
 import {useStore} from '../../context/StoreContext';
+import {INDIAN_STATES} from '../../../../shipping.mjs';
+import {emptyServiceAddress,formatServiceAddress,serviceAddressError} from '../../../../server/src/shared/serviceAddress.mjs';
 
 const price=()=> 'Ask the team for pricing and duration';
 
@@ -12,7 +14,17 @@ function Booking({service,close,previewOnly}) {
   const dialog=useRef(null), title=useRef(null);
   const [step,setStep]=useState(1);
   const [error,setError]=useState('');
-  const [form,setForm]=useState({eventDate:'',timeSlot:''});
+  const [form,setForm]=useState({customerName:'',phone:'',serviceAddress:emptyServiceAddress,eventDate:'',timeSlot:'',notes:''});
+  const address=form.serviceAddress;
+  function setAddress(name,value){
+    setForm(prev=>({...prev,serviceAddress:{...prev.serviceAddress,[name]:value}}));
+  }
+  function addressField(name,label,props={}){
+    return <label className="market-label min-w-0">{label}
+      <input className="market-field" type="text" required={name!=='landmark'} name={name}
+        maxLength={120} value={address[name]} {...props} onChange={e=>setAddress(name,e.target.value)}/>
+    </label>;
+  }
   const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Kolkata'});
   useEffect(()=>{
     const el=dialog.current;
@@ -32,6 +44,9 @@ function Booking({service,close,previewOnly}) {
     event.preventDefault();
     setError('');
     if(step===2){
+      if(form.customerName.trim().length<2)return setError('Enter at least two letters for your full name.');
+      const invalidAddress=serviceAddressError(address);
+      if(invalidAddress)return setError(invalidAddress);
       if(blockedDates.some(d=>d.date===form.eventDate))return setError('This date is unavailable. Choose another day.');
       if(Date.parse(form.eventDate+'T'+form.timeSlot+':00+05:30')<=Date.now())return setError('Choose a future time in India.');
     }
@@ -45,23 +60,44 @@ function Booking({service,close,previewOnly}) {
         <button className="p-2 rounded-full hover:bg-ivory" aria-label="Close booking" onClick={close}><X/></button>
       </div>
       <h2 id="booking-title" className="font-semibold mt-2 mb-5" tabIndex={-1} ref={title}>
-        {[service.name,'Sample date and time','Review your booking'][step-1]}
+        {[service.name,'Sample details','Review your booking'][step-1]}
       </h2>
-      <form onSubmit={submit} className="space-y-5">
+      <form autoComplete="off" onSubmit={submit} className="space-y-5">
         {step===1 && <>
           <SmartImage src={service.banner || service.image} alt={service.name} className="w-full h-44 object-contain rounded-xl bg-ivory"/>
           <p>{service.description}</p><strong>{price(service)}</strong>
           {!service.demo && service.durationApproved===true && service.durationMinutes>0 && <p>Estimated duration {service.durationMinutes} minutes</p>}
-          <p className="text-sm">{previewOnly?'Preview an appointment request. No information will be sent.':'Campus appointment. Final pricing and availability are confirmed by the styling team.'}</p>
+          <p className="text-sm">{previewOnly?'Preview an appointment request. No information will be sent.':'The styling team will confirm the service location, final price and availability.'}</p>
         </>}
         {step===2 && <div className="grid gap-4 sm:grid-cols-2">
-          <p className="sm:col-span-2 text-sm">Demo only. Choose a sample date and time in India. No appointment will be reserved.</p>
+          <p className="sm:col-span-2 text-sm">{previewOnly?'Preview only. Use sample details. Nothing will be sent or reserved.':'Choose your preferred time in India. Requests are subject to confirmation.'}</p>
+          {field('customerName','Full name','text',{autoComplete:'off',minLength:2,maxLength:100})}
+          {field('phone','Contact number','tel',{autoComplete:'off',pattern:'(\\+91)?[6-9][0-9]{9}',title:'Indian mobile number, 10 digits with optional +91'})}
           {field('eventDate','Preferred date','date',{min:today})}
           {field('timeSlot','Preferred time (IST)','time')}
+          <fieldset className="sm:col-span-2 min-w-0 grid gap-4 sm:grid-cols-2">
+            <legend className="font-semibold mb-2">Service address</legend>
+            {addressField('house','House or flat number')}
+            {addressField('street','Street')}
+            {addressField('area','Area')}
+            {addressField('landmark','Landmark (optional)')}
+            {addressField('city','City',{autoComplete:'off'})}
+            <label className="market-label min-w-0">State or union territory
+              <select className="market-field w-full" name="state" required value={address.state}
+                onChange={e=>setAddress('state',e.target.value)}>
+                <option value="">Choose a state or UT</option>
+                {INDIAN_STATES.map(state=><option key={state}>{state}</option>)}
+              </select>
+            </label>
+            {addressField('pin','PIN code',{inputMode:'numeric',autoComplete:'off',maxLength:6,pattern:'[1-9][0-9]{5}',title:'Six-digit Indian PIN code'})}
+          </fieldset>
+          <label className="market-label sm:col-span-2">Additional requirements (optional)
+            <textarea className="market-field" rows={3} maxLength={1000} value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})}/>
+          </label>
         </div>}
         {step===3 && <dl className="divide-y divide-sand">
-          {[['Service',service.name],['Price',price(service)],
-            ['Date',form.eventDate],['Time',form.timeSlot+' IST']].map(([key,value])=>
+          {[['Service',service.name],['Price',price(service)],['Name',form.customerName],['Phone',form.phone],['Service address',formatServiceAddress(address)],
+            ['Date',form.eventDate],['Time',form.timeSlot+' IST'],['Requirements',form.notes||'None']].map(([key,value])=>
             <div key={key} className="grid grid-cols-[35%_1fr] gap-2 py-2 text-sm"><dt>{key}</dt><dd className="font-semibold wrap-anywhere">{value}</dd></div>)}
         </dl>}
         {error && <p role="alert" className="text-red-800 text-sm">{error}</p>}
@@ -69,7 +105,8 @@ function Booking({service,close,previewOnly}) {
           {step>1 && <button type="button" onClick={()=>{setStep(step-1);setError('')}}>Back</button>}
           {step===3 ? <details><summary>Review sample message</summary><p className="whitespace-pre-wrap wrap-anywhere">{[
             'MRCAS Bazaar appointment request: '+service.name,
-            form.eventDate+' '+form.timeSlot+' IST'
+            form.eventDate+' '+form.timeSlot+' IST',
+
           ].join('\n')}</p></details> :
             <button type="submit" className="market-action">Continue<ArrowRight size={16}/></button>}
         </div>
@@ -128,6 +165,6 @@ export default function ServicesPage({previewOnly=true}={}){
     </article>)}</div>
     <p className="notice">{previewOnly?'Preview only. No appointments will be submitted or reserved.':'All requests are pending until the styling team confirms availability.'}
       {blockedDates.length>0 && ' Unavailable dates: '+blockedDates.map(d=>d.date).join(', ')}</p>
-    {selected && createPortal(<Booking previewOnly={previewOnly} key={selected.id+user?.id} service={presentation(selected)} close={close}/>,document.body)}
+    {selected && createPortal(<Booking previewOnly={true} key={selected.id+user?.id} service={presentation(selected)} close={close}/>,document.body)}
   </section>
 }

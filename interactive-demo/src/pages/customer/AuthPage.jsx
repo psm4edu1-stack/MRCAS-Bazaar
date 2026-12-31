@@ -14,7 +14,10 @@ export default function AuthPage({register=false}) {
       <p className="eyebrow">MRCAS Bazaar</p>
       <h1 className="font-semibold">{register?'Create an account':'Welcome back'}</h1>
       <p className="text-sm text-charcoal">{state?.message || 'Demonstration preview only. Sign-in, registration and password recovery are disabled.'}</p>
-      <label className="market-label">Email address<input className="market-field" type="email" readOnly value="student@example.invalid" autoComplete="off" maxLength={254}/></label>
+      <label className="market-label">Mobile number (+91)
+        <input className="market-field" type="tel" readOnly value="" placeholder="10-digit mobile number" autoComplete="off"/>
+      </label>
+      <button type="button" disabled className="market-action w-full">Send OTP (disabled in demo)</button>
       <div><label htmlFor="password" className="market-label">Password</label>
         <div className="relative"><input id="password" className="market-field !pr-12" readOnly value="Example only"
           type={visible?'text':'password'} autoComplete="off" minLength={12} maxLength={128}/>

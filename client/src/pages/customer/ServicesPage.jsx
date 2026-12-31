@@ -5,6 +5,8 @@ import {useNavigate,useSearchParams} from 'react-router-dom';
 import SmartImage from '../../components/common/SmartImage';
 import {useStore} from '../../context/StoreContext';
 import {formatINR} from '../../utils/formatters';
+import {INDIAN_STATES} from '../../../../shipping.mjs';
+import {emptyServiceAddress,formatServiceAddress,serviceAddressError} from '../../../../server/src/shared/serviceAddress.mjs';
 
 const price=s=>!s.demo && s.priceApproved===true && s.startingPrice!=null
   ? 'From '+formatINR(s.startingPrice) : 'Ask the team for pricing';
@@ -16,7 +18,17 @@ function Booking({service,close,previewOnly}) {
   const [step,setStep]=useState(1),[busy,setBusy]=useState(false);
   const [error,setError]=useState(''),[receipt,setReceipt]=useState(null);
   const [form,setForm]=useState(()=>({id:crypto.randomUUID(),serviceId:service.id,
-    customerName:user?.name||'',phone:user?.phone||'',email:user?.email||'',eventDate:'',timeSlot:'',notes:''}));
+    customerName:user?.name||'',phone:user?.phone||'',serviceAddress:emptyServiceAddress,eventDate:'',timeSlot:'',notes:''}));
+  const address=form.serviceAddress;
+  function setAddress(name,value){
+    setForm(prev=>({...prev,serviceAddress:{...prev.serviceAddress,[name]:value}}));
+  }
+  function addressField(name,label,props={}){
+    return <label className="market-label min-w-0">{label}
+      <input className="market-field" type="text" required={name!=='landmark'} name={name}
+        maxLength={120} value={address[name]} {...props} onChange={e=>setAddress(name,e.target.value)}/>
+    </label>;
+  }
   const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Kolkata'});
   useEffect(()=>{
     const el=dialog.current;
@@ -36,9 +48,11 @@ function Booking({service,close,previewOnly}) {
     event.preventDefault();
     if(lock.current)return;
     setError('');
-    if(!previewOnly && !user) return navigate('/login',{state:{from:'/services?book='+service.id,message:'Sign in to request a campus appointment.'}});
+    if(!previewOnly && !user) return navigate('/login',{state:{from:'/services?book='+service.id,message:'Sign in to request an appointment.'}});
     if(step===2){
       if(form.customerName.trim().length<2)return setError('Enter at least two letters for your full name.');
+      const invalidAddress=serviceAddressError(address);
+      if(invalidAddress)return setError(invalidAddress);
       if(blockedDates.some(d=>d.date===form.eventDate))return setError('This date is unavailable. Choose another day.');
       if(Date.parse(form.eventDate+'T'+form.timeSlot+':00+05:30')<=Date.now())return setError('Choose a future time in India.');
     }
@@ -65,6 +79,7 @@ function Booking({service,close,previewOnly}) {
       {receipt?<div className="space-y-4">
         <CheckCircle2 className="text-emerald-700" size={32}/>
         <p role="status">{service.name} requested for {form.eventDate} at {form.timeSlot} IST. Your slot is pending confirmation.</p>
+        <p className="wrap-anywhere">{formatServiceAddress(receipt.serviceAddress||address)}</p>
         <p className="text-sm break-all">Reference: {receipt.bookingNumber}</p>
         <button className="market-action" onClick={close}>Done</button>
       </div>:<form onSubmit={submit} className="space-y-5">
@@ -72,21 +87,36 @@ function Booking({service,close,previewOnly}) {
           <SmartImage src={service.banner || service.image} alt={service.name} className="w-full h-44 object-contain rounded-xl bg-ivory"/>
           <p>{service.description}</p><strong>{price(service)}</strong>
           {!service.demo && service.durationApproved===true && service.durationMinutes>0 && <p>Estimated duration {service.durationMinutes} minutes</p>}
-          <p className="text-sm">{previewOnly?'Preview an appointment request. No information will be sent.':'Campus appointment. Final pricing and availability are confirmed by the styling team.'}</p>
+          <p className="text-sm">{previewOnly?'Preview an appointment request. No information will be sent.':'The styling team will confirm the service location, final price and availability.'}</p>
         </>}
         {step===2 && <div className="grid gap-4 sm:grid-cols-2">
-          <p className="sm:col-span-2 text-sm">Choose a preferred date and time in India. Availability is not guaranteed. Only the notes are optional.</p>
+          <p className="sm:col-span-2 text-sm">{previewOnly?'Preview only. Use sample details. Nothing will be sent or reserved.':'Choose your preferred time in India. Requests are subject to confirmation.'}</p>
           {field('customerName','Full name','text',{autoComplete:'name',minLength:2,maxLength:100})}
           {field('phone','Contact number','tel',{autoComplete:'tel',pattern:'(\\+91)?[6-9][0-9]{9}',title:'Indian mobile number, 10 digits with optional +91'})}
-          <div className="sm:col-span-2">{field('email','Email address','email',{autoComplete:'email',maxLength:254})}</div>
           {field('eventDate','Preferred date','date',{min:today})}
           {field('timeSlot','Preferred time (IST)','time')}
+          <fieldset className="sm:col-span-2 min-w-0 grid gap-4 sm:grid-cols-2">
+            <legend className="font-semibold mb-2">Service address</legend>
+            {addressField('house','House or flat number')}
+            {addressField('street','Street')}
+            {addressField('area','Area')}
+            {addressField('landmark','Landmark (optional)')}
+            {addressField('city','City',{autoComplete:'address-level2'})}
+            <label className="market-label min-w-0">State or union territory
+              <select className="market-field w-full" name="state" required value={address.state}
+                onChange={e=>setAddress('state',e.target.value)}>
+                <option value="">Choose a state or UT</option>
+                {INDIAN_STATES.map(state=><option key={state}>{state}</option>)}
+              </select>
+            </label>
+            {addressField('pin','PIN code',{inputMode:'numeric',autoComplete:'postal-code',maxLength:6,pattern:'[1-9][0-9]{5}',title:'Six-digit Indian PIN code'})}
+          </fieldset>
           <label className="market-label sm:col-span-2">Additional requirements (optional)
             <textarea className="market-field" rows={3} maxLength={1000} value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})}/>
           </label>
         </div>}
         {step===3 && <dl className="divide-y divide-sand">
-          {[['Service',service.name],['Price',price(service)],['Name',form.customerName],['Phone',form.phone],['Email',form.email],
+          {[['Service',service.name],['Price',price(service)],['Name',form.customerName],['Phone',form.phone],['Service address',formatServiceAddress(address)],
             ['Date',form.eventDate],['Time',form.timeSlot+' IST'],['Requirements',form.notes||'None']].map(([key,value])=>
             <div key={key} className="grid grid-cols-[35%_1fr] gap-2 py-2 text-sm"><dt>{key}</dt><dd className="font-semibold wrap-anywhere">{value}</dd></div>)}
         </dl>}

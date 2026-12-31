@@ -7,6 +7,8 @@ import {pool,transaction} from '../store/postgres.js';
 import {cancelOwnedCod,codHistory,persistCodOrder,quoteCodOrder,deliveryAddress} from '../store/codOrders.js';
 import {catalogue} from '../store/catalogue.js';
 import {overlaps,allowedBookingChange} from '../store/slots.js';
+import {serviceAddress} from '../store/serviceAddress.js';
+import {isDeepStrictEqual} from 'node:util';
 import {design,change,requestFields,bookingFields} from './account.routes.js';
 import {blockPurchases,blockSubmissions,isSubmissionsDisabled,isPurchasesDisabled} from '../middleware/previewGuard.js';
 import {submissionLimiter} from '../middleware/rateLimiter.js';
@@ -32,6 +34,7 @@ export async function cloudSnapshot(user){
 }
 
 export async function appointment(id,owner,fields,create=false,db=pool,actor=owner){
+  if(create) fields={...fields,serviceAddress:read(serviceAddress,fields.serviceAddress)};
   return transaction(async c=>{
     if(!actor || (owner && owner!==actor))fail(403,'Booking actor required.');
     // Schedule mutations lock service definitions in a consistent order, including date blocks.
@@ -40,7 +43,7 @@ export async function appointment(id,owner,fields,create=false,db=pool,actor=own
     if(previous && owner && previous.shopper!==owner)fail(404,'Booking unavailable.');
     if(create && previous){
       const {phone,...rest}=fields;
-      if(Object.entries(rest).every(([k,v])=>previous.data[k]===v)&&previous.data.whatsappNumber===phone.slice(-10))
+      if(Object.entries(rest).every(([k,v])=>isDeepStrictEqual(previous.data[k],v))&&previous.data.whatsappNumber===phone.slice(-10))
         return previous.data;
       fail(409,'Booking already exists.');
     }
@@ -55,7 +58,7 @@ export async function appointment(id,owner,fields,create=false,db=pool,actor=own
       if(!service?.isActive || service.demo===true || !Number.isInteger(service.durationMinutes) || service.durationMinutes<=0 || !Number.isFinite(service.startingPrice) || service.startingPrice<0)fail(409,'Service unavailable.');
       Object.assign(b,{id,status:'Pending',createdAt:new Date().toISOString(),durationMinutes:service.durationMinutes??null,
         startingPrice:service.startingPrice??null,serviceName:service.name,whatsappNumber:b.phone.slice(-10),
-        bookingNumber:'MB-'+id.toUpperCase(),peopleCount:1,venueType:'campus',venueAddress:'MRCAS'});
+        bookingNumber:'MB-'+id.toUpperCase(),peopleCount:1,venueType:'Service address'});
       delete b.phone;
     }else if(!allowedBookingChange(old.status,b.status)||['Completed','Cancelled'].includes(old.status))
       fail(409,'Invalid booking transition.');
@@ -81,7 +84,7 @@ export function cloudCustomer(schemas,cod=null){
   r.get('/checkout',handler(async(req,res)=>{
     res.set('Cache-Control','private, no-store');
     if(!enabled())return res.json({available:false});
-    const result=await cod.db.query('SELECT 1 FROM bazaar.delivery_draft WHERE singleton AND active AND approved=draft');
+    const result=await cod.db.query('SELECT 1 FROM bazaar.delivery_draft WHERE singleton AND active AND approved=draft AND approved->>\'tariff\'=\'india-flat-v1\'');
     res.json({available:result.rowCount===1});
   }));
   r.route('/delivery-address').all((req,res,next)=>{
@@ -123,8 +126,8 @@ export function cloudCustomer(schemas,cod=null){
   }));
   r.post('/bookings',blockSubmissions,submissionLimiter,handler(async(req,res)=>{
     const b=read(schemas().bookingInput,req.body);
-    const {bookingNumber}=await appointment(b.id,req.shopper.id,b,true);
-    res.status(201).json({booking:{bookingNumber}});
+    const saved=await appointment(b.id,req.shopper.id,b,true);
+    res.status(201).json({booking:bookingFields(saved)});
   }));
   r.patch('/bookings/:id',blockSubmissions,handler(async(req,res)=>{
     res.json({booking:bookingFields(await appointment(req.params.id,req.shopper.id,read(change,req.body)))});
