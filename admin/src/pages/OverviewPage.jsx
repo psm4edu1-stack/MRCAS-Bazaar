@@ -28,6 +28,7 @@ export default function OverviewPage() {
       .then((res) => {
         if (active) setData(res);
       })
+      .catch(() => { if(active)setData(null); })
       .finally(() => {
         if (active) setLoading(false);
       });
@@ -36,7 +37,8 @@ export default function OverviewPage() {
     };
   }, []);
 
-  if (loading || !data) {
+  if (!loading && !data) return <p role="alert">Dashboard unavailable. Check the API connection and reload.</p>;
+  if (loading) {
     return (
       <div className="py-12 text-center text-sm text-slate-500">
         Loading role-specific dashboard...
@@ -57,7 +59,7 @@ export default function OverviewPage() {
       show: kpis.totalOrders !== null,
     },
     {
-      label: 'Total Revenue',
+      label: data.dataMode==='supabase'?'COD collected':'Gross order value',
       value: kpis.totalRevenue !== null ? formatINR(kpis.totalRevenue) : null,
       icon: IndianRupee,
       show: kpis.totalRevenue !== null,

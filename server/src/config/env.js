@@ -46,6 +46,18 @@ const envSchema = z.object({
   DEMO_AUTH_SECRET: z.string().optional().default(DEMO_AUTH_SECRET_PLACEHOLDER),
 });
 
+if (process.argv.includes('--isolated-dev')) {
+  if (process.env.NODE_ENV !== 'development' || localMarket || stagingAdmin || process.env.RENDER === 'true')
+    blocked('Isolated startup requires local development mode.');
+  Object.assign(process.env, {
+    PORT:'5080', DISABLE_PURCHASES:'true', DISABLE_SUBMISSIONS:'true',
+    CORS_ORIGIN:'http://127.0.0.1:5183,http://127.0.0.1:5184',
+    MARKET_POSTGRES:'false', MARKET_DATA_DIR:fileURLToPath(new URL('../../data/isolated-dev/',import.meta.url)),
+    COD_CHECKOUT_ENABLED:'false', CUSTOMER_OTP_ENABLED:'false',
+    RESET_TEST_ENABLED:'false', RAZORPAY_TEST_ENABLED:'false',
+  });
+}
+
 const parsed = envSchema.safeParse(localMarket ? {
   ...stagingAdminConfig(), PORT:5052,
   MARKET_DATA_DIR:process.env.MARKET_DATA_DIR,
@@ -156,6 +168,7 @@ const authMode = isSupabaseConfigured ? 'supabase' : allowDemo ? 'demo' : 'uncon
 
 export const env = {
   ...raw,
+  isolatedDev:process.argv.includes('--isolated-dev'),
   stagingAdmin, localMarket,
   isProduction,
   vpsPeer:isProduction && process.env.MRCAS_VPS_PEER==='true',

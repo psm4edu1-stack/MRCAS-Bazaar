@@ -41,6 +41,23 @@ it('uses the same private records for shoppers and authorized admins',async()=>{
     const app=express().use(express.json()).use(admin);
     const auth=signDemoToken(getDemoStore().adminUsers.find(u=>u.role==='super_admin'));
     const asAdmin=req=>req.set('Authorization','Bearer '+auth);
+    await db.exec(`
+      CREATE TABLE bazaar.cod_orders(id text,shopper text,status text,collected_at timestamptz,total_paise bigint,items jsonb);
+      INSERT INTO bazaar.shopper_profiles VALUES ('a','Fixture','9876543210');
+      INSERT INTO bazaar.cod_orders VALUES ('1','a','Delivered',now(),31000,'[{"product":"one","unitPaise":12500,"qty":2}]');
+    `);
+    const report=(await asAdmin(request(app).get('/reports')).expect(200)).body;
+    expect(report.summary).toMatchObject({totalOrders:1,collectedRevenue:310,grossRevenue:310});
+    expect(report.byCategory.find(c=>c.unitsSold===2).revenue).toBe(250);
+    const directory=await asAdmin(request(app).get('/customers')).expect(200);
+    expect(directory.body.customers[0]).toMatchObject({name:'F',phone:'3210',totalSpent:310});
+    expect(directory.text).not.toMatch(/Fixture|9876543210|example.invalid/);
+    await asAdmin(request(app).get('/customers?page=0')).expect(400);
+    await db.exec("INSERT INTO bazaar.shoppers SELECT 'guest'||i,'guest'||i||'@example.invalid','x','x' FROM generate_series(1,50) i");
+    expect((await asAdmin(request(app).get('/customers')).expect(200)).body.hasNext).toBe(true);
+    expect((await asAdmin(request(app).get('/customers?page=2')).expect(200)).body.customers).toHaveLength(2);
+    const overview=await asAdmin(request(app).get('/overview')).expect(200);
+    expect(overview.body.kpis).toMatchObject({totalOrders:1,totalRevenue:310,upcomingBookings:1});
     await request(app).get('/custom-requests').expect(401);
     await asAdmin(request(app).post('/orders/whatsapp')).send({}).expect(503);
     await expect(appointment('b1','b',{status:'Cancelled'})).rejects.toMatchObject({status:404});

@@ -52,10 +52,21 @@ try{
    }
    await page.goto(url);
    await page.evaluate(value=>sessionStorage.setItem('mrcas_admin_session_token',value),token);
+   if(role!=='viscom_admin'){
+     await page.goto(url+'/customers');
+     await page.getByRole('heading',{name:role==='marketing_admin'?'Anonymised Customer Statistics':'Customer Directory'}).waitFor();
+     await page.goto(url+'/reports');
+     await page.getByRole('heading',{name:'Analytics & Reports'}).waitFor();
+     assert.equal(await page.getByText('Export Orders CSV').count(),superUser||role==='accounts_admin'?1:0);
+   }
+   if(superUser||role==='accounts_admin'){
+     await page.goto(url+'/audit-logs');
+     await page.getByRole('heading',{name:'Security Audit Logs'}).waitFor();
+   }
    if(superUser){
      await page.goto(url+'/settings');
-     const fee=page.getByLabel('Fee per order',{exact:false});
-     await fee.fill('12.50');
+     const tariff=page.getByText(/₹60 in Tamil Nadu.*₹100 elsewhere/);
+     await tariff.waitFor();
      await page.getByLabel('Eligible PIN codes').fill('600001');
      await page.getByLabel('Excluded PIN codes').fill('600001');
      await page.getByText('Save delivery draft').click();
@@ -64,8 +75,8 @@ try{
      await page.getByText('Save delivery draft').click();
      await page.getByText('Draft saved. Orders remain closed.').waitFor();
      await page.reload();
-     await fee.waitFor();
-     assert.equal(await fee.inputValue(),'12.50');
+     await tariff.waitFor();
+     await page.waitForFunction(()=>Array.from(document.querySelectorAll('textarea,input')).some(el=>el.value==='600001'));
      assert.equal(await page.getByLabel('Eligible PIN codes').inputValue(),'600001');
    }
    const path=orders?'/orders':'/users';

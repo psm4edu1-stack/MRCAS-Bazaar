@@ -38,6 +38,10 @@ app.use(
   })
 );
 
+if(env.isolatedDev)app.use('/api/v1/admin',(req,res,next)=>{
+  if(['GET','HEAD'].includes(req.method)||req.path.startsWith('/auth/'))return next();
+  res.status(503).json({message:'Hosted administration is read-only during parallel development.'});
+});
 if (env.isProduction) {
   // public.routes.js still writes legacy design requests to SQLite. The
   // authenticated PostgreSQL route is separate. Preserve Supabase Auth

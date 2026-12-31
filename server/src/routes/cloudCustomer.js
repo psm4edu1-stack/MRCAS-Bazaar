@@ -14,7 +14,7 @@ import {blockPurchases,blockSubmissions,isSubmissionsDisabled,isPurchasesDisable
 import {submissionLimiter} from '../middleware/rateLimiter.js';
 
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
-export const handler=fn=>(req,res,next)=>Promise.resolve().then(()=>fn(req,res)).catch(e=>{
+export const handler=fn=>(req,res,next)=>Promise.resolve().then(()=>fn(req,res,next)).catch(e=>{
   if(e.code==='23505')return res.status(409).json({message:'Conflicting request.'});
   next(e);
 });

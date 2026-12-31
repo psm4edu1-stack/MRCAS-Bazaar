@@ -61,7 +61,7 @@ export default function AdminLayout() {
   const navigate = useNavigate();
 
   // Hide nonessential JSON-only modules in live Supabase mode to prevent dead 503 screens.
-  const DEMO_ONLY_IDS = new Set(['offers', 'banners', 'coupons', 'reviews', 'customers', 'reports', 'users', 'audit-logs']);
+  const DEMO_ONLY_IDS = new Set(['offers', 'banners', 'coupons', 'reviews', 'users']);
   const visibleNav = ADMIN_NAV_ITEMS.filter((item) =>
     hasRoleAccess(admin?.role, item.roles) &&
     !(dataMode === 'supabase' && DEMO_ONLY_IDS.has(item.id))

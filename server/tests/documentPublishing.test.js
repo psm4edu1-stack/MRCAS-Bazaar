@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync,readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import request from 'supertest';
 import app from '../src/app.js';
@@ -97,3 +97,22 @@ it.skipIf(!existsSync(new URL('../data/document-review/products.json',import.met
     state.rows[0].status='draft';
     expect((await shop.get('/api/v1/storefront')).body.products).toEqual([]);
   });
+
+it('uploads two original JPEGs through the authenticated editor and creates WebP pairs',async()=>{
+  state.uploads.length=0;
+  state.rows.length=0;
+  state.role='cdft_admin';
+  const source=new URL('../../docs/reference-assets/catalogue-review/',import.meta.url);
+  const [entry]=JSON.parse(readFileSync(new URL('entries.json',source),'utf8'));
+  const upload=request(app).post(endpoint).set('Authorization',sessionHeader)
+    .field('product',JSON.stringify({
+      name:entry.name,longDescription:entry.longDescription,category:'Accessories',
+      type:'ready',status:'draft',images:entry.files.map(()=>({alt:entry.name}))
+    }));
+  for(const file of entry.files)upload.attach('photos',readFileSync(new URL(file,source)),file);
+  const {body}=await upload.expect(201);
+  expect(body.product.images).toHaveLength(2);
+  expect(state.uploads).toHaveLength(4);
+  expect(state.uploads.every(n=>n>0)).toBe(true);
+  expect(state.rows[0].status).toBe('draft');
+});

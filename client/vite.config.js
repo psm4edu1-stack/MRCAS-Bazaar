@@ -81,7 +81,7 @@ export default defineConfig(({ command, mode }) => {
       strictPort: true,
       proxy: {
         [preview ? '^/api/v1/storefront$' : '/api']: {
-          target: preview ? 'http://127.0.0.1:5050' : marketplace ? 'http://127.0.0.1:5052' : 'http://localhost:5000',
+          target: mode==='isolated' ? 'http://127.0.0.1:5080' : preview ? 'http://127.0.0.1:5050' : marketplace ? 'http://127.0.0.1:5052' : 'http://127.0.0.1:5000',
           changeOrigin: true,
         },
       },

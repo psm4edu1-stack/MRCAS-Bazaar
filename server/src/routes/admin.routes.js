@@ -1,4 +1,6 @@
 import {adminReviews} from './reviews.js';
+import {categorySales,customerStats,summary} from '../store/adminMetrics.js';
+import {supabaseAdmin} from '../config/supabase.js';
 import {adminOrders,changeCod,recordWhatsAppOrder} from '../store/codOrders.js';
 import {approvedPolicy} from '../store/delivery.js';
 import {pool,schedule,transaction} from '../store/postgres.js';
@@ -98,6 +100,7 @@ router.get('/overview', requireRole(...PERMISSIONS.VIEW_OVERVIEW), adminCatalogu
   const canSeeBookings = PERMISSIONS.MANAGE_BOOKINGS.includes(role);
 
   const catalogueOnly = env.dataMode === 'supabase';
+  const metrics=pool&&PERMISSIONS.VIEW_REPORTS.includes(role)?await summary(pool,role):null;
   const { orders = [], customRequests = [], serviceBookings = [], services = [], offers = [] } = store;
   const validOrders = orders.filter((o) => o.orderStatus !== 'Cancelled');
   const totalRevenue = validOrders.reduce((s, o) => s + Number(o.total || 0), 0);
@@ -132,7 +135,13 @@ router.get('/overview', requireRole(...PERMISSIONS.VIEW_OVERVIEW), adminCatalogu
     kpis: {
       totalProducts: store.products.filter((p) => p.status !== 'archived').length,
       totalCategories: store.categories.filter((c) => c.isActive).length,
-      ...(catalogueOnly ? {
+      ...(metrics ? {
+        totalOrders:metrics.totalOrders,totalRevenue:metrics.collectedRevenue,
+        pendingOrders:canSeeOrders?metrics.pendingOrders:null,pendingPayments:metrics.pendingPayments,
+        pendingCustomRequests:canSeeCustom?metrics.pendingCustomRequests:null,
+        upcomingBookings:canSeeBookings?metrics.upcomingBookings:null,
+        activeOffers:null,pendingReviews:null,
+      } : catalogueOnly ? {
         totalOrders:null, totalRevenue:null, pendingOrders:null, pendingPayments:null,
         pendingCustomRequests:null, upcomingBookings:canSeeBookings ? (pool?await cloudBookings():appointments()).filter(b=>['Pending','Confirmed'].includes(b.status) && b.eventDate>=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Kolkata'})).length : null, activeOffers:null, pendingReviews:null,
       } : {
@@ -960,6 +969,15 @@ adminReviews(router,requireRole(...PERMISSIONS.MODERATE_REVIEWS),handler);
 router.get(
   '/customers',
   requireRole('super_admin', 'cdft_admin', 'accounts_admin', 'marketing_admin'),
+  handler(async(req,res,next)=>{
+    if(pool){
+      const page=req.query.page??'1';
+      if(typeof page!=='string'||!/^[1-9]\d{0,5}$/.test(page))return res.status(400).json({message:'Invalid customer page.'});
+      return res.set('Cache-Control','private, no-store').json({success:true,...await customerStats(pool,req.admin.role,Number(page))});
+    }
+    if(env.dataMode!=='demo_store')return res.status(503).json({message:'Registered customers require the private PostgreSQL connection.'});
+    next();
+  }),
   (req, res) => {
     const store = getDemoStore();
     const byPhone = new Map();
@@ -1005,7 +1023,13 @@ router.get(
   }
 );
 
-router.get('/reports', requireRole(...PERMISSIONS.VIEW_REPORTS), adminCatalogue, (req, res) => {
+router.get('/reports', requireRole(...PERMISSIONS.VIEW_REPORTS), adminCatalogue,handler(async(req,res,next)=>{
+  if(!pool)return next();
+  const canSeeFinancials=PERMISSIONS.VIEW_REVENUE.includes(req.admin.role);
+  const totals=await summary(pool,req.admin.role);
+  const byCategory=await categorySales(pool,req.catalogue,canSeeFinancials);
+  return res.json({success:true,canSeeFinancials,summary:totals,byCategory,source:'cod'});
+}), (req, res) => {
   if (env.dataMode !== 'demo_store') {
     return res.status(503).json({success:false, message:'Order reports are unavailable in catalogue mode.'});
   }
@@ -1198,10 +1222,19 @@ router.patch('/settings', requireRole(...PERMISSIONS.MANAGE_SETTINGS), validate(
   res.json({ success: true, settings: store.settings });
 });
 
-router.get('/audit-logs', requireRole(...PERMISSIONS.VIEW_AUDIT_LOGS), (req, res) => {
+router.get('/audit-logs', requireRole(...PERMISSIONS.VIEW_AUDIT_LOGS), handler(async(req,res)=>{
+  if(supabaseAdmin){
+    const {data,error}=await supabaseAdmin.from('audit_logs')
+      .select('id,created_at,action,entity_type,admin_id').order('created_at',{ascending:false}).limit(100);
+    if(error)return res.status(503).json({message:'Audit log unavailable.'});
+    return res.json({success:true,auditLogs:data.map(row=>({
+      id:row.id,createdAt:row.created_at,action:row.action,summary:row.entity_type,
+      adminEmail:row.admin_id?'Admin '+row.admin_id.slice(0,8):'System or removed account'
+    }))});
+  }
   const store = getDemoStore();
   res.json({ success: true, auditLogs: store.auditLogs });
-});
+}));
 
 router.post('/demo-reset', requireRole('super_admin'), (req, res) => {
   if (!env.allowDemo || env.isSupabaseConfigured) {

@@ -7,16 +7,22 @@ import { useToast } from '../context/ToastContext';
 import { formatINR } from '../utils/formatters';
 
 export function CustomersPage() {
-  const { showToast } = useToast();
   const {admin}=useAdminAuth();
   const [data, setData] = useState(null);
+  const [page,setPage]=useState(1);
 
+  const [failure,setFailure]=useState('');
   useEffect(() => {
-    adminRequest('/admin/customers')
-      .then((res) => setData(res))
-      .catch((err) => showToast(err.message, 'error'));
-  }, []);
+    let active=true;
+    setData(null);
+    setFailure('');
+    adminRequest('/admin/customers?page='+page)
+      .then((res) => {if(active)setData(res)})
+      .catch((err) => {if(active)setFailure(err.message || 'Data unavailable.')});
+    return ()=>{active=false};
+  }, [page]);
 
+  if(failure)return <p role="alert">{failure}</p>;
   if (!data) return <div className="py-10 text-sm text-slate-500">Loading customers...</div>;
 
   if (!data.anonymised && !['super_admin','accounts_admin','cdft_admin'].includes(admin?.role)) return <p role="alert">Aggregate statistics unavailable.</p>;
@@ -26,7 +32,7 @@ export function CustomersPage() {
         <div>
           <h1 className="text-2xl font-bold text-navy-950">Anonymised Customer Statistics</h1>
           <p className="text-sm text-slate-600 mt-0.5">
-            Marketing role sees aggregate counts only (customer phone/email PII is protected).
+            Only aggregate counts are shown.
           </p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -52,9 +58,14 @@ export function CustomersPage() {
       <div>
         <h1 className="text-2xl font-bold text-navy-950">Customer Directory</h1>
         <p className="text-sm text-slate-600 mt-0.5">
-          Historical orders grouped by contact. Registered profiles are pending integration.
+          {data.registered?'Registered accounts by order volume. Cancelled and guest orders are excluded.':'Historical orders grouped by contact.'}
         </p>
       </div>
+      {data.registered && (data.hasNext||page>1) && <nav aria-label="Customer pages" className="flex gap-4 text-sm">
+        <button disabled={page===1} onClick={()=>setPage(page-1)}>Previous</button>
+        <span>Page {page}</span>
+        <button disabled={!data.hasNext} onClick={()=>setPage(page+1)}>Next</button>
+      </nav>}
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -67,14 +78,14 @@ export function CustomersPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {data.customers.map((c) => (
-                <tr key={c.phone}>
+              {data.customers.map((c,index) => (
+                <tr key={index}>
                   <td className="px-5 py-3.5 font-semibold text-navy-950">
                     {c.name?.slice(0,1)}***
                   </td>
                   <td className="px-5 py-3.5 font-mono text-xs">***{String(c.phone||'').slice(-4)}</td>
                   <td className="px-5 py-3.5">{c.ordersCount}</td>
-                  <td className="px-5 py-3.5 font-semibold">{formatINR(c.totalSpent)}</td>
+                  <td className="px-5 py-3.5 font-semibold">{c.totalSpent==null?'Restricted':formatINR(c.totalSpent)}</td>
                 </tr>
               ))}
             </tbody>
@@ -90,10 +101,11 @@ export function ReportsPage() {
   const { showToast } = useToast();
   const [report, setReport] = useState(null);
 
+  const [failure,setFailure]=useState('');
   useEffect(() => {
     adminRequest('/admin/reports')
       .then((res) => setReport(res))
-      .catch((err) => showToast(err.message, 'error'));
+      .catch((err) => setFailure(err.message || 'Data unavailable.'));
   }, []);
 
   const financial=report?.canSeeFinancials && ['super_admin','accounts_admin'].includes(admin?.role);
@@ -113,6 +125,7 @@ export function ReportsPage() {
     }
   };
 
+  if(failure)return <p role="alert">{failure}</p>;
   if (!report) return <div className="py-10 text-sm text-slate-500">Loading analytics...</div>;
 
   return (
@@ -122,7 +135,7 @@ export function ReportsPage() {
           <h1 className="text-2xl font-bold text-navy-950">Analytics &amp; Reports</h1>
           <p className="text-sm text-slate-600 mt-0.5">
             {financial
-              ? 'Historical order values. COD reconciliation is unavailable.'
+              ? 'Order totals include shipping. Category values exclude shipping and use the current catalogue grouping.'
               : 'Operational volume & category metrics (revenue figures restricted to Accounts & Super Admin).'}
           </p>
         </div>
@@ -151,7 +164,7 @@ export function ReportsPage() {
               </p>
             </div>
             <div className="bg-white border border-slate-200 rounded-2xl p-5">
-              <span className="text-xs text-slate-500">Legacy paid value</span>
+              <span className="text-xs text-slate-500">{report.source==='cod'?'COD collected':'Paid value'}</span>
               <p className="text-2xl font-bold text-emerald-700 mt-1">
                 {formatINR(report.summary.collectedRevenue)}
               </p>
@@ -379,18 +392,20 @@ export function AuditLogsPage() {
   const { showToast } = useToast();
   const [logs, setLogs] = useState([]);
 
+  const [failure,setFailure]=useState('');
   useEffect(() => {
     adminRequest('/admin/audit-logs')
       .then((res) => setLogs(res.auditLogs || []))
-      .catch((err) => showToast(err.message, 'error'));
+      .catch((err) => setFailure(err.message || 'Data unavailable.'));
   }, []);
 
+  if(failure)return <p role="alert">{failure}</p>;
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-navy-950">Security Audit Logs</h1>
         <p className="text-sm text-slate-600 mt-0.5">
-          Chronological record of logins, order updates, product changes, and role governance.
+          Latest recorded events. The hosted view shows up to 100 catalogue audit entries.
         </p>
       </div>
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">

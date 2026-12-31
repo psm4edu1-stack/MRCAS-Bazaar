@@ -159,6 +159,24 @@ try{
   await assert.rejects(changeCod(workers,staff,id,'collect'),{status:403});
   await changeCod(workers,{id:'finance',role:'accounts_admin'},id,'collect');
   assert.equal((await db.query('SELECT FROM bazaar.cod_events')).rowCount,8);
+  const {summary,categorySales,customerStats}=await import('../src/store/adminMetrics.js');
+  const report=await summary(workers,'accounts_admin');
+  assert.equal(report.totalOrders,2);
+  assert.equal(report.grossRevenue,71);
+  assert.equal(report.collectedRevenue,71);
+  assert.equal(report.paidOrders,1);
+  assert.equal(report.serviceBookingsCount,3);
+  assert.equal((await summary(workers,'marketing_admin')).grossRevenue,null);
+  const catalogue={categories:[{id:'c',name:'Test'}],products:[{id:'1',price:500,categoryId:'c'}]};
+  assert.deepEqual(await categorySales(workers,catalogue,true),[
+    {category:'Test',prodCount:1,unitsSold:2,revenue:11}
+  ]);
+  assert.equal((await categorySales(workers,catalogue,false))[0].revenue,null);
+  const stats=await customerStats(workers,'marketing_admin');
+  assert.equal(stats.stats.uniqueCustomers,0);
+  assert.deepEqual(stats.customers,[]);
+  assert.ok((await customerStats(workers,'super_admin')).customers.length);
+  console.log('Admin summary, COD collection, cancelled order exclusion and anonymised reports passed');
   console.log('Shared stock, COD quote, cancellation, concurrent WhatsApp replay, tracking and collection passed');
   const sql=readFileSync(new URL('../sql/reviews-rollback.sql',import.meta.url),'utf8');
   assert.match(sql,/ROLLBACK;\s*$/);

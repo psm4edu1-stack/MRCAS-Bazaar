@@ -51,7 +51,11 @@ vi.mock('../src/config/supabase.js', () => ({
     }}},
     rpc,
     from(table) {
-      if (table === 'audit_logs') return { insert:audit };
+      if (table === 'audit_logs') return {
+        insert:audit,select(){return this},order(){return this},
+        limit:async()=>({data:[{id:'fixture',admin_id:adminId,action:'PRODUCT_UPDATED',
+          entity_type:'product',metadata:{private:'hidden fixture'}}]})
+      };
       return {
         select(){return this}, eq(){return this}, is(){return this}, order(){return this},
         range(){return this}, then(resolve){resolve(records(table))},
@@ -63,6 +67,14 @@ vi.mock('../src/config/supabase.js', () => ({
 
 let active=true;
 let revoked = false;
+it('keeps hosted audit output minimal and never substitutes demo customers or sales',async()=>{
+  const root='/api/v1/admin/';
+  await request(app).get(root+'audit-logs').expect(401);
+  const {body}=await request(app).get(root+'audit-logs').set('Authorization',sessionHeader).expect(200);
+  expect(body.auditLogs[0]).toMatchObject({action:'PRODUCT_UPDATED',summary:'product'});
+  expect(JSON.stringify(body)).not.toContain('hidden fixture');
+  for(const route of ['customers','reports'])await request(app).get(root+route).set('Authorization',sessionHeader).expect(503);
+});
 it('exchanges a password for a handle and immediately rechecks administrator status',async()=>{
   const root='/api/v1/admin/auth/';
   const {body}=await request(app).post(root+'login').send({email:'admin@example.invalid',password:randomUUID()}).expect(200);
