@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { productOfferSchema } from '../utils/productOffers.js';
-import { ALL_ADMIN_ROLES } from '../config/roles.js';
 
 /**
  * Zod schemas for admin mutation endpoints in `admin.routes.js`.
@@ -214,23 +213,6 @@ export const reviewUpdateSchema = z.object({
 });
 
 // ---- Users / settings ----
-export const userCreateSchema = z.object({
-  fullName: z.string().trim().min(2).max(120),
-  email: z.string().trim().email(),
-  password: z.string().min(6).max(200),
-  department: optionalText(80),
-  role: z.string().refine((role) => ALL_ADMIN_ROLES.includes(role), 'Invalid administrator role.'),
-});
-
-export const userUpdateSchema = z.object({
-  role: z
-    .string()
-    .refine((role) => ALL_ADMIN_ROLES.includes(role), 'Invalid administrator role.')
-    .optional(),
-  department: optionalText(80),
-  isActive: z.boolean().optional(),
-});
-
 export const settingsUpdateSchema = z.object({
   storeName: z.string().trim().min(1).max(120).optional(),
   whatsappNumber: z.string().trim().min(8).max(20).optional(),

@@ -38,7 +38,7 @@ try{
    const headers={authorization:'Bearer '+token};
    const superUser=role==='super_admin';
    const orders=superUser||['cdft_admin','accounts_admin'].includes(role);
-   for(const [path,allowed] of [['settings/delivery',superUser],['users',superUser],['orders/export/csv',superUser||role==='accounts_admin'],['reports',role!=='viscom_admin'],['orders',orders],['audit-logs',superUser||role==='accounts_admin'],['customers',role!=='viscom_admin']]){
+   for(const [path,allowed] of [['settings/delivery',superUser],['users',superUser],['orders/export/csv',superUser||role==='accounts_admin'],['reports',role!=='viscom_admin'],['orders',orders],['audit-logs',superUser||role==='accounts_admin'],['customers',!['viscom_admin','cdft_admin','cs_admin'].includes(role)]]){
      const response=await page.request.get(root+path,{headers});
      assert.equal(response.status(),allowed?200:403,role+' '+path+' '+response.status());
      if(path==='reports' && role==='marketing_admin'){
@@ -52,9 +52,11 @@ try{
    }
    await page.goto(url);
    await page.evaluate(value=>sessionStorage.setItem('mrcas_admin_session_token',value),token);
-   if(role!=='viscom_admin'){
+   if(!['viscom_admin','cdft_admin','cs_admin'].includes(role)){
      await page.goto(url+'/customers');
      await page.getByRole('heading',{name:role==='marketing_admin'?'Anonymised Customer Statistics':'Customer Directory'}).waitFor();
+   }
+   if(!['viscom_admin','cdft_admin','cs_admin'].includes(role)){
      await page.goto(url+'/reports');
      await page.getByRole('heading',{name:'Analytics & Reports'}).waitFor();
      assert.equal(await page.getByText('Export Orders CSV').count(),superUser||role==='accounts_admin'?1:0);

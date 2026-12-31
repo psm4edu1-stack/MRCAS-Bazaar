@@ -6,11 +6,17 @@ import { escapeCsv } from '../src/routes/admin.routes.js';
 import { provisionSuperAdmin } from '../src/scripts/provisionSuperAdmin.js';
 import { signDemoToken, verifyDemoToken } from '../src/utils/demoToken.js';
 
-seedDemoFixture();
+import {randomUUID} from 'node:crypto';
+import {createInitialDemoState,hashPassword} from '../src/store/demoStore.js';
+const demoPassword=randomUUID();
+const fixture=createInitialDemoState();
+for(const user of fixture.adminUsers)user.passwordHash=hashPassword(demoPassword);
+seedDemoFixture(JSON.stringify(fixture));
 const root = '/api/v1/admin/';
 it.each(['super_admin','cdft_admin','viscom_admin','marketing_admin','accounts_admin'])('%s logout', async role => {
   const { body } = await request(app).get(root+'auth/demo-accounts').expect(200);
-  const { email, demoPassword } = body.accounts.find(a => a.role === role);
+  expect(JSON.stringify(body)).not.toMatch(/password/i);
+  const { email } = body.accounts.find(a => a.role === role);
   const login = await request(app).post(root+'auth/login').send({ email, password: demoPassword }).expect(200);
   const headers = { Authorization: 'Bearer '+login.body.token };
   const me = () => request(app).get(root+'auth/me').set(headers);

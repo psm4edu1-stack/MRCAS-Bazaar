@@ -2,6 +2,7 @@ import ResetPassword from './pages/ResetPassword';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AdminAuthProvider } from './context/AdminAuthContext';
 import { ToastProvider } from './context/ToastContext';
+import CustomRequestsPage from './pages/CustomRequestsPage';
 import { ADMIN_NAV_ITEMS } from './config/roles';
 import ProtectedRoute from './components/ProtectedRoute';
 import AdminLayout from './components/AdminLayout';
@@ -182,6 +183,7 @@ export default function App() {
                   </ProtectedRoute>
                 }
               />
+              <Route path="/custom-requests" element={<ProtectedRoute allowedRoles={rolesFor('custom-requests')}><CustomRequestsPage /></ProtectedRoute>}/>
               <Route
                 path="/users"
                 element={

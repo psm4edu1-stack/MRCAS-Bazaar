@@ -194,7 +194,7 @@ export default function LoginPage() {
                 Demo Accounts (Presentation Mode Only — Not Production Auth)
               </div>
               <p className="text-[11px] text-amber-800">
-                Click any department account below to populate its individual login credentials:
+                Select a department and enter your local test password.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {demoAccounts.map((acc) => (
@@ -203,13 +203,13 @@ export default function LoginPage() {
                     type="button"
                     onClick={() => {
                       setEmail(acc.email);
-                      setPassword(acc.demoPassword);
+                      setPassword('');
                     }}
                     className="text-left p-2.5 rounded-xl bg-white border border-amber-200/80 hover:border-navy-700 transition-colors"
                   >
                     <p className="text-xs font-bold text-navy-950">{acc.roleLabel}</p>
                     <p className="text-[11px] text-slate-600 truncate">{acc.email}</p>
-                    <p className="text-[10px] text-slate-400 font-mono">Pass: {acc.demoPassword}</p>
+  
                   </button>
                 ))}
               </div>

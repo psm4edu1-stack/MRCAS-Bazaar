@@ -66,6 +66,14 @@ export default function CustomRequestsPage() {
     }
   };
 
+  if(admin.role==='marketing_admin')return <div className="space-y-4">
+    <h1 className="text-2xl font-bold">Customer enquiries</h1>
+    {requests.map(item=><section key={item.id} className="p-4 bg-white rounded-xl border">
+      <p>{item.requestNumber} {item.categoryLabel} {item.status}</p>
+      {item.status==='New'&&<><p>{item.whatsappNumber}</p>
+        <button className="underline" onClick={()=>window.confirm('Cancel this new enquiry?')&&updateRequest(item,{status:'Cancelled'})}>Cancel enquiry</button></>}
+    </section>)}
+  </div>;
   return (
     <div className="space-y-6">
       <div>

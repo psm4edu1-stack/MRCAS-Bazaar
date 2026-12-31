@@ -13,6 +13,14 @@ import { productUpdateSchema, productMediaUpdateSchema, productSeoUpdateSchema,
   stockUpdateSchema, pricingUpdateSchema } from './admin.schemas.js';
 
 const router = Router();
+router.use((req,res,next)=>{
+  if(['marketing_admin','viscom_admin'].includes(req.admin.role)){
+    const send=res.json.bind(res);
+    res.json=data=>send(JSON.parse(JSON.stringify(data,(key,value)=>
+      /^(stockQty|lowStockThreshold|stock|inventory|costPrice|pricingHistory)$/i.test(key)?undefined:value)));
+  }
+  next();
+});
 const run = fn => (req,res,next) => fn(req,res).catch(next);
 
 router.get('/',requireRole(...roles.VIEW_PRODUCTS),run(async (req,res) => {

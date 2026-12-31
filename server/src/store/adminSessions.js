@@ -25,13 +25,13 @@ export function sessionStore() {
     clearTimeout(entry.timer);
     entry.refresh=null;
   }
-  function issue(session,id){
+  function issue(session,id,version){
     const {session_id,exp}=identity(session,id);
     if(sessions.size>=256) throw Error('Session capacity');
     const token=randomBytes(32).toString('hex');
     const key=digest(token);
     const expires=Math.min(exp*1000,Date.now()+3600000);
-    const entry={id,sid:session_id,expires,refresh:session.refresh_token,tail:Promise.resolve()};
+    const entry={id,version,sid:session_id,expires,refresh:session.refresh_token,tail:Promise.resolve()};
     entry.timer=setTimeout(()=>remove(key,entry),expires-Date.now()).unref();
     sessions.set(key,entry);
     return token;
@@ -54,7 +54,7 @@ export function sessionStore() {
         entry.refresh=session.refresh_token;
         const verified=await auth.getUser(session.access_token);
         if(verified.error || verified.data?.user?.id!==entry.id || !valid() || fresh.exp*1000<=Date.now())throw Error();
-        return {id:entry.id,access:session.access_token,valid,revoke:()=>remove(key,entry)};
+        return {id:entry.id,version:entry.version,access:session.access_token,valid,revoke:()=>remove(key,entry)};
       }catch{remove(key,entry);return null}
     });
     entry.tail=check.then(()=>undefined);
