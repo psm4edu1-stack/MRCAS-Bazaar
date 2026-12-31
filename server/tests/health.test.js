@@ -70,6 +70,8 @@ describe('Production startup guard', () => {
     const cases = Object.entries(flags).map(([key,value]) =>
       [{[key]:value === 'true' ? 'false' : 'true'}, key]);
     cases.push([{COD_CHECKOUT_ENABLED:'true'},'COD'],[{ALLOW_COD_CANCELLATION:'true'},'COD'],
+      [{MARKET_DATABASE_URL:'postgresql://%70ostgres:fixture-private@db.invalid/postgres'},'runtime login'],
+      [{MARKET_DATABASE_URL:'postgresql://api:%ZZfixture-private@db.invalid/postgres'},'credential encoding'],
       [{PAYMENT_MODE:'gateway'},'COD'],[{SUPABASE_SECRET_KEY:''},'Supabase'],[{},'MARKET_DATABASE_URL'], [{MARKET_DATABASE_URL:''},'MARKET_DATABASE_URL'],
       [{MARKET_POSTGRES:''},'MARKET_POSTGRES'], [{PORT:''},'PORT'],
       [{PORT:'65536'},'PORT'], [{CORS_ORIGIN:'*'},'origin'], [{CORS_ORIGIN:'http://localhost'},'origin'],

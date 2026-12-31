@@ -10,6 +10,7 @@ export const runtimeProbe = `
     )
     AND NOT has_schema_privilege(r.oid,'bazaar','CREATE')
     AND NOT has_any_column_privilege(r.oid,'bazaar.inventory','UPDATE,INSERT')
+    AND NOT has_table_privilege(r.oid,'bazaar.inventory','DELETE,TRUNCATE')
     AND NOT has_any_column_privilege(r.oid,'bazaar.cod_orders','UPDATE,INSERT')
     AND NOT has_column_privilege(r.oid,'bazaar.cod_orders','delivery','SELECT')
     AND NOT has_column_privilege(r.oid,'bazaar.delivery_draft','approved','UPDATE')

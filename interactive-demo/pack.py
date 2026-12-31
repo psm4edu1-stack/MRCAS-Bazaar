@@ -83,6 +83,33 @@ config = {
     ],
 }
 
+import sys
+if sys.argv[1:] == ['--hostinger']:
+    from zipfile import ZipFile, ZIP_DEFLATED
+    # Dedicated HTTPS document root with Apache-compatible overrides.
+    rules = '\n'.join(f'Header always set {key} "{value}"' for key, value in headers.items())
+    rules += """
+DirectoryIndex index.html
+Options -Indexes
+RewriteEngine On
+RewriteRule ^(?:api|admin)(?:/|$) - [F,L,NC]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.html [L]
+"""
+    target = base / 'publish' / 'hostinger-demo.zip'
+    target.parent.mkdir(exist_ok=True)
+    with ZipFile(target, 'w', ZIP_DEFLATED) as archive:
+        for name in manifest:
+            archive.write(dist / name, name)
+        archive.writestr('.htaccess', rules)
+    with ZipFile(target) as archive:
+        assert set(archive.namelist()) == expected | {'.htaccess'}
+        assert archive.read('.htaccess') == rules.encode()
+        assert all(hashlib.sha256(archive.read(k)).hexdigest() == v for k, v in manifest.items())
+    print(target, len(manifest), 'verified static files plus .htaccess')
+    sys.exit(0)
+
 out = base / 'publish/.vercel/output'
 if out.exists():
     assert out.resolve() == base / 'publish/.vercel/output' and not out.is_symlink()

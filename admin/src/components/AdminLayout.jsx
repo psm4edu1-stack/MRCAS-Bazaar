@@ -136,7 +136,7 @@ export default function AdminLayout() {
 
       {/* Bottom Storefront Link & Sign Out */}
       <div className="p-3 border-t border-white/10 space-y-2">
-        <a
+        {CUSTOMER_URL && <a
           href={CUSTOMER_URL}
           target="_blank"
           rel="noreferrer"
@@ -147,7 +147,7 @@ export default function AdminLayout() {
         >
           <ExternalLink className="h-3.5 w-3.5 shrink-0" />
           {(!collapsed || isMobile) && <span>Open Storefront</span>}
-        </a>
+        </a>}
 
         <button
           type="button"

@@ -8,6 +8,7 @@ import {join} from 'node:path';
 import {createServer} from 'node:net';
 import pg from 'pg';
 import {fixtureTables} from './previewMigration.mjs';
+import {runtimeProbe} from '../src/store/runtimeProbe.js';
 import {rehearsal,additions} from '../../deployment/phase6/transactional.mjs';
 import {candidate} from '../../deployment/phase6/prepare.mjs';
 import {syncInventory} from '../src/scripts/syncInventory.mjs';
@@ -50,6 +51,16 @@ try{
   await db.query('RESET ROLE;SET ROLE bazaar_catalog_sync');
   await syncInventory(db,{expectedProducts:17,apply:true});
   await db.query('RESET ROLE');
+  await db.query('BEGIN; CREATE ROLE fixture_reader LOGIN; GRANT bazaar_runtime TO fixture_reader WITH SET FALSE, INHERIT TRUE');
+  try {
+    for (const permission of [null, 'DELETE', 'TRUNCATE']) {
+      if (permission) await db.query('GRANT '+permission+' ON bazaar.inventory TO fixture_reader');
+      await db.query('SET SESSION AUTHORIZATION fixture_reader');
+      assert.equal((await db.query(runtimeProbe)).rows[0].restricted, !permission);
+      await db.query('RESET SESSION AUTHORIZATION');
+      if (permission) await db.query('REVOKE '+permission+' ON bazaar.inventory FROM fixture_reader');
+    }
+  } finally { await db.query('ROLLBACK'); }
   await db.query("CREATE ROLE fixture_writer LOGIN PASSWORD '"+workerConfig.password+"';GRANT bazaar_commerce,bazaar_booking TO fixture_writer WITH SET FALSE, INHERIT TRUE");
   for(const sql of ['DELETE FROM bazaar.cod_orders','UPDATE bazaar.cod_orders SET total_paise=1',
     'DELETE FROM bazaar.cod_events','UPDATE bazaar.inventory SET active=false','DELETE FROM bazaar.appointments',
