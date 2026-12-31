@@ -16,15 +16,38 @@ export async function checkHosted(api,sites,get=fetch,{backendOnly=false}={}){
         throw Error('Unexpected cross-origin access');
       return;
     }
-    if(response.status!==200 || !response.headers.get('content-type')?.startsWith('application/json'))
+    const privateRoute=path==='customer/history'||path==='admin/orders';
+    if(response.status!==(privateRoute?401:200) || !response.headers.get('content-type')?.startsWith('application/json'))
       throw Error('Expected API JSON, received HTTP '+response.status);
     if(origin && (response.headers.get('access-control-allow-origin')!==origin ||
        response.headers.get('access-control-allow-credentials')!=='true'))
       throw Error('Credentialed CORS mismatch');
+    if(privateRoute){
+      if(response.headers.has('set-cookie'))throw Error('Guest received a cookie on a private route');
+      const denial=await response.json();
+      if(typeof denial?.message!=='string'||Object.keys(denial).some(k=>!['message','success'].includes(k))||
+          ('success' in denial && denial.success!==false))throw Error('Unexpected private response');
+      return;
+    }
     const data=await response.json();
+    if(path==='assistant/status'){
+      if(data?.success!==true || data.configured!==true || data.provider!=='gemini' ||
+         data.mode!=='ai' || typeof data.model!=='string' || !data.model.trim())
+        throw Error('Gemini configuration unverified');
+      return;
+    }
+    if(path==='customer/session'){
+      if(data?.user!==null || data.registrationClosed!==true || data.otpEnabled!==false ||
+         ['cart','wishlist','bookings'].some(k=>!Array.isArray(data[k])||data[k].length) ||
+         !/\bno-store\b/i.test(response.headers.get('cache-control')||'') ||
+         response.headers.has('set-cookie'))throw Error('Guest session isolation or registration hold unverified');
+      return;
+    }
     if(path==='health'){
       if(data?.success!==true || data.service!=='mrcas-bazaar-api')throw Error('Backend unavailable');
-    }else if(data?.success!==true || data.dataMode!=='supabase' || !data.products?.length ||
+    }else if(data?.success!==true || data.dataMode!=='supabase' ||
+       !Array.isArray(data.products) || !data.products.length ||
+       !Array.isArray(data.categories) || !data.categories.length ||
        data.previewFlags?.purchasesDisabled!==true || data.previewFlags?.submissionsDisabled!==true ||
        data.settings?.whatsappOrderingEnabled!==false || data.settings.whatsappNumber!=='')
       throw Error('Catalogue or submission hold unverified');
@@ -35,6 +58,11 @@ export async function checkHosted(api,sites,get=fetch,{backendOnly=false}={}){
   }
   await read(api,'https://blocked.invalid');
   await read(api,sites[0],'storefront');
+  for(const path of ['customer/session','customer/history','assistant/status','admin/orders']){
+    const site=sites[path.startsWith('admin/')?1:0];
+    await read(api,site,path);
+    if(!backendOnly)await read(site,null,path);
+  }
   if(!backendOnly)await read(sites[0],null,'storefront');
 }
 
@@ -43,7 +71,7 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
     const backendOnly=process.argv[2]==='--backend-only';
     await checkHosted(process.env.BAZAAR_RENDER_ORIGIN,process.argv.slice(backendOnly?3:2),fetch,{backendOnly});
     console.log(backendOnly?'Backend health, CORS and storefront hold passed. Proxies untested.':
-      'Health, proxy routes, CORS and storefront hold passed');
+      'Health, proxies, CORS, guest isolation and storefront hold passed');
   }catch(e){
     console.error('Hosted verification incomplete:',e.name==='Error'?e.message:e.name);
     process.exitCode=1;

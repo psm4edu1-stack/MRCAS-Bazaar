@@ -1,6 +1,12 @@
 # MRCAS Bazaar | Phase 9 hosted integration hold
 
-## Remaining staging holds after fd2209a
+## Phase 9 decision record
+
+Local verification GO applies only to isolated development and demonstrations. Staging deployment, hosted integration, full provider recovery, production and commercial activation remain NO GO. Handover of the source and runbooks is ready for college review. Operational transfer awaits verified college access and recovery sign-off.
+
+Both production bundles built. The three npm production dependency audits reported no known vulnerabilities. Common credential signatures were absent from 347 tracked source and documentation files and six built JS, CSS and HTML files. These checks do not establish absence of all secrets. Express requires a successful production readiness probe before binding to the supplied port on all interfaces. Render restarts invalidate admin handles. Test cold starts and graceful restart on an isolated host.
+
+## Remaining staging holds
 
 The owner reports the Render form is populated apart from the restricted database URL and admin staging settings. Do not reimport defaults. No Render inventory access was available to verify an existing service. No hosted settings were changed.
 
@@ -25,7 +31,7 @@ The gateway router and its CSP exceptions are disconnected. Keep submissions dis
 
 - Staging Supabase anonymous HEAD on categories (id only, limit one) returned 200 JSON. This covers catalogue API connectivity only. Restricted PostgreSQL, hosted Auth, Storage and email still require staging verification.
 - Public /api/v1/health returned 200 HTML on mrcasbazaar.vercel.app and 404 on mrcas-bazaar.vercel.app. Neither proves Express readiness. Leave both domains and preview protection unchanged.
-- Disposable PostgreSQL 17 passed concurrent slot rejection, confirmed interval protection, cancellation release, amended WhatsApp replay rejection, shared inventory, tracking and status safeguards. Eight isolated smoke-runner tests passed. No live messages, orders or bookings. Prior English and Tamil Gemini evidence retained. Hosted assistant remains pending.
+- Disposable PostgreSQL 17 passed concurrent slot rejection, confirmed interval protection, cancellation release, amended WhatsApp replay rejection, shared inventory, tracking and status safeguards. Sixteen isolated smoke-runner tests and seven deployment configuration tests passed. No live messages, orders or bookings. Prior English and Tamil Gemini evidence retained. Hosted assistant remains pending.
 
 **Next owner action** — Render Dashboard → mrcas-bazaar-api → Settings. Verify the service belongs to this repository. Supply only its HTTPS origin and deployed revision. If absent, report it absent and obtain separate staging approval. Never substitute another service.
 
@@ -42,7 +48,18 @@ if ($LASTEXITCODE) { throw 'Stop at direct backend verification' }
 node deployment/phase6/hosted-smoke.mjs $customer $admin
 ```
 
-Require exit 0, then separately check server-side controls. With college-authorized synthetic accounts only, test customer registration, login, refresh, logout, isolation and admin role separation plus replay rejection. Use an authorized recovery mailbox, confirm Resend → Emails shows delivered, verify inbox receipt, reset and single use. Keep test-only mail settings off production. Verify the assistant against current catalogue prices and fallback in staging. Do not authorize deployment or commerce from a smoke result alone.
+Require exit 0. The GET-only runner checks API identity, catalogue categories, product presence, purchase and submission holds, Gemini configuration, closed registration, disabled OTP, an empty uncached guest session, 401 for customer history and admin orders, and exact CORS behavior. Configuration does not establish live Gemini response quality. Anonymous runners must fail on sign-in redirects. Never relax protection to make the script pass.
+
+### Authorized isolated integration acceptance
+
+| Stage | Required evidence |
+|---|---|
+| Protected read-only | Verify proxy JSON after Vercel sign-in, reload a product deep link, search and return with filters intact. Check product image requests and session cookies. Verify unapproved origins and guest history/admin reads are denied. |
+| Authorized identities | Two disposable shoppers and an isolated admin. Confirm secure HttpOnly host cookies, refresh persistence, cross-account isolation, invalid login, logout, expiry, admin replay denial and customer denial on admin endpoints. Keep registration closed until separately authorized on an isolated target. |
+| Approved fixture writes only | Compare profile, cart and wishlist after login. Intercept WhatsApp links before navigation. Compare reference, lines and total to the server quote. Race COD requests and retries, check one deduction, cancellation restoration and status history. Race simultaneous service slots, verify one winner, interval conflicts and cancellation release. Use server/tests/commerce-postgres.mjs only on its local disposable cluster. Never point fixture scripts at hosted data. |
+| External dependencies | Check English and Tamil availability and prices against the active catalogue and verify fallback on simulated AI failure. Check reset expiry, single use and revocation with the approved mailbox. A provider response alone does not prove inbox delivery. |
+
+Record sanitized timestamps, target revisions, expected and actual outcomes. Stop on a failed gate. No hosted login, email or fixture write is authorized by these instructions. Separately check server-side controls. With college-authorized synthetic accounts only, test customer registration, login, refresh, logout, isolation and admin role separation plus replay rejection. Use an authorized recovery mailbox, confirm Resend → Emails shows delivered, verify inbox receipt, reset and single use. Keep test-only mail settings off production. Verify the assistant against current catalogue prices and fallback in staging. Do not authorize deployment or commerce from a smoke result alone.
 
 ## Render configuration worksheet — prepare only
 
@@ -150,3 +167,12 @@ All 44 errors are genuine native restore failures. The evidence identifies no in
 ## Optional VPS hold
 
 [Hostinger commands](HOSTINGER-DEPLOYMENT.md) are for a separate, approved read-only staging rehearsal only. Vercel, Render and Supabase remain primary. Confirm hosting, recovery, private source visibility, operator IP and DNS before any provisioning. The disposable PG17 migration, rollback, tamper detection, native dump and separate restore passed locally. Shell syntax passed. Ubuntu provisioning, firewall, TLS, encrypted timer jobs and live admin creation remain unexecuted.
+
+
+## College transfer and operations
+
+- College IT owns the repository organization, provider organizations, DNS, billing, support mailbox and backup custody. Invite named maintainers with MFA and least privilege. Verify independent access before rotating server keys, database login, email and Gemini credentials. Revoke temporary access only after acceptance. Never transfer credentials through Git or email.
+- One approved domain can serve shop, admin and API on separate HTTPS subdomains. Point each DNS record to the verified host and validate certificate issuance and renewal. Preserve same-origin /api/v1 proxies on both browser sites, host-only cookies, exact CORS and reset redirect allowlists. Update the production origin guard in deployment/phase6/proxy.mjs and its tests before switching from the pinned Vercel domain.
+- No permanent plan has been verified. Require Node 24.16+ below 25, native module support, persistent process supervision, HTTPS reverse proxy, private secrets, outbound TLS to Supabase and approved APIs, access controls and monitoring. Static-only hosting cannot run Express. VPS database migration additionally needs PostgreSQL 17, encrypted off-host backup custody and an isolated restore drill. Retain Supabase Auth and Storage until a separately approved transition. The Hostinger runbook is a rehearsal candidate only.
+- IT assigns on-call owners for failed readiness, elevated 5xx and latency, certificate expiry, database pool pressure, Storage errors, backup freshness and restore exercises. Agree recovery time and data loss limits, retention, escalation and rollback authority before cutover. Verify independent restore access and document a rollback drill. Redact logs and rotate credentials after any suspected exposure.
+- College operations signs off inventory ownership, delivery timelines, fulfilment responsibility, cash custody and reconciliation, customer support and escalation in addition to the business holds above. Campus pickup remains excluded. No approval is implied by this checklist.
