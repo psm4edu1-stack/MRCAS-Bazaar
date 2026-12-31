@@ -1,0 +1,10 @@
+{
+  "name": "mrcas-bazaar-hosting",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24.16.0 <25" },
+  "scripts": {
+    "build": "node deployment/hostinger/build.mjs",
+    "start": "node server/src/server.js"
+  }
+}

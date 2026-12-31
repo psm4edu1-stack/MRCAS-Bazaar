@@ -5,6 +5,7 @@ const publicSettings = new Set([
   'VITE_API_URL', 'VITE_CUSTOMER_URL', 'VITE_SITE_URL', 'VITE_CONTACT_PHONE',
   'VITE_WHATSAPP_NUMBER', 'VITE_UPI_ID',
   'VITE_READ_ONLY_PREVIEW', 'VITE_RAZORPAY_TEST', 'VITE_UPI_QR_PATH',
+  'VITE_POLL_ONLY',
 ]);
 
 export const publicEnvGuard = {

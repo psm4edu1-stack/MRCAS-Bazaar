@@ -56,7 +56,8 @@ export function StoreProvider({ children }) {
     window.addEventListener('focus', onFocus);
     // Avoid campus-NAT rate-limit spikes: SSE + focus handle instant updates; poll every 2 min as fallback.
     const interval = setInterval(refreshStorefront, 120000);
-    const events = !PREVIEW && typeof EventSource !== 'undefined' ? new EventSource(`${API_URL}/pricing-events`) : null;
+    const events = !PREVIEW && import.meta.env.VITE_POLL_ONLY !== 'true' && typeof EventSource !== 'undefined'
+      ? new EventSource(`${API_URL}/pricing-events`) : null;
     if (events) events.onmessage = refreshStorefront;
     return () => {
       events?.close();

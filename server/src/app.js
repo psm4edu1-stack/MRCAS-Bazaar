@@ -1,5 +1,7 @@
 import { folder } from './store/productPhotos.js';
 import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -11,10 +13,28 @@ import apiRoutes from './routes/index.js';
 
 const app = express();
 
+// Host one SPA alongside the production API on each site's own origin.
+const site = env.isProduction && process.env.BAZAAR_SITE;
+if (site && (!['client', 'admin'].includes(site) || env.vpsPeer)) {
+  throw Error('Invalid hosted site.');
+}
+const webRoot = site && fileURLToPath(new URL(`../../${site}/dist/`, import.meta.url));
+const scriptSrc = ["'self'"];
+if (webRoot) {
+  const html = readFileSync(webRoot + 'index.html', 'utf8');
+  // The storefront's Vite plugin injects a small hero preload script.
+  for (const match of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
+    const hash = createHash('sha256').update(match[1]).digest('base64');
+    scriptSrc.push(`'sha256-${hash}'`);
+  }
+}
+
 // Trust only the immediate ingress. Never trust an arbitrary forwarded chain.
 app.set('trust proxy', 1);
 
 app.use(helmet({ contentSecurityPolicy:{ directives:{
+  scriptSrc,
+  ...(webRoot ? { connectSrc: ["'self'"] } : {}),
   imgSrc:["'self'",'https:','data:','blob:',...(!env.isProduction ? ['http://localhost:*'] : [])],
   fontSrc:["'self'",'https://fonts.gstatic.com'],
   styleSrc:["'self'","'unsafe-inline'",'https://fonts.googleapis.com'],
@@ -55,6 +75,23 @@ if (env.NODE_ENV !== 'test') {
 }
 
 app.use('/api/v1', apiLimiter, apiRoutes);
+
+if (webRoot) {
+  app.use((req, res, next) => {
+    res.set('X-Robots-Tag', 'noindex, nofollow');
+    res.set('Permissions-Policy', 'payment=(), microphone=(), geolocation=()');
+    next();
+  });
+  const assets = express.static(webRoot, { redirect: false });
+  app.use((req, res, next) => {
+    if (/^\/api(?:\/|$)/i.test(req.path)) return next();
+    assets(req, res, next);
+  });
+  app.get(/^(?!\/api(?:\/|$))[^.]*$/i, (req, res, next) => {
+    if (!req.accepts('html')) return next();
+    res.sendFile('index.html', { root: webRoot });
+  });
+}
 
 if (env.localMarket) {
   const root=fileURLToPath(new URL('../../client/dist/',import.meta.url));
