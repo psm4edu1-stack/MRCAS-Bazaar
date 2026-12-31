@@ -1,11 +1,12 @@
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 
-export async function startServer() {
+export async function startServer({ hosted = false } = {}) {
   const { env } = await import('./config/env.js');
-  const { pool } = await import('./store/postgres.js');
+  let pool;
   let server;
   let closing;
+  let readyApp;
   function shutdown() {
     return closing ??= (async () => {
       // Bound long-lived streams and any checked-out database clients.
@@ -28,9 +29,38 @@ export async function startServer() {
       clearTimeout(deadline);
     })();
   }
+  async function listen(handler) {
+    const host = env.vpsPeer ? '127.0.0.1' : env.isProduction ? '0.0.0.0' : env.stagingAdmin || env.localMarket ? '127.0.0.1' : undefined;
+    server = createServer(handler);
+    server.listen(env.PORT, host);
+    await once(server, 'listening');
+    server.on('error', () => {
+      console.error('API listener failed.');
+      process.exitCode = 1;
+      void shutdown();
+    });
+  }
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
   try {
+    if (hosted) {
+      if (!env.isProduction || env.vpsPeer || !['client', 'admin'].includes(process.env.BAZAAR_SITE)) {
+        throw Error('Invalid hosted configuration.');
+      }
+      // hPanel expects listen() within three seconds. Keep all routes closed
+      // while Express loads and both database checks run.
+      await listen((req, res) => {
+        if (readyApp) return readyApp(req, res);
+        res.writeHead(503, {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-store',
+          'Retry-After': '2',
+        });
+        res.end(JSON.stringify({ success: false, service: 'mrcas-bazaar-api' }));
+      });
+    }
+    if (closing) return;
+    ({ pool } = await import('./store/postgres.js'));
     const { default: app } = await import('./app.js');
     if (env.isProduction) {
       const { productionReady } = await import('./routes/health.routes.js');
@@ -64,3 +94,5 @@ if (import.meta.main) {
     process.exitCode = 1;
   });
 }
+
+if (import.meta.main) runServer();
