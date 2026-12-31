@@ -100,7 +100,7 @@ try{
   await workers.query("INSERT INTO bazaar.wishes VALUES($1,'1')",[owner]);
   const {appointment}=await import('../src/routes/cloudCustomer.js');
   const serviceId=randomUUID(),booking=randomUUID();
-  await workers.query('INSERT INTO bazaar.styling VALUES($1,$2)',[serviceId,{id:serviceId,isActive:true,name:'Fixture',durationMinutes:30,startingPrice:100}]);
+  await workers.query('INSERT INTO bazaar.styling VALUES($1,$2)',[serviceId,{id:serviceId,isActive:true,name:'Fixture',durationMinutes:30,startingPrice:100,availability:{days:[0,1,2,3,4,5,6],opens:'09:00',closes:'18:00'}}]);
   const slot={serviceAddress,serviceId,phone:'9876543210',eventDate:'2099-05-01',timeSlot:'10:00'};
   await assert.rejects(appointment(booking,owner,{...slot,serviceAddress:undefined},true,workers),{status:400});
   const savedBooking=await appointment(booking,owner,slot,true,workers);
@@ -128,7 +128,7 @@ try{
   console.log('Confirmed interval, simultaneous slot requests and cancellation release passed');
   console.log('Role denials, shopper persistence, booking isolation and audit passed');
   const {recordWhatsAppOrder,persistCodOrder,quoteCodOrder,cancelOwnedCod,trackCodOrder,changeCod}=await import('../src/store/codOrders.js');
-  const policy={tariff:'india-flat-v1',feePaise:null,eligible:['600001'],excluded:[],areas:'',exclusions:''};
+  const policy={tariff:'india-flat-v1',rates:{tamilNadu:6000,restOfIndia:10000},feePaise:null,eligible:['600001'],excluded:[],areas:'',exclusions:''};
   await db.query('UPDATE bazaar.delivery_draft SET approved=$1,draft=$1,active=true',[policy]);
   const delivery={name:'Fixture',phone:'9876543210',house:'1',street:'Test',city:'Test',area:'Test',country:'India',state:'Tamil Nadu',pin:'600001'};
   const web={lines:[{id:line,qty:2}],delivery,requestId:randomUUID(),expectedPaise:7100};

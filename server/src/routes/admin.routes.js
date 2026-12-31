@@ -359,7 +359,12 @@ router.get('/orders', requireRole(...PERMISSIONS.VIEW_ORDERS), handler(async(req
   if(pool){
     const restricted=isPurchasesDisabled()||isSubmissionsDisabled();
     const orders=await adminOrders(pool,req.admin.role,null,restricted);
-    return res.json({success:true,orders,whatsappEnabled:!restricted&&Boolean(env.whatsappNumber),
+    let rates=null;
+    if(!restricted&&env.whatsappNumber&&PERMISSIONS.UPDATE_ORDER_FULFILMENT.includes(req.admin.role)){
+      const {rows}=await pool.query('SELECT approved FROM bazaar.delivery_draft WHERE singleton AND active AND approved=draft');
+      try{rates=approvedPolicy(rows[0]?.approved).rates}catch{ /* Keep recording closed. */ }
+    }
+    return res.json({success:true,orders,rates,whatsappEnabled:Boolean(rates),
       cancellationEnabled:!restricted&&process.env.ALLOW_COD_CANCELLATION==='true'});
   }
   const store = getDemoStore();
@@ -714,6 +719,7 @@ async function saveService(req, res, next) {
     const service = {
       ...(previous || { id:randomUUID(), slug:slugify(name) || randomUUID() }),
       name, description, startingPrice, isActive,
+      ...(req.body.availability!==undefined ? {availability:req.body.availability} : {}),
       ...(req.body.durationMinutes!==undefined ? {durationMinutes:req.body.durationMinutes} : {}),
       ...(req.body.demo !== undefined ? {demo:req.body.demo} : {}),
       pricePlaceholder:previous && req.body.startingPrice === undefined ? previous.pricePlaceholder :

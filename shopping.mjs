@@ -1,4 +1,4 @@
-import {INDIAN_STATES,shippingPaise} from './shipping.mjs';
+import {INDIAN_STATES,shippingPaise,previewRates} from './shipping.mjs';
 export const steps = [
   ['Choose your products','Browse available products and select your favourites.'],
   ['Add to Cart','Select quantities and review your items.'],
@@ -54,12 +54,13 @@ export function cartSelection(cart, excluded) {
   return {eligible,selected,subtotal:Number.isSafeInteger(subtotal)?subtotal/100:0,error};
 }
 
-export function orderSummary(items,money,address={}) {
+export function orderSummary(items,money,address={},rates=previewRates) {
   const selected=cartSelection(items,new Set());
   if (selected.error || selected.selected.length!==items.length) return {error:selected.error||'Check unavailable products.'};
   const subtotal=Math.round(selected.subtotal*100);
   const pendingFee=address.country!=='India'||!INDIAN_STATES.includes(address.state);
-  const fee=pendingFee?0:shippingPaise(subtotal,address);
+  if(!rates)return {subtotal:money(subtotal/100),feeLabel:'Awaiting approval',payable:'Awaiting approval',pendingFee:true,message:''};
+  const fee=pendingFee?0:shippingPaise(subtotal,address,rates);
   if (!Number.isSafeInteger(subtotal+fee)) return {error:'Review the total.'};
   const result={subtotal:money(subtotal/100),feeLabel:pendingFee?'Select a state':money(fee/100),
     payable:pendingFee?'Select a state':money((subtotal+fee)/100),pendingFee,message:''};
@@ -88,7 +89,7 @@ export function answer(input, products, previous={}) {
   const info=(text,path,label)=>({text,path,label});
   if (/custom|personali[sz]|bespoke/.test(q)) return info('Customized products are not currently offered. Browse the available collection.','/shop','Shop');
   if (/contact|phone|email|reach you/.test(q)) return info('Use the college contact page and ask for the Bazaar team. Do not share private information here.','/contact','College contacts');
-  if (/payment|cod\b|delivery|shipping|upi|cash/.test(q)) return info('Home delivery only, with cash due on delivery. Shipping is ₹60 per product order in Tamil Nadu and ₹100 elsewhere in India. No shipping for styling bookings. No payment is due in this preview.');
+  if (/payment|cod\b|delivery|shipping|upi|cash/.test(q)) return info('Home delivery only, with cash due on delivery. Delivery charges depend on the approved destination and are shown before confirmation. No shipping for styling bookings. No payment is due in this preview.');
   if (/service|appointment|book|mehendi|henna|nail|saree|hair/.test(q)) return info('Explore Mehendi, Nail Art, Hair-do or Saree Pre-pleating. Choose Explore to preview the three steps. No appointment is reserved.','/services','Explore services');
   if (/wishlist|save item/.test(q)) return info('Use the heart on a product to save or remove it.','/wishlist','Wishlist');
   if (/order|whatsapp|checkout|cart/.test(q)) return info('Choose products, select quantities and review your cart. Delivery details and cash collection apply when ordering opens. WhatsApp shows a draft only.','/cart','Review cart');

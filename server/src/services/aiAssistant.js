@@ -74,7 +74,7 @@ export function buildCatalogueContext({ products = [], services = [], whatsappNu
   return {
     store: 'MRCAS Bazaar (Manikam Ramaswami College of Arts & Science, Madurai)',
     paymentMethod: 'Cash on Delivery (COD) only. No UPI, no Razorpay, no online payments.',
-    fulfilment: 'Home delivery only within India. Shipping per product order is ₹60 within Tamil Nadu and ₹100 elsewhere in India. No shipping on styling bookings. PIN eligibility requires confirmation.',
+    fulfilment: 'Home delivery only within India. Check the current delivery quote before confirmation. No shipping on styling bookings. PIN eligibility requires confirmation.',
     customOrders: 'Customized products and custom order requests are NOT offered.',
     whatsappOrdering: whatsappNumber ? 'Available (opening WhatsApp sends a draft; it does not auto-confirm or deduct stock).' : 'College-approved WhatsApp number is not yet configured; shoppers can copy their cart draft.',
     orderTracking: 'Customers sign in with their mobile number (+91) to track orders inside /account or use /track-order.',
@@ -183,7 +183,7 @@ export function faqFallback(message, { products = [], services = [], whatsappNum
     };
   }
   if (/shipping|delivery (fee|cost|charge)/.test(q)) {
-    return {reply:'Shipping is ₹60 per order within Tamil Nadu and ₹100 elsewhere in India. PIN eligibility requires confirmation. Styling bookings have no shipping fee.', matchedProducts:[], links:[{label:'Review Cart',path:'/cart'}]};
+    return {reply:'Check the current delivery quote before confirmation. PIN eligibility requires confirmation. Styling bookings have no shipping fee.', matchedProducts:[], links:[{label:'Review Cart',path:'/cart'}]};
   }
   if (/whatsapp|வாட்ஸ்அப்/.test(q)) {
     const waNote = whatsappNumber

@@ -79,7 +79,7 @@ export async function testMigration(db){
       await db.query("INSERT INTO bazaar.shoppers VALUES('peer','peer@example.invalid','s','h')");
       const line=randomUUID();
       await db.query("INSERT INTO bazaar.cart_lines VALUES ('fixture',$1,'1',2,'{}'),('peer',$1,'1',2,'{}')",[line]);
-      const policy={tariff:'india-flat-v1',feePaise:null,eligible:['600001'],excluded:[],areas:'',exclusions:''};
+      const policy={tariff:'india-flat-v1',rates:{tamilNadu:6000,restOfIndia:10000},feePaise:null,eligible:['600001'],excluded:[],areas:'',exclusions:''};
       await db.query('UPDATE bazaar.delivery_draft SET approved=$1,draft=$1,active=true',[policy]);
       const order={requestId:randomUUID(),expectedPaise:7100,lines:[{id:line,qty:2}],
         delivery:{name:'Test',phone:'9000000000',house:'Sample',street:'Sample',area:'Sample',city:'Sample',country:'India',state:'Tamil Nadu',pin:'600001'}};

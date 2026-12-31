@@ -9,9 +9,13 @@ export const INDIAN_STATES = Object.freeze([
   'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal',
 ]);
 
-export function shippingPaise(subtotal, {state, country} = {}) {
+// Static demo and synthetic tests only. The order API requires explicit approved rates.
+export const previewRates=Object.freeze({tamilNadu:6000,restOfIndia:10000});
+export function shippingPaise(subtotal, {state, country} = {}, rates) {
   if (!Number.isSafeInteger(subtotal) || subtotal < 0) throw new RangeError('Invalid product subtotal.');
   if (subtotal === 0) return 0;
   if (country !== 'India' || !INDIAN_STATES.includes(state)) throw new RangeError('Select an Indian state or union territory.');
-  return state === 'Tamil Nadu' ? 6000 : 10000;
+  if(![rates?.tamilNadu,rates?.restOfIndia].every(v=>Number.isSafeInteger(v)&&v>0))
+    throw new RangeError('Shipping rates unavailable.');
+  return state === 'Tamil Nadu' ? rates.tamilNadu : rates.restOfIndia;
 }

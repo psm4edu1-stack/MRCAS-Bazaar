@@ -65,8 +65,9 @@ try{
    }
    if(superUser){
      await page.goto(url+'/settings');
-     const tariff=page.getByText(/₹60 in Tamil Nadu.*₹100 elsewhere/);
-     await tariff.waitFor();
+     const tariff=page.getByLabel('Tamil Nadu fee (INR)');
+     await tariff.fill('60');
+     await page.getByLabel('Rest of India fee (INR)').fill('100');
      await page.getByLabel('Eligible PIN codes').fill('600001');
      await page.getByLabel('Excluded PIN codes').fill('600001');
      await page.getByText('Save delivery draft').click();
@@ -78,6 +79,7 @@ try{
      await tariff.waitFor();
      await page.waitForFunction(()=>Array.from(document.querySelectorAll('textarea,input')).some(el=>el.value==='600001'));
      assert.equal(await page.getByLabel('Eligible PIN codes').inputValue(),'600001');
+     assert.equal(await tariff.inputValue(),'60');
    }
    const path=orders?'/orders':'/users';
    await page.goto(url+path);

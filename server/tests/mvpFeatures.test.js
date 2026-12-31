@@ -207,8 +207,8 @@ describe('WhatsApp COD order recording, tracking and cancellation (PostgreSQL)',
       INSERT INTO bazaar.inventory(product, stock, price_paise, name, active, sizes, colours)
       VALUES ('sku-wa', 3, 15000, 'Pearl Clip', true, '{}', ARRAY['Gold']);
       UPDATE bazaar.delivery_draft
-      SET draft='{"tariff":"india-flat-v1","feePaise":null,"eligible":["625005"],"excluded":[],"areas":"Madurai","exclusions":""}'::jsonb,
-          approved='{"tariff":"india-flat-v1","feePaise":null,"eligible":["625005"],"excluded":[],"areas":"Madurai","exclusions":""}'::jsonb,
+      SET draft='{"tariff":"india-flat-v1","rates":{"tamilNadu":6000,"restOfIndia":10000},"feePaise":null,"eligible":["625005"],"excluded":[],"areas":"Madurai","exclusions":""}'::jsonb,
+          approved='{"tariff":"india-flat-v1","rates":{"tamilNadu":6000,"restOfIndia":10000},"feePaise":null,"eligible":["625005"],"excluded":[],"areas":"Madurai","exclusions":""}'::jsonb,
           active=true;
     `);
   }, 120000);

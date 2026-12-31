@@ -140,7 +140,13 @@ export const bookingUpdateSchema = z.object({
   timeSlot: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
 });
 
+const clock=z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+export const availabilitySchema=z.object({
+  days:z.array(z.number().int().min(0).max(6)).min(1).max(7).refine(days=>new Set(days).size===days.length),
+  opens:clock,closes:clock,
+}).strict().refine(v=>v.opens!==v.closes,'Choose distinct opening and closing times.');
 export const serviceSchema = z.object({
+  availability:availabilitySchema.nullable().optional(),
   durationMinutes:z.number().int().min(1).max(1440).nullable().optional(),
   demo: z.boolean().optional(),
   name: z.string().trim().min(2).max(80),
@@ -237,6 +243,7 @@ const pins=z.array(z.string().regex(/^[1-9]\d{5}$/)).max(10000)
   .refine(list=>new Set(list).size===list.length,'Remove duplicate PIN codes.');
 export const deliveryDraftSchema=z.object({
   tariff:z.literal('india-flat-v1').optional(),
+  rates:z.object({tamilNadu:z.number().int().positive().safe(),restOfIndia:z.number().int().positive().safe()}).strict().optional(),
   feePaise:z.number().int().nonnegative().safe().nullable(),
   freeFromPaise:z.number().int().positive().safe().nullable().optional(),
   pinFees:z.array(z.object({

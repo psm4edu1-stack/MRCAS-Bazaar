@@ -36,6 +36,7 @@ export default function OrdersPage() {
   const [paymentError,setPaymentError]=useState('');
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [rates,setRates]=useState(null);
   const [whatsappEnabled,setWhatsappEnabled]=useState(false);
   const [cancellationEnabled,setCancellationEnabled]=useState(false);
   const [showWaModal, setShowWaModal] = useState(false);
@@ -106,7 +107,8 @@ export default function OrdersPage() {
     try {
       const res = await adminRequest('/admin/orders');
       setOrders(res.orders || []);
-      setWhatsappEnabled(res.whatsappEnabled===true);
+      setRates(res.rates||null);
+      setWhatsappEnabled(res.whatsappEnabled===true&&!!res.rates);
       setCancellationEnabled(res.cancellationEnabled===true);
     } catch (err) {
       setPaymentError('Orders unavailable.');
@@ -298,7 +300,7 @@ export default function OrdersPage() {
                 <option value="">State or union territory *</option>
                 {INDIAN_STATES.map(state=><option key={state}>{state}</option>)}
               </select>
-              {waDelivery.state && <p>Shipping per order {formatINR(shippingPaise(1,{country:'India',state:waDelivery.state})/100)}</p>}
+              {rates && waDelivery.state && <p>Shipping per order {formatINR(shippingPaise(1,{country:'India',state:waDelivery.state},rates)/100)}</p>}
               <input required pattern="[1-9][0-9]{5}" placeholder="PIN code *" value={waDelivery.pin} onChange={e => setWaDelivery({...waDelivery, pin: e.target.value})} className="border border-slate-200 rounded-lg px-3 py-2" />
               <input placeholder="Instructions (optional)" value={waDelivery.instructions} onChange={e => setWaDelivery({...waDelivery, instructions: e.target.value})} className="sm:col-span-2 border border-slate-200 rounded-lg px-3 py-2" />
             </div>

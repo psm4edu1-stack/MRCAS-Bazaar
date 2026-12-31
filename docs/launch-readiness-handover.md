@@ -72,7 +72,7 @@ test accounts only. Stop the three local processes with Ctrl+C.
    with purchases disabled and COD_CHECKOUT_ENABLED=false. The current production
    validator rejects these targets. Never remove the validator to run a test.
 4. Match all nine product IDs, ledger stock and prices. Verify approved PINs,
-   exclusions and ₹60/₹100 shipping with test addresses. Record initial stock,
+   exclusions and approved shipping with test addresses. Record initial stock,
    replay one order twice, verify one deduction, test tracking with correct and
    incorrect phone, cancellation and exact restoration. Use a separate order
    for fulfilment and collection. Confirm approved service rates, duration,
@@ -99,6 +99,17 @@ test accounts only. Stop the three local processes with Ctrl+C.
   Do not loosen the readiness probe or grant owner privileges. Customer
   PostgreSQL custom submissions remain unavailable. Existing requests can be
   reviewed. Admin role provisioning is external to the demo user editor.
+- Set delivery draft `tariff=india-flat-v1`, `feePaise=null`, no free threshold
+  or PIN fees. Supply positive integer paise in `rates.tamilNadu` and
+  `rates.restOfIndia` (₹60/₹100 are provisional test values only).
+  Use unique six-digit PIN strings in nonempty `eligible` and disjoint
+  `excluded`. Check area restrictions. Require separate approval of the
+  exact draft before activation.
+- For each active non-demo service set approved `startingPrice` in INR,
+  `durationMinutes` (1–1440), `availability.days` (unique 0 Sunday to 6 Saturday)
+  and distinct IST `availability.opens` and `availability.closes` (HH:mm).
+  Earlier closing times mean next day. Missing hours disable booking.
+  Register closures before testing.
 - Orders require the approved india-flat-v1 draft and eligible PIN list.
   Verify retries, stale quotes, cancellations, stock restoration and COD
   collection in authorised staging. Gross totals include shipping. Category

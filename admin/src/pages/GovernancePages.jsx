@@ -337,7 +337,8 @@ export function SettingsAdminPage() {
     let current=true;
     adminRequest('/admin/settings/delivery').then(({draft,active,approved})=>{
       if(current)setState({active:!!active,approved:!!approved});
-      if(current)setForm({eligible:draft?.eligible.join(', ')??'',excluded:draft?.excluded.join(', ')??'',
+      if(current)setForm({tamilNadu:draft?.rates?String(draft.rates.tamilNadu/100):'',
+        restOfIndia:draft?.rates?String(draft.rates.restOfIndia/100):'',eligible:draft?.eligible.join(', ')??'',excluded:draft?.excluded.join(', ')??'',
         areas:draft?.areas??'',exclusions:draft?.exclusions??''});
     }).catch(()=>{if(current)setMessage('Delivery settings unavailable. Orders remain closed.')});
     return ()=>{current=false};
@@ -351,11 +352,20 @@ export function SettingsAdminPage() {
       setMessage('Enter unique six-digit PIN codes. Remove duplicates and overlaps.');return;
     }
     if(!eligible.length){setMessage('Enter at least one eligible PIN for review.');return;}
+    const rates={};
+    for(const key of ['tamilNadu','restOfIndia']){
+      const amount=form[key];
+      const paise=Math.round(Number(amount)*100);
+      if(!/^\d+(?:\.\d{1,2})?$/.test(amount)||!Number.isSafeInteger(paise)||paise<=0){
+        setMessage('Enter both positive delivery fees in rupees with up to two decimals.');return;
+      }
+      rates[key]=paise;
+    }
     if(state.active&&!window.confirm('Saving a draft will disable delivery. Continue?'))return;
     setBusy(true);setMessage('');
     try{
       await adminRequest('/admin/settings/delivery',{method:'PUT',body:JSON.stringify({
-        tariff:'india-flat-v1',feePaise:null,eligible,excluded,areas:form.areas,exclusions:form.exclusions})});
+        tariff:'india-flat-v1',rates,feePaise:null,eligible,excluded,areas:form.areas,exclusions:form.exclusions})});
       setState({active:false,approved:false});setDirty(false);
       setMessage('Draft saved. Orders remain closed.');
     }catch{setMessage('Draft could not be saved. Check the settings and try again.')}
@@ -365,7 +375,7 @@ export function SettingsAdminPage() {
     <h1 className="text-2xl font-bold text-navy-950">Store settings</h1>
     <div className="rounded-2xl border bg-white p-5 space-y-3">
       <h2 className="font-semibold">Home delivery &middot; Cash on Delivery</h2>
-      <p>Shipping per order within India · ₹60 in Tamil Nadu · ₹100 elsewhere. Styling bookings are exempt.</p>
+      <p>Set domestic shipping fees per order. Rates require separate approval. Styling bookings are exempt.</p>
       <p>Delivery {state.active?'active':'inactive'} · {state.approved?'Approved configuration':'Awaiting approval'}</p>
       <button type="button" className="rounded-lg border px-3 py-2 disabled:opacity-50" disabled={busy||(!state.active&&(!state.approved||dirty))} onClick={toggle}>
         {state.active?'Deactivate delivery':'Activate approved delivery'}
@@ -373,6 +383,11 @@ export function SettingsAdminPage() {
       {form && <form onSubmit={save} onChange={()=>setDirty(true)}>
         <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
           <legend className="font-semibold mb-2">Delivery draft</legend>
+          {[['tamilNadu','Tamil Nadu fee (INR)'],['restOfIndia','Rest of India fee (INR)']].map(([key,label])=>
+            <label className="grid gap-1 text-sm" key={key}>{label}
+              <input type="number" min="0.01" step="0.01" required className="rounded-lg border p-2"
+                value={form[key]} onChange={e=>setForm({...form,[key]:e.target.value})}/>
+            </label>)}
           <p className="sm:col-span-2 text-sm">Separate eligible PINs with commas or spaces. Enter one area per line. Saving disables delivery until separate review of the state rates and coverage.</p>
           {[['areas','Delivery areas'],['eligible','Eligible PIN codes'],['excluded','Excluded PIN codes'],['exclusions','Other exclusions']].map(([key,label])=>
             <label key={key} className="grid gap-1 text-sm">{label}

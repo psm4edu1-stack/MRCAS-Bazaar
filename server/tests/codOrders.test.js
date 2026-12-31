@@ -61,7 +61,7 @@ it('keeps actual checkout closed independently of flags',async()=>{
 it('requires separate approval, activation and eligible PINs and quotes without mutations',async()=>{
   const {expectedPaise,...input}=draft;
   const quote=body=>api('a',writer).post('/orders/quote').send(body);
-  const rule={tariff:'india-flat-v1',feePaise:null,eligible:['600001'],excluded:[],areas:'Area',exclusions:''};
+  const rule={tariff:'india-flat-v1',rates:{tamilNadu:6000,restOfIndia:10000},feePaise:null,eligible:['600001'],excluded:[],areas:'Area',exclusions:''};
   await post(draft).expect(503);
   await query('UPDATE bazaar.delivery_draft SET draft=$1',[rule]);
   await quote(input).expect(503);

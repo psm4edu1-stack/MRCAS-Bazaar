@@ -6,7 +6,7 @@ import {z} from 'zod';
 import {pool,transaction} from '../store/postgres.js';
 import {cancelOwnedCod,codHistory,persistCodOrder,quoteCodOrder,deliveryAddress} from '../store/codOrders.js';
 import {catalogue} from '../store/catalogue.js';
-import {overlaps,allowedBookingChange} from '../store/slots.js';
+import {overlaps,allowedBookingChange,withinHours} from '../store/slots.js';
 import {serviceAddress} from '../store/serviceAddress.js';
 import {approvedPolicy} from '../store/delivery.js';
 import {isDeepStrictEqual} from 'node:util';
@@ -64,6 +64,7 @@ export async function appointment(id,owner,fields,create=false,db=pool,actor=own
     }else if(!allowedBookingChange(old.status,b.status)||['Completed','Cancelled'].includes(old.status))
       fail(409,'Invalid booking transition.');
     if(['Pending','Confirmed'].includes(b.status)){
+      if(!withinHours(service,b)||service.demo===true)fail(409,'Choose a time within the configured service hours.');
       // Use the booked duration. An interval ending exactly at midnight excludes the next day.
       const lastMinute=Date.parse(b.eventDate+'T'+b.timeSlot+':00Z')+60000*((b.durationMinutes||1)-1);
       if(!future(b)||!service?.isActive||!Number.isFinite(lastMinute)||
@@ -71,7 +72,8 @@ export async function appointment(id,owner,fields,create=false,db=pool,actor=own
           [b.eventDate,new Date(lastMinute).toISOString().slice(0,10)])).rows.length)
         fail(409,'Choose a future available date.');
       const rows=await c.query("SELECT data FROM bazaar.appointments WHERE service=$1 AND id<>$2 AND data->>'status' IN ('Confirmed','Pending')",[service.id,id]);
-      if(overlaps(b,rows.rows.map(r=>r.data)))fail(409,'Choose another appointment.');
+      // Pending requests with a known duration also hold the interval until cancelled.
+      if(overlaps(b,rows.rows.map(r=>r.data),true))fail(409,'Choose another appointment.');
     }
     if(create)await c.query('INSERT INTO bazaar.appointments VALUES($1,$2,$3,$4)',[id,owner,service.id,b]);
     else await c.query('UPDATE bazaar.appointments SET data=$1 WHERE id=$2',[b,id]);
@@ -90,9 +92,9 @@ export function cloudCustomer(schemas,cod=null){
     res.set('Cache-Control','private, no-store');
     if(!enabled())return res.json({available:false});
     const {rows}=await cod.db.query('SELECT approved FROM bazaar.delivery_draft WHERE singleton AND active AND approved=draft');
-    try { approvedPolicy(rows[0]?.approved); }
+    try { return res.json({available:true,rates:approvedPolicy(rows[0]?.approved).rates}); }
     catch { return res.json({available:false}); }
-    res.json({available:true});
+
   }));
   r.route('/delivery-address').all((req,res,next)=>{
     res.set('Cache-Control','private, no-store');
