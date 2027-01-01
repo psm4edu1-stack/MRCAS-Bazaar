@@ -171,6 +171,27 @@ describe('recovery gate: real archive error fixtures', () => {
     assert.equal(isApprovedPlatformError({category:'acl_permission',scope:'-',kind:'FUNCTION',reason:'insufficient privilege'}),false);
   });
 
+  // --- Event trigger scope "-" hardening: never blanket-allow ---
+  // Only 'insufficient privilege' on cluster-level EVENT TRIGGER is approved.
+  // Any other reason or category on scope '-' EVENT TRIGGER indicates an application problem.
+
+  it('rejects scope dash EVENT TRIGGER with application category', () => {
+    assert.equal(isApprovedPlatformError({category:'application',scope:'-',kind:'EVENT TRIGGER',reason:'insufficient privilege'}),false);
+    assert.equal(isApprovedPlatformError({category:'application',scope:'-',kind:'EVENT TRIGGER',reason:'constraint violation'}),false);
+    assert.equal(isApprovedPlatformError({category:'application',scope:'-',kind:'EVENT TRIGGER',reason:'missing dependency'}),false);
+  });
+
+  it('rejects scope dash EVENT TRIGGER with non-insufficient-privilege reasons', () => {
+    for(const reason of ['constraint violation','duplicate key','missing dependency','unresolved statement','data load']){
+      assert.equal(isApprovedPlatformError({category:'acl_permission',scope:'-',kind:'EVENT TRIGGER',reason}),false,`rejected reason: ${reason}`);
+    }
+  });
+
+  it('approves scope dash EVENT TRIGGER only with insufficient privilege reason', () => {
+    assert.equal(isApprovedPlatformError({category:'acl_permission',scope:'-',kind:'EVENT TRIGGER',reason:'insufficient privilege'}),true);
+    assert.equal(isApprovedPlatformError({category:'acl_permission',scope:'-',kind:'EVENT TRIGGER',reason:'missing grant target'}),false);
+  });
+
   it('rejects unknown category even with Supabase scope', () => {
     assert.equal(isApprovedPlatformError({category:'unknown',scope:'vault',kind:'EXTENSION',reason:'vault'}),false);
   });

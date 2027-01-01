@@ -87,6 +87,10 @@ const SUPABASE_SCHEMAS=new Set(['extensions','vault','realtime','graphql','graph
 // Extensions managed by Supabase platform (not available in isolated local PostgreSQL):
 const SUPABASE_EXTENSIONS=new Set(['pg_stat_statements','supabase_vault','pg_net','pg_cron','pg_graphql','pgsodium','vector','http','wrappers']);
 // Cluster-level Supabase platform object kinds not scoped to any application schema.
+// Only 'insufficient privilege' errors are approved: these indicate the local recovery
+// role lacks privileges to recreate Supabase platform infrastructure, not an application
+// definition error. Any other reason (constraint violation, duplicate key, missing
+// dependency, etc.) on a cluster-level object indicates an application problem.
 const SUPABASE_CLUSTER_KINDS=new Set(['EVENT TRIGGER']);
 export function isApprovedPlatformError(e){
   const {category,scope,kind,reason}=e;
@@ -98,11 +102,13 @@ export function isApprovedPlatformError(e){
   if(category==='managed_extension')return reason==='vault';
   // acl_permission: only DEFAULT ACLs (future-object defaults, don't affect restored data),
   // ACLs on Supabase-internal schemas, or cluster-level Supabase platform objects
-  // (scope "-" means not scoped to any application schema).
+  // (scope "-" means not scoped to any application schema). Cluster-level objects require
+  // reason 'insufficient privilege' — any other error signature indicates an application
+  // problem, not a Supabase platform artifact.
   if(category==='acl_permission'){
     if(kind==='DEFAULT ACL')return true;
     if(SUPABASE_SCHEMAS.has(scope))return true;
-    if(scope==='-' && SUPABASE_CLUSTER_KINDS.has(kind))return true;
+    if(scope==='-' && SUPABASE_CLUSTER_KINDS.has(kind) && reason==='insufficient privilege')return true;
     return false;
   }
   return false;
