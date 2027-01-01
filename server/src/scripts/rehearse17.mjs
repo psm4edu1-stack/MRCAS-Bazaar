@@ -9,7 +9,7 @@ import pg from 'pg';
 import sharp from 'sharp';
 import {recover as readStorage,gpgSession} from './staging-storage.mjs';
 import {recover as readDatabase} from './staging-restore.mjs';
-import {catalog,diagnostics,publicInventory,copySets,compareCopies,definitions} from './restoreDiagnostics.mjs';
+import {catalog,diagnostics,publicInventory,copySets,compareCopies,definitions,isApprovedPlatformError,isApprovedUnsupportedExtension} from './restoreDiagnostics.mjs';
 
 const folder='C:/Users/RAJA/Desktop/MRCAS-Supabase-Backup-20261230-080638';
 const tools='C:/Program Files/PostgreSQL/18/bin/';
@@ -306,13 +306,10 @@ export async function native(dump,synthetic,objects=[],shopCheck) {
         console.log('Native baseline counts matched');
       }
       stage='unresolved restore errors or unsupported dependencies';
-      // Supabase-managed platform errors (vault, pg_stat_statements, ACLs to platform roles,
-      // DEFAULT ACLs to platform roles/schemas) are expected in an isolated local restore and
-      // are not application failures.
-      const platformCategories=new Set(['local_configuration','managed_extension','acl_permission']);
-      const appErrors=full.errors.filter(e=>!platformCategories.has(e.category));
-      const supabaseExtensions=new Set(['pg_stat_statements','supabase_vault','pg_net','pg_cron','pg_graphql','pgsodium','vector','http','wrappers']);
-      const unsupportedManaged=unsupported.filter(name=>supabaseExtensions.has(name));
+      // Approved Supabase-managed platform error exceptions only. Application-level ACL, RLS,
+      // ownership, extension dependency, missing object, and permission failures always block.
+      const appErrors=full.errors.filter(e=>!isApprovedPlatformError(e));
+      const unsupportedManaged=unsupported.filter(name=>isApprovedUnsupportedExtension(name));
       assert(appErrors.length===0 && app.verified && unsupported.length===unsupportedManaged.length &&
         baseline.complete && (synthetic||baseline.matchesPriorCount));
       assert(stats.constraints>=inventory.CONSTRAINT+inventory['FK CONSTRAINT'] &&

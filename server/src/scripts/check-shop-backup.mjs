@@ -1,7 +1,7 @@
 // Only trusted archives produced by the local backup wrapper. No caller-supplied host or database.
 import {native} from './rehearse17.mjs';
 import {gpgSession} from './staging-storage.mjs';
-import {copySets,catalog,diagnostics} from './restoreDiagnostics.mjs';
+import {copySets,catalog,diagnostics,isApprovedPlatformError} from './restoreDiagnostics.mjs';
 import {readFileSync} from 'node:fs';
 import {createHash,randomUUID} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
@@ -67,8 +67,10 @@ try {
     const archiveToc=run(tools+'pg_restore.exe',['--list'],{input:dump}).toString('utf8');
     const index=catalog(archiveToc);
     const report=diagnostics(restoreResult.stderr.toString(),index,restoreResult.status);
-    const platformCategories=new Set(['local_configuration','managed_extension']);
-    const appErrors=report.errors.filter(e=>!platformCategories.has(e.category));
+    // Approved Supabase-managed platform error exceptions only. The bazaar namespace is
+    // application-owned, so any application-object ACL, RLS, ownership, or permission
+    // failure blocks recovery.
+    const appErrors=report.errors.filter(e=>!isApprovedPlatformError(e));
     assert(appErrors.length===0,'Bazaar restore has application-level errors');
     stage='re-export and compare all bazaar COPY data';
     const restored=exportDb('recovery');

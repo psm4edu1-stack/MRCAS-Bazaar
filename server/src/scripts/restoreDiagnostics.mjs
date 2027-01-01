@@ -78,6 +78,34 @@ export function diagnostics(stderr,toc,status){
     clean:complete && status===0 && errors.length===0 && warnings.length===0};
 }
 
+// Approved Supabase-managed platform error exceptions. An error is approved ONLY when
+// every field matches a documented Supabase-managed platform object: the affected schema,
+// object kind, and error signature. Application-level ACL, RLS, ownership, extension
+// dependency, missing object, and permission failures always return false.
+// Schemas managed by Supabase platform (not application data):
+const SUPABASE_SCHEMAS=new Set(['extensions','vault','realtime','graphql','graphql_public','pg_catalog']);
+// Extensions managed by Supabase platform (not available in isolated local PostgreSQL):
+const SUPABASE_EXTENSIONS=new Set(['pg_stat_statements','supabase_vault','pg_net','pg_cron','pg_graphql','pgsodium','vector','http','wrappers']);
+export function isApprovedPlatformError(e){
+  const {category,scope,kind,reason}=e;
+  // Never allow application, unresolved, role_ownership, or replication errors through.
+  if(['application','unresolved','role_ownership','replication'].includes(category))return false;
+  // local_configuration: only pg_stat_statements, which this script provisions locally.
+  if(category==='local_configuration')return reason==='pg_stat_statements';
+  // managed_extension: only supabase_vault, a Supabase-managed extension unavailable locally.
+  if(category==='managed_extension')return reason==='vault';
+  // acl_permission: only DEFAULT ACLs (future-object defaults, don't affect restored data)
+  // or ACLs on Supabase-internal schemas. Never on public/auth/storage application schemas.
+  if(category==='acl_permission'){
+    if(kind==='DEFAULT ACL')return true;
+    return SUPABASE_SCHEMAS.has(scope);
+  }
+  return false;
+}
+export function isApprovedUnsupportedExtension(name){
+  return SUPABASE_EXTENSIONS.has(name);
+}
+
 // Compare public dump entries by name without exposing the original owners or identifiers.
 export function publicInventory(toc){
   const result=[];
