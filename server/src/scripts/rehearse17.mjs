@@ -21,15 +21,23 @@ const dbHash='2b80606f6b8d5dea3c6bf1069a017b31d53232a7623b024a568a8da129e73a61';
 const storageHash='9a35106e72a76190849e4534f0b9a6ca9cf78a27033619816507cc65b71e213b';
 let stage='input';
 function decrypt(name,expected,key) {
-  assert(key.length>=24 && !/[\r\n\0]/.test(key));
-  const path=join(folder,name), encrypted=readFileSync(path);
-  assert.equal(hash(encrypted),expected);
-  assert.equal(readFileSync(path+'.sha256','utf8').trim().toLowerCase(),expected+'  '+name);
+  stage='archive key format check';
+  assert(key.length>=24 && !/[\r\n\0]/.test(key),'Archive passphrase must be at least 24 characters with no control characters');
+  const path=join(folder,name);
+  stage='encrypted archive file access';
+  const encrypted=readFileSync(path);
+  stage='encrypted archive SHA-256 verification';
+  assert.equal(hash(encrypted),expected,'Encrypted archive SHA-256 checksum mismatch');
+  stage='SHA-256 sidecar file verification';
+  assert.equal(readFileSync(path+'.sha256','utf8').trim().toLowerCase(),expected+'  '+name,'SHA-256 sidecar file mismatch');
   if(name===database) {
+    stage='database manifest verification';
     const manifest=JSON.parse(readFileSync(path+'.manifest.json','utf8'));
     assert(manifest.archive===name && manifest.project==='mrcas-bazaar-staging' &&
-      manifest.bytes===encrypted.length && manifest.sha256.toLowerCase()===expected);
+      manifest.bytes===encrypted.length && manifest.sha256.toLowerCase()===expected,
+      'Database manifest mismatch: archive name, project, byte count, or SHA-256 does not match verified backup');
   }
+  stage='GPG decryption';
   return gpgSession(key,crypt=>crypt(encrypted,true));
 }
 
@@ -348,6 +356,6 @@ async function main(){
   console.log('Local native restore completed. Provider ownership, role memberships and replication remain unverified.');
 }
 if(import.meta.main)main().catch(error=>{
-  if(process.argv[2]==='--synthetic')console.error(error.message);
+  console.error(error.message);
   console.error('Stopped during '+stage+'. Keep approval gate closed.');process.exitCode=1;
 });

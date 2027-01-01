@@ -127,7 +127,9 @@ export function gpgSession(key,action) {
       '--pinentry-mode','loopback','--passphrase-fd','0','--output','-',...mode],{
       input:Buffer.concat([Buffer.from(key+'\n'),data]),env,windowsHide:true,timeout:180000,maxBuffer:256*1024*1024,
     });
-    check(r.status===0 && !r.error);
+    if(r.error)throw Error('GPG executable execution failed: '+(r.error.code??'unknown'));
+    if(r.status!==0)throw Error('GPG '+ (decrypt?'decryption':'encryption') +' failed (exit '+r.status+'). Stderr: '+
+      r.stderr?.toString('utf8').replace(/\r?\n/g,' ').slice(0,200));
     return r.stdout;
   }
   try { return action(crypt); }
