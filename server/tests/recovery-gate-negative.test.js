@@ -107,3 +107,72 @@ describe('recovery gate: isApprovedUnsupportedExtension', () => {
     assert.equal(isApprovedUnsupportedExtension(''),false);
   });
 });
+
+describe('recovery gate: real archive error fixtures', () => {
+  // Sanitized fixtures from recovery-diagnostics-1798798760002.json (real archive recovery).
+  // These are Supabase-managed platform errors, not application failures.
+  const realPlatformErrors=[
+    {category:'managed_extension',scope:'-',kind:'EXTENSION',reason:'vault'},
+    {category:'managed_extension',scope:'-',kind:'COMMENT',reason:'vault'},
+    {category:'acl_permission',scope:'realtime',kind:'FUNCTION',reason:'insufficient privilege'},
+    {category:'managed_extension',scope:'vault',kind:'TABLE DATA',reason:'vault'},
+    {category:'acl_permission',scope:'extensions',kind:'ACL',reason:'grant or default privilege'},
+    {category:'acl_permission',scope:'pg_catalog',kind:'ACL',reason:'grant or default privilege'},
+    {category:'acl_permission',scope:'realtime',kind:'ACL',reason:'missing grant target'},
+    {category:'managed_extension',scope:'vault',kind:'ACL',reason:'vault'},
+    {category:'acl_permission',scope:'auth',kind:'DEFAULT ACL',reason:'grant or default privilege'},
+    {category:'acl_permission',scope:'extensions',kind:'DEFAULT ACL',reason:'grant or default privilege'},
+    {category:'acl_permission',scope:'graphql',kind:'DEFAULT ACL',reason:'grant or default privilege'},
+    {category:'acl_permission',scope:'graphql_public',kind:'DEFAULT ACL',reason:'grant or default privilege'},
+    {category:'acl_permission',scope:'public',kind:'DEFAULT ACL',reason:'grant or default privilege'},
+    {category:'acl_permission',scope:'realtime',kind:'DEFAULT ACL',reason:'grant or default privilege'},
+    {category:'acl_permission',scope:'storage',kind:'DEFAULT ACL',reason:'grant or default privilege'},
+    {category:'acl_permission',scope:'-',kind:'EVENT TRIGGER',reason:'insufficient privilege'},
+  ];
+
+  it('approves every real archive platform error from latest diagnostic receipt', () => {
+    for(const e of realPlatformErrors){
+      assert.equal(isApprovedPlatformError(e),true,
+        `Should approve real platform error: ${JSON.stringify(e)}`);
+    }
+  });
+
+  it('approves supabase_vault as unsupported managed extension', () => {
+    assert.equal(isApprovedUnsupportedExtension('supabase_vault'),true);
+  });
+
+  // --- Genuine application errors that must still block ---
+
+  it('rejects application-level EVENT TRIGGER on public schema', () => {
+    assert.equal(isApprovedPlatformError({category:'application',scope:'public',kind:'EVENT TRIGGER',reason:'constraint violation'}),false);
+    assert.equal(isApprovedPlatformError({category:'acl_permission',scope:'public',kind:'EVENT TRIGGER',reason:'grant or default privilege'}),false);
+  });
+
+  it('rejects acl_permission on public schema non-DEFAULT ACL object kinds', () => {
+    for(const kind of ['TABLE','CONSTRAINT','INDEX','TRIGGER','SEQUENCE','FUNCTION','VIEW','MATERIALIZED VIEW']){
+      assert.equal(isApprovedPlatformError({category:'acl_permission',scope:'public',kind,reason:'grant or default privilege'}),false,`rejected ${kind}`);
+    }
+  });
+
+  it('rejects acl_permission on auth schema non-DEFAULT ACL object kinds', () => {
+    for(const kind of ['TABLE','TABLE DATA','FUNCTION','SEQUENCE']){
+      assert.equal(isApprovedPlatformError({category:'acl_permission',scope:'auth',kind,reason:'grant or default privilege'}),false,`rejected auth ${kind}`);
+    }
+  });
+
+  it('rejects acl_permission on storage schema non-DEFAULT ACL object kinds', () => {
+    for(const kind of ['TABLE','TABLE DATA','BUCKET']){
+      assert.equal(isApprovedPlatformError({category:'acl_permission',scope:'storage',kind,reason:'grant or default privilege'}),false,`rejected storage ${kind}`);
+    }
+  });
+
+  it('rejects cluster-level unknown kind on scope dash', () => {
+    assert.equal(isApprovedPlatformError({category:'acl_permission',scope:'-',kind:'TABLE',reason:'insufficient privilege'}),false);
+    assert.equal(isApprovedPlatformError({category:'acl_permission',scope:'-',kind:'FUNCTION',reason:'insufficient privilege'}),false);
+  });
+
+  it('rejects unknown category even with Supabase scope', () => {
+    assert.equal(isApprovedPlatformError({category:'unknown',scope:'vault',kind:'EXTENSION',reason:'vault'}),false);
+  });
+});
+

@@ -318,8 +318,23 @@ export async function native(dump,synthetic,objects=[],shopCheck) {
       // ownership, extension dependency, missing object, and permission failures always block.
       const appErrors=full.errors.filter(e=>!isApprovedPlatformError(e));
       const unsupportedManaged=unsupported.filter(name=>isApprovedUnsupportedExtension(name));
-      assert(appErrors.length===0 && app.verified && unsupported.length===unsupportedManaged.length &&
-        baseline.complete && (synthetic||baseline.matchesPriorCount));
+      const appErrorsList=appErrors.map(e=>`T#${e.toc??'?'}:${e.category}:${e.scope}:${e.kind}:${e.reason}`).join('; ');
+      const unsupportedUnmanaged=unsupported.filter(name=>!isApprovedUnsupportedExtension(name)).join(', ');
+      const conditions={
+        noAppErrors: appErrors.length===0,
+        appVerified: app.verified,
+        noUnmanagedExtensions: unsupported.length===unsupportedManaged.length,
+        baselineComplete: baseline.complete,
+        baselineMatches: synthetic||baseline.matchesPriorCount,
+        constraintCoverage: stats.constraints>=inventory.CONSTRAINT+inventory['FK CONSTRAINT'],
+        policyCoverage: stats.policies>=inventory.POLICY,
+        rlsCoverage: stats.rls_tables>=inventory['ROW SECURITY'],
+      };
+      const failed=Object.entries(conditions).filter(([k,v])=>!v).map(([k])=>k);
+      assert(failed.length===0,
+        `Recovery gate blocked: ${failed.join(', ')}. `+
+        `App errors: ${appErrorsList||'none'}. `+
+        `Unmanaged extensions: ${unsupportedUnmanaged||'none'}`);
       assert(stats.constraints>=inventory.CONSTRAINT+inventory['FK CONSTRAINT'] &&
         stats.policies>=inventory.POLICY && stats.rls_tables>=inventory['ROW SECURITY']);
       if(synthetic) {

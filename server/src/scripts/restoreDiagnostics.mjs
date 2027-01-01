@@ -86,6 +86,8 @@ export function diagnostics(stderr,toc,status){
 const SUPABASE_SCHEMAS=new Set(['extensions','vault','realtime','graphql','graphql_public','pg_catalog']);
 // Extensions managed by Supabase platform (not available in isolated local PostgreSQL):
 const SUPABASE_EXTENSIONS=new Set(['pg_stat_statements','supabase_vault','pg_net','pg_cron','pg_graphql','pgsodium','vector','http','wrappers']);
+// Cluster-level Supabase platform object kinds not scoped to any application schema.
+const SUPABASE_CLUSTER_KINDS=new Set(['EVENT TRIGGER']);
 export function isApprovedPlatformError(e){
   const {category,scope,kind,reason}=e;
   // Never allow application, unresolved, role_ownership, or replication errors through.
@@ -94,11 +96,14 @@ export function isApprovedPlatformError(e){
   if(category==='local_configuration')return reason==='pg_stat_statements';
   // managed_extension: only supabase_vault, a Supabase-managed extension unavailable locally.
   if(category==='managed_extension')return reason==='vault';
-  // acl_permission: only DEFAULT ACLs (future-object defaults, don't affect restored data)
-  // or ACLs on Supabase-internal schemas. Never on public/auth/storage application schemas.
+  // acl_permission: only DEFAULT ACLs (future-object defaults, don't affect restored data),
+  // ACLs on Supabase-internal schemas, or cluster-level Supabase platform objects
+  // (scope "-" means not scoped to any application schema).
   if(category==='acl_permission'){
     if(kind==='DEFAULT ACL')return true;
-    return SUPABASE_SCHEMAS.has(scope);
+    if(SUPABASE_SCHEMAS.has(scope))return true;
+    if(scope==='-' && SUPABASE_CLUSTER_KINDS.has(kind))return true;
+    return false;
   }
   return false;
 }
