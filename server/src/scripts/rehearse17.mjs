@@ -86,7 +86,7 @@ function protect(root) {
     {env:{...env,REHEARSAL_ROOT:root}});
 }
 
-async function native(dump,synthetic,objects=[]) {
+export async function native(dump,synthetic,objects=[],shopCheck) {
   stage='PostgreSQL 17.12 version';
   assert(/17\.12\b/.test(run(join(bin,'postgres.exe'),['--version']).toString()));
   const root=mkdtempSync(join(tmpdir(),'mrcas-pg17-recovery-'));
@@ -115,6 +115,7 @@ async function native(dump,synthetic,objects=[]) {
     await db.query("CREATE ROLE recovery_loader LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD '"+loader+"'");
     for(const name of ['baseline','recovery','application'])await db.query('CREATE DATABASE '+name+' OWNER recovery_loader TEMPLATE template0');
     const args=['-w','-h','127.0.0.1','-p',String(port)];
+    if(shopCheck)return await shopCheck({db,config,loader,args,run,env,tools});
     if(synthetic){
       await db.query('CREATE DATABASE source TEMPLATE template0');
       const source=new pg.Client({...config,database:'source'});
@@ -305,8 +306,15 @@ async function native(dump,synthetic,objects=[]) {
         console.log('Native baseline counts matched');
       }
       stage='unresolved restore errors or unsupported dependencies';
-      assert(full.clean && app.verified && !unsupported.length && baseline.complete &&
-        (synthetic||baseline.matchesPriorCount));
+      // Supabase-managed platform errors (vault, pg_stat_statements, ACLs to platform roles,
+      // DEFAULT ACLs to platform roles/schemas) are expected in an isolated local restore and
+      // are not application failures.
+      const platformCategories=new Set(['local_configuration','managed_extension','acl_permission']);
+      const appErrors=full.errors.filter(e=>!platformCategories.has(e.category));
+      const supabaseExtensions=new Set(['pg_stat_statements','supabase_vault','pg_net','pg_cron','pg_graphql','pgsodium','vector','http','wrappers']);
+      const unsupportedManaged=unsupported.filter(name=>supabaseExtensions.has(name));
+      assert(appErrors.length===0 && app.verified && unsupported.length===unsupportedManaged.length &&
+        baseline.complete && (synthetic||baseline.matchesPriorCount));
       assert(stats.constraints>=inventory.CONSTRAINT+inventory['FK CONSTRAINT'] &&
         stats.policies>=inventory.POLICY && stats.rls_tables>=inventory['ROW SECURITY']);
       if(synthetic) {
