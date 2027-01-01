@@ -1,3 +1,4 @@
+import {googleReadiness} from '../src/store/googleReadiness.js';
 import {env} from '../src/config/env.js';
 import {vi,it,expect} from 'vitest';
 import {readFileSync} from 'node:fs';
@@ -21,14 +22,26 @@ const sql=name=>readFileSync(new URL('../sql/'+name+'.sql',import.meta.url),'utf
 it('uses Google subject, preserves shopper data, rotates sessions and consumes recovery once',async()=>{
   const db=fixture.db=new PGlite();
   try{
-    await db.exec(sql('base')+sql('reset')+'CREATE ROLE bazaar_runtime;');
+    await db.exec(sql('base')+sql('reset')+'CREATE ROLE bazaar_runtime; CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;');
+    const grants=readFileSync(new URL('../../deployment/phase6/preview-grants.sql',import.meta.url),'utf8');
+    await db.exec(grants.split('GRANT USAGE ON SCHEMA public')[0]);
+    await db.exec(sql('cod_orders'));
+    const preflight=async()=>{
+      const checks=await db.exec(sql('customer-google-check'));
+      expect(Object.values(checks.find(r=>r.rows.length).rows[0]).every(v=>v===true)).toBe(true);
+    };
+    await preflight();
     await db.exec(sql('customer-google').replace('COMMIT;','ROLLBACK;'));
     expect((await db.query("SELECT to_regclass('bazaar.google_identities') AS t")).rows[0].t).toBeNull();
+    await preflight();
     await db.exec(sql('customer-google'));
     await db.exec('GRANT USAGE ON SCHEMA bazaar TO bazaar_runtime; SET ROLE bazaar_runtime;');
-    await db.query('SELECT * FROM bazaar.google_identities');
+    expect((await db.query(googleReadiness)).rows[0].ready).toBe(true);
     await expect(db.query('UPDATE bazaar.google_identities SET subject=subject')).rejects.toMatchObject({code:'42501'});
-    await db.exec('RESET ROLE;');
+    await expect(db.query('UPDATE bazaar.shoppers SET salt=salt')).rejects.toMatchObject({code:'42501'});
+    await expect(db.query('SELECT * FROM bazaar.password_resets')).rejects.toMatchObject({code:'42501'});
+    vi.resetModules();
+    const worker=express().use(express.json()).use((await import('../src/routes/customer.routes.js')).default);
     vi.stubEnv('CUSTOMER_GOOGLE_ENABLED','true').stubEnv('GOOGLE_CLIENT_ID','fixture').stubEnv('GOOGLE_CLIENT_SECRET','test');
     let sub='one';
     const provider=vi.fn(async url=>Response.json(url.endsWith('/token')?
@@ -38,7 +51,8 @@ it('uses Google subject, preserves shopper data, rotates sessions and consumes r
       const start=await post('google/start',{mode,password},session).expect(200);
       const params=new URL(start.body.url).searchParams;
       expect(params.get('code_challenge_method')).toBe('S256');
-      const callback=()=>request(app).get('/google/callback').query({state:invalid?'wrong':params.get('state'),code:'code'})
+      expect(start.headers['set-cookie'][0]).toMatch(/HttpOnly; Secure; SameSite=Lax/);
+      const callback=()=>request(worker).get('/google/callback').query({state:invalid?'wrong':params.get('state'),code:'code'})
         .set('Cookie',[session,cookie(start)].filter(Boolean).join('; ')).expect(303);
       const result=await callback();
       expect((await callback()).headers.location).toContain('failed');
@@ -60,12 +74,16 @@ it('uses Google subject, preserves shopper data, rotates sessions and consumes r
     const original=cookie(registered),id=registered.body.user.id;
     await db.query("INSERT INTO bazaar.wishes VALUES($1,'saved')",[id]);
     await db.query("INSERT INTO bazaar.cart_lines VALUES($1,'line','item',1,'{}')",[id]);
-    await db.exec(sql('cod_orders'));
+    await db.exec('RESET ROLE;');
+    await db.exec(sql('reviews-rollback').split('CREATE VIEW bazaar.eligible_reviews')[0]+'COMMIT;');
+    await db.query("INSERT INTO bazaar.inventory(product,stock,price_paise,name) VALUES('saved',1,100,'Saved')");
+    await db.query("INSERT INTO bazaar.product_reviews(shopper,product,rating,body) VALUES($1,'saved',5,'Original')",[id]);
     await db.query("INSERT INTO bazaar.cod_orders(id,shopper,request_id,request_hash,delivery,items,shipping_paise,total_paise) VALUES(gen_random_uuid(),$1,gen_random_uuid(),'test','{}','[{}]',0,100)",[id]);
     await db.query("INSERT INTO bazaar.styling VALUES('s',$1)",[{id:'s',isActive:true}]);
     await db.query("INSERT INTO bazaar.appointments VALUES('a',$1,'s',$2)",[id,{
       id:'a',serviceId:'s',status:'Completed',eventDate:'2026-01-01',timeSlot:'15:00',whatsappNumber:phone
     }]);
+    await db.exec('SET ROLE bazaar_runtime;');
     await post('google/start',{mode:'link',password:'wrong'},original).expect(400);
     expect((await oauth('link',original,password)).headers.location).toContain('failed');
     sub='two';
@@ -88,6 +106,15 @@ it('uses Google subject, preserves shopper data, rotates sessions and consumes r
     await post('login',{phone,password}).expect(401);
     await post('login',{phone,password:next}).expect(200);
     for(const path of ['otp/request','otp/verify','otp/complete','recovery/otp'])await post(path).expect(503);
+    const expiring=await post('google/start',{mode:'login'}).expect(200);
+    await db.exec("RESET ROLE; UPDATE bazaar.google_proofs SET expires=now()-interval '1 minute'; SET ROLE bazaar_runtime;");
+    const calls=provider.mock.calls.length;
+    await request(worker).get('/google/callback').set('Cookie',cookie(expiring))
+      .query({state:new URL(expiring.body.url).searchParams.get('state'),code:'expired'}).expect(303);
+    expect(provider.mock.calls.length).toBe(calls);
+    await db.exec('RESET ROLE;');
+    expect((await db.query('SELECT shopper,body FROM bazaar.product_reviews')).rows).toEqual([{shopper:id,body:'Original'}]);
+    expect((await db.query('SELECT COUNT(*)::int AS n FROM bazaar.google_proofs WHERE expires>now()')).rows[0].n).toBe(0);
   }finally{vi.unstubAllGlobals();vi.unstubAllEnvs();await db.close()}
 },60000);
 

@@ -2,6 +2,8 @@
 
 Status is NO-GO until the checks below pass and the release owner approves activation. No hosted SQL, billing, provider change, merge or deployment is part of the branch.
 
+See the [Hostinger release procedure](customer-google-release.md) for the current SQL, activation and rollback sequence.
+
 ## Architecture and release gates
 
 Hostinger starts the shop and admin as separate same-origin Express applications. Confirm the actual dashboard branch and startup command before any release. The older Render blueprint targets integration/phase6-combined and disables automatic deployment. Do not sync it as part of this change.
@@ -24,9 +26,9 @@ Google uses the [server authorization code flow](https://developers.google.com/i
 
 ## Migration and rollback
 
-- Verify recovery clearance, restorable backup, schema ownership, runtimeProbe, bazaar_runtime membership and existing base and reset schemas including reset_backend. With separate explicit SQL approval run server/sql/customer-google.sql as schema owner in the correct database. It adds only a private subject-to-shopper mapping with unique keys and read/insert permissions. Never re-run base.sql on the hosted database.
+- Verify recovery clearance, restorable backup, schema ownership, runtimeProbe, bazaar_runtime membership and existing base and reset schemas including reset_backend. With separate explicit SQL approval run server/sql/customer-google.sql as schema owner in the correct database. It adds a private identity mapping, expiring proof storage and a scoped password recovery function. Never re-run base.sql on the hosted database.
 - Rehearse the migration with COMMIT replaced by ROLLBACK in a disposable database and confirm to_regclass('bazaar.google_identities') is null. The Google integration test covers this. After commit, roll back the release by disabling both new switches and restoring the prior build. Retain the mapping table and all shopper records. Google-only customers need Google restored to sign in again. Never remove populated mappings.
-- Verify a single Node worker handles each flow or ensure sticky routing through start, callback and reset. Five-minute single-use browser proofs and rate limits are process-local. Restarts require a new sign-in attempt. Verify ingress overwrites forwarded headers, does not cache authenticated responses and redacts query strings and cookies in logs. Confirm HTTPS, secure host-only cookies, private schema permissions and administrator denial.
+- OAuth proofs are stored in PostgreSQL for five minutes and consumed atomically across workers. Rate limits remain process-local. Verify ingress overwrites forwarded headers, does not cache authenticated responses and redacts query strings and cookies in logs. Confirm HTTPS, secure host-only cookies, private schema permissions and administrator denial.
 - With configuration, security checks and production approval complete, deploy only the reviewed commit through the existing release process. Enable CUSTOMER_GOOGLE_ENABLED=true on the shop after the mapping exists. Set CUSTOMER_REGISTRATION_APPROVED=true only after customer-write approval. Never disable the global submission block. Test real consent, cancellation, first and returning users, duplicate phones, login/logout, session renewal, linking, recovery replay, existing orders, reviews, bookings and saved items with authorized test accounts before public sign-off. Stop and roll back on failed checks.
 
 Customers who already have a password should sign in first and use My Account → Link Google. An unrelated first Google sign-in cannot identify a mobile-only shopper. Separate accounts are never silently combined. Profile phone numbers are contact information only. For accounts without a linked recovery method, support must establish ownership independently before any separately approved intervention.

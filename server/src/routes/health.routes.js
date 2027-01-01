@@ -1,3 +1,4 @@
+import {googleReadiness} from '../store/googleReadiness.js';
 import { Router } from 'express';
 import { getHealth } from '../controllers/health.controller.js';
 import { env } from '../config/env.js';
@@ -34,6 +35,11 @@ async function checkPrivateSchema(signal) {
            bazaar.cart_lines c, bazaar.appointments a, bazaar.design_requests d,
            bazaar.shopper_profiles p, bazaar.wishes w, bazaar.unavailable_dates b,
            bazaar.styling y, bazaar.cod_orders o, bazaar.delivery_draft f LIMIT 0`);
+    if(process.env.CUSTOMER_GOOGLE_ENABLED==='true'){
+      if(process.env.BAZAAR_SITE!=='client'||!process.env.GOOGLE_CLIENT_ID||!process.env.GOOGLE_CLIENT_SECRET||
+          !env.corsOrigins.includes('https://mrcasbazaar.com'))return false;
+      if((await client.query(googleReadiness)).rows[0]?.ready!==true)return false;
+    }
     return !released;
   } finally {
     signal.removeEventListener('abort', discard);

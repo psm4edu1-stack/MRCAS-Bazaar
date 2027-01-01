@@ -5,7 +5,9 @@ if (!['client', 'admin'].includes(site)) throw Error('Set BAZAAR_SITE to client 
 if (site === 'admin' && !process.env.VITE_CUSTOMER_URL) throw Error('Set VITE_CUSTOMER_URL.');
 
 function npm(folder, ...args) {
-  execFileSync('npm', ['--prefix', folder, ...args], { stdio: 'inherit' });
+  const cli = process.env.npm_execpath;
+  execFileSync(cli ? process.execPath : 'npm',
+    [...(cli ? [cli] : []), '--prefix', folder, ...args], { stdio: 'inherit' });
 }
 
 npm('server', 'ci', '--omit=dev', '--include=optional');
