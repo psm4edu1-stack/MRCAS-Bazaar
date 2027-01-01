@@ -1,0 +1,105 @@
+import {env} from '../src/config/env.js';
+import {vi,it,expect} from 'vitest';
+import {readFileSync} from 'node:fs';
+import {PGlite} from '@electric-sql/pglite';
+import express from 'express';
+import request from 'supertest';
+import router from '../src/routes/customer.routes.js';
+import {authenticateAdmin} from '../src/middleware/authenticate.js';
+
+const fixture=vi.hoisted(()=>({}));
+vi.mock('../src/store/postgres.js',()=>({
+  pool:{query:(...args)=>fixture.db.query(...args)},
+  transaction:fn=>fixture.db.transaction(fn)
+}));
+const app=express().use(express.json()).get('/admin',authenticateAdmin,(_,res)=>res.sendStatus(200)).use(router);
+const post=(path,data={},cookie='')=>request(app).post('/'+path).set('Origin','https://mrcasbazaar.com')
+  .set('X-MRCAS','shop').set('Cookie',cookie).send(data);
+const cookie=r=>r.headers['set-cookie'].at(-1).split(';')[0];
+const sql=name=>readFileSync(new URL('../sql/'+name+'.sql',import.meta.url),'utf8');
+
+it('uses Google subject, preserves shopper data, rotates sessions and consumes recovery once',async()=>{
+  const db=fixture.db=new PGlite();
+  try{
+    await db.exec(sql('base')+sql('reset')+'CREATE ROLE bazaar_runtime;');
+    await db.exec(sql('customer-google').replace('COMMIT;','ROLLBACK;'));
+    expect((await db.query("SELECT to_regclass('bazaar.google_identities') AS t")).rows[0].t).toBeNull();
+    await db.exec(sql('customer-google'));
+    await db.exec('GRANT USAGE ON SCHEMA bazaar TO bazaar_runtime; SET ROLE bazaar_runtime;');
+    await db.query('SELECT * FROM bazaar.google_identities');
+    await expect(db.query('UPDATE bazaar.google_identities SET subject=subject')).rejects.toMatchObject({code:'42501'});
+    await db.exec('RESET ROLE;');
+    vi.stubEnv('CUSTOMER_GOOGLE_ENABLED','true').stubEnv('GOOGLE_CLIENT_ID','fixture').stubEnv('GOOGLE_CLIENT_SECRET','test');
+    let sub='one';
+    const provider=vi.fn(async url=>Response.json(url.endsWith('/token')?
+      {access_token:'fixture',token_type:'Bearer'}:{sub,email_verified:true,email:'same@example.org',name:'Test'}));
+    vi.stubGlobal('fetch',provider);
+    async function oauth(mode,session='',password,invalid=false){
+      const start=await post('google/start',{mode,password},session).expect(200);
+      const params=new URL(start.body.url).searchParams;
+      expect(params.get('code_challenge_method')).toBe('S256');
+      const callback=()=>request(app).get('/google/callback').query({state:invalid?'wrong':params.get('state'),code:'code'})
+        .set('Cookie',[session,cookie(start)].filter(Boolean).join('; ')).expect(303);
+      const result=await callback();
+      expect((await callback()).headers.location).toContain('failed');
+      return result;
+    }
+    await oauth('login','',undefined,true);
+    expect(provider).not.toHaveBeenCalled();
+    const first=cookie(await oauth('login'));
+    const session=c=>request(app).get('/session').set('Cookie',c).then(r=>r.body);
+    const google=(await session(first)).user;
+    expect(google.name).toBe('Test');
+    expect(google.email).toBeUndefined();
+    await request(app).get('/admin').set('Authorization','Bearer '+first.split('=')[1]).expect(401);
+    await post('logout',{},first).expect(200);
+    expect((await session(first)).user).toBeNull();
+    expect((await session(cookie(await oauth('login')))).user.id).toBe(google.id);
+    const phone='9001234567',password='Long password for test';
+    const registered=await post('register',{fullName:'Existing',phone,password,confirmPassword:password,consent:true}).expect(200);
+    const original=cookie(registered),id=registered.body.user.id;
+    await db.query("INSERT INTO bazaar.wishes VALUES($1,'saved')",[id]);
+    await db.query("INSERT INTO bazaar.cart_lines VALUES($1,'line','item',1,'{}')",[id]);
+    await db.exec(sql('cod_orders'));
+    await db.query("INSERT INTO bazaar.cod_orders(id,shopper,request_id,request_hash,delivery,items,shipping_paise,total_paise) VALUES(gen_random_uuid(),$1,gen_random_uuid(),'test','{}','[{}]',0,100)",[id]);
+    await db.query("INSERT INTO bazaar.styling VALUES('s',$1)",[{id:'s',isActive:true}]);
+    await db.query("INSERT INTO bazaar.appointments VALUES('a',$1,'s',$2)",[id,{
+      id:'a',serviceId:'s',status:'Completed',eventDate:'2026-01-01',timeSlot:'15:00',whatsappNumber:phone
+    }]);
+    await post('google/start',{mode:'link',password:'wrong'},original).expect(400);
+    expect((await oauth('link',original,password)).headers.location).toContain('failed');
+    sub='two';
+    expect((await oauth('recover')).headers.location).toContain('forgot-password');
+    const linked=cookie(await oauth('link',original,password));
+    expect((await session(original)).user).toBeNull();
+    expect(await session(linked)).toMatchObject({user:{id,googleLinked:true},cart:[{productId:'item'}],wishlist:['saved']});
+    const returning=cookie(await oauth('login'));
+    expect((await session(returning)).user.id).toBe(id);
+    const history=c=>request(app).get('/history').set('Cookie',c).expect(200).then(r=>r.body);
+    expect(await history(returning)).toMatchObject({orders:[{total:1}],bookings:[{id:'a'}]});
+    sub='one';
+    expect(await history(cookie(await oauth('login')))).toMatchObject({orders:[],bookings:[]});
+    sub='two';
+    const ticket=cookie(await oauth('recover'));
+    const next='A different password',body={password:next,confirmation:next};
+    await post('google/reset',body,ticket).expect(200);
+    await post('google/reset',body,ticket).expect(400);
+    expect((await session(linked)).user).toBeNull();
+    await post('login',{phone,password}).expect(401);
+    await post('login',{phone,password:next}).expect(200);
+    for(const path of ['otp/request','otp/verify','otp/complete','recovery/otp'])await post(path).expect(503);
+  }finally{vi.unstubAllGlobals();vi.unstubAllEnvs();await db.close()}
+},60000);
+
+it('requires explicit shop approval while keeping all other submissions locked',async()=>{
+  const previous={...env};
+  try{
+    Object.assign(env,{isProduction:true,isSupabaseConfigured:true,corsOrigins:['https://mrcasbazaar.com']});
+    vi.stubEnv('DISABLE_SUBMISSIONS','true').stubEnv('BAZAAR_SITE','client').stubEnv('CUSTOMER_REGISTRATION_APPROVED','false');
+    await post('register').expect(503);
+    vi.stubEnv('CUSTOMER_REGISTRATION_APPROVED','true');
+    await post('register',{phone:'123'}).expect(400);
+    vi.stubEnv('BAZAAR_SITE','admin');
+    await post('register').expect(503);
+  }finally{Object.assign(env,previous);vi.unstubAllEnvs()}
+});

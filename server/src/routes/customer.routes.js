@@ -1,3 +1,4 @@
+import {installGoogle,googleEnabled} from './googleCustomer.js';
 import {mobileKey,contactEmail,publicShopper} from '../store/shopperIdentity.js';
 import {pool,transaction} from '../store/postgres.js';
 import {bindPhone,challenges,mobile,smsProvider} from './phoneOtp.js';
@@ -76,22 +77,37 @@ function snapshot(user) {
       .map(row=>JSON.parse(row.data)),
   };
 }
-const registrationClosed=()=>env.isProduction&&isSubmissionsDisabled();
-const provider=pool&&!registrationClosed()&&smsProvider(env);
+const registrationClosed=()=>env.isProduction && (!isSubmissionsDisabled() ||
+  !(pool && process.env.BAZAAR_SITE==='client' && process.env.CUSTOMER_REGISTRATION_APPROVED==='true' &&
+    env.isSupabaseConfigured && !env.vpsPeer && env.corsOrigins.includes('https://mrcasbazaar.com')));
+const provider=!env.isProduction&&pool&&!registrationClosed()&&smsProvider(env);
 const codes=provider&&challenges(provider);
 const tickets=new Map();
 router.get('/session',run(async(req,res)=>{
   const account=pool&&req.shopper?await cloudSnapshot(req.shopper):snapshot(req.shopper);
+  if(pool&&account.user?.phone){
+    const {rows:[schema]}=await pool.query("SELECT to_regclass('bazaar.phone_identities') AS phones");
+    if(schema?.phones){
+      const verified=await pool.query('SELECT shopper FROM bazaar.phone_identities WHERE shopper=$1 AND phone=$2',
+        [req.shopper.id,account.user.phone]);
+      account.user.phoneVerified=verified.rows.length===1;
+    }
+  }
+  if(req.shopper&&googleEnabled()){
+    const linked=await pool.query('SELECT subject FROM bazaar.google_identities WHERE shopper=$1',[req.shopper.id]);
+    account.user.googleLinked=Boolean(linked.rows.length);
+    account.user.canLinkGoogle=!account.user.googleLinked;
+  }
   res.json({
     ...account,
-    otpEnabled: Boolean(codes),
+    googleEnabled:googleEnabled(), otpEnabled: Boolean(codes),
     ...(registrationClosed()?{registrationClosed:true}:{}),
   });
 }));
 router.post(['/otp/request','/otp/verify','/otp/complete','/recovery/otp'], authLimit,
   rateLimit({windowMs:900000,limit:18,message:{message:'Please try again later.'}}),run(async(req,res)=>{
   if(!codes||req.path==='/recovery/otp'){
-  return reject(res, 'SMS OTP verification is not configured yet. Please use mobile number and password.', 503);
+  return reject(res, 'This method is unavailable.', 503);
   }
   const phone=mobile(req.body?.phone);
   const fail=()=>reject(res,'Verification unavailable or expired. Please try again.',400);
@@ -153,10 +169,23 @@ router.post(['/otp/request','/otp/verify','/otp/complete','/recovery/otp'], auth
   }catch{return fail()}
 }));
 let hashing=0;
-router.post(['/register','/login'],authLimit,run(async(req,res)=>{
-  const register=req.path==='/register';
+async function hashPassword(password,salt){
+  if(hashing>=2)throw Error('Busy');
+  hashing++;
+  try{return await derive(password,salt,64,{N:131072,r:8,p:1,maxmem:192*1024*1024})}
+  finally{hashing--}
+}
+installGoogle(router,{limit:rateLimit({windowMs:900000,limit:30}),closed:registrationClosed,
+  cookie,flags,digest,lifetime,hashPassword});
+const identityLimit=rateLimit({windowMs:900000,limit:12,skipSuccessfulRequests:true,
+  keyGenerator:req=>digest(normalizeIndianPhone(req.body?.phone)?.key||String(req.body?.email||'').trim().toLowerCase()),
+  message:{message:'Please retry later.'}});
+
+router.post(['/register','/login'],authLimit,identityLimit,run(async(req,res)=>{
+  const register=req.path.toLowerCase().replace(/\/$/,'')==='/register';
   if(register&&registrationClosed())return reject(res,'Registration is currently closed.',503);
   const usingMobile = req.body && typeof req.body === 'object' && 'phone' in req.body && !('email' in req.body);
+  if(register&&env.isProduction&&!usingMobile)return reject(res,'Use your mobile number.');
   let email, password, fullName, mobileDigits;
   if (usingMobile) {
     const parsed = (register ? mobileRegisterCredentials : mobileLoginCredentials).safeParse(req.body);
@@ -180,10 +209,8 @@ router.post(['/register','/login'],authLimit,run(async(req,res)=>{
   const db=pool||market();
   const found=pool?(await pool.query('SELECT * FROM bazaar.shoppers WHERE email=$1',[email])).rows[0]:db.prepare('SELECT * FROM shoppers WHERE email=?').get(email);
   const salt=found?.salt || randomBytes(24).toString('hex');
-  let hash;
-  hashing++;
-  try { hash=await derive(password,salt,64,{N:131072,r:8,p:1,maxmem:192*1024*1024}); }
-  finally { hashing--; }
+  if(hashing>=2)return reject(res,'Please retry later.',503);
+  const hash=await hashPassword(password,salt);
   const id=found?.id || randomUUID();
   if(pool){
     if(!register && (!found || !timingSafeEqual(hash,Buffer.from(found.password_hash,'hex'))))

@@ -1,3 +1,4 @@
+import GoogleButton from './GoogleButton';
 import {MyReviews} from './Reviews';
 import {formatServiceAddress} from '../../../../server/src/shared/serviceAddress.mjs';
 import {useEffect,useState} from 'react';
@@ -91,6 +92,11 @@ function Dashboard({user,preview}){
       <Link to="/account">Back to My Account</Link>
     </section> : <>
       <section><h2>My Profile</h2><p>{user.email}</p>
+      {!preview&&user.phone&&<p>Contact number ({user.phoneVerified?'verified':'unverified'}). Changing it does not change your sign-in details.</p>}
+      {!preview&&user.googleLinked&&<p>Google linked</p>}
+      {!preview&&user.canLinkGoogle&&<details><summary>Link Google for sign-in and password recovery</summary>
+        <GoogleButton mode="link"/>
+      </details>}
       {preview?<p>{user.name}</p>:<form className="request-grid" onSubmit={update}>
         <label>Full name<input name="name" autoComplete="name" className="market-field" defaultValue={user.name||''} required minLength={2} maxLength={100}/></label>
         <label>Mobile number<input name="phone" autoComplete="tel-national" type="tel" className="market-field" pattern="[6-9][0-9]{9}" title="10-digit Indian mobile number" defaultValue={user.phone||''} required/></label>

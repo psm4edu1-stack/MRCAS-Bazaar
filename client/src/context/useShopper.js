@@ -43,7 +43,7 @@ export default function useShopper() {
     const current=++generation.current;
     try {
       const result=await post(action.path,action.data,action.method);
-      if (current===generation.current) { setState(result); if(action.message)showToast(action.message); }
+      if (current===generation.current) { setState(old=>({...old,...result,user:{...old.user,...result.user,phoneVerified:old.user?.phone===result.user?.phone&&old.user?.phoneVerified}})); if(action.message)showToast(action.message); }
       return true;
     } catch(err) {
       if(err.status===401){setState(empty);navigate('/login',{state:{from:location.pathname,action}})}
@@ -57,10 +57,10 @@ export default function useShopper() {
       : { email: payloadOrEmail, password };
     generation.current++;
     const result = await post(mode, body);
-    if(mode==='otp/request'||result.ticket)return result;
     setState(result); setReady(true); setError('');
     const { from, action, returnY } = location.state || {};
     if (action && ['cart', 'wishlist'].includes(action.path)) await mutate(action, result.user);
+    await reload();
     const safe = typeof from === 'string' && /^\/(?![\/\\])/.test(from);
     navigate(safe ? returnPath(from) : '/account', { replace: true, state: { returnY } });
   }
@@ -68,7 +68,7 @@ export default function useShopper() {
     try {
       await post('logout');
       generation.current++;
-      startTransition(()=>{setState(empty);navigate('/',{replace:true});});
+      startTransition(()=>{setState(empty);navigate('/',{replace:true});reload();});
       showToast('Signed out');
     } catch(err) { showToast(err.message,'error'); }
   }
@@ -78,7 +78,7 @@ export default function useShopper() {
   const removeFromCart=key=>mutate({path:'cart/'+encodeURIComponent(key),method:'DELETE'});
   const isWishlisted=id=>state.wishlist.includes(id);
   return {
-    registrationClosed:state.registrationClosed===true,otpEnabled:state.otpEnabled===true,user:state.user,cartLines:state.cart,wishlist:state.wishlist,bookings:state.bookings,
+    registrationClosed:state.registrationClosed===true,googleEnabled:state.googleEnabled===true,user:state.user,cartLines:state.cart,wishlist:state.wishlist,bookings:state.bookings,
     ready,sessionError,authenticate,logout,reload,addToCart,removeFromCart,isWishlisted,
     saveProfile:data=>mutate({path:'profile',data,message:'Profile updated'}),
     moveToCart:p=>mutate({path:'move',data:{productId:p.id,selectedSize:p.sizes?.[0]||'',selectedColour:p.colours?.[0]||''},message:'Moved to cart'}),

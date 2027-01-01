@@ -212,7 +212,7 @@ export function Assistant(){
         <button aria-label="Close chat" onClick={()=>hide(true)}><X/></button></header>
       <div ref={log} role="log" className="assistant-log">
         <p>{greeting}</p>
-        <small>Cash on Delivery only. Do not share passwords, OTPs, or personal details.</small>
+        <small>Cash on Delivery only. Do not share passwords or personal details.</small>
         <div className="flex flex-wrap gap-1.5 my-2">
           {defaultPrompts.map(q=><button type="button" key={q} disabled={busy} onClick={()=>ask(q)}>{q}</button>)}
         </div>
