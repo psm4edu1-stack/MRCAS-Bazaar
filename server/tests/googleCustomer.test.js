@@ -13,13 +13,18 @@ vi.mock('../src/store/postgres.js',()=>({
   pool:{query:(...args)=>fixture.db.query(...args)},
   transaction:fn=>fixture.db.transaction(fn)
 }));
-const app=express().use(express.json()).get('/admin',authenticateAdmin,(_,res)=>res.sendStatus(200)).use(router);
+const originalApp=express().use(express.json()).get('/admin',authenticateAdmin,(_,res)=>res.sendStatus(200)).use(router);
+let app=originalApp;
 const post=(path,data={},cookie='')=>request(app).post('/'+path).set('Origin','https://mrcasbazaar.com')
   .set('X-MRCAS','shop').set('Cookie',cookie).send(data);
 const cookie=r=>r.headers['set-cookie'].at(-1).split(';')[0];
 const sql=name=>readFileSync(new URL('../sql/'+name+'.sql',import.meta.url),'utf8');
 
-it('uses Google subject, preserves shopper data, rotates sessions and consumes recovery once',async()=>{
+it.each(['release','hosted'])('preserves shopper data, rotates sessions and consumes recovery once (%s)',async variant=>{
+  // Each independent deployment fixture owns its real rate limit counters.
+  vi.resetModules();
+  app=express().use(express.json()).get('/admin',authenticateAdmin,(_,res)=>res.sendStatus(200))
+    .use((await import('../src/routes/customer.routes.js')).default);
   const db=fixture.db=new PGlite();
   try{
     await db.exec(sql('base')+sql('reset')+'CREATE ROLE bazaar_runtime; CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;');
@@ -34,8 +39,52 @@ it('uses Google subject, preserves shopper data, rotates sessions and consumes r
     await db.exec(sql('customer-google').replace('COMMIT;','ROLLBACK;'));
     expect((await db.query("SELECT to_regclass('bazaar.google_identities') AS t")).rows[0].t).toBeNull();
     await preflight();
-    await db.exec(sql('customer-google'));
-    await db.exec('GRANT USAGE ON SCHEMA bazaar TO bazaar_runtime; SET ROLE bazaar_runtime;');
+    if(variant==='release')await db.exec(sql('customer-google'));
+    else {
+      const security=name=>sql('google-security/'+name);
+      await db.exec(sql('customer-google').replace(/^CREATE POLICY google_(read|link) .*$/gm,''));
+      await db.exec('CREATE ROLE bazaar_api_stage LOGIN; GRANT bazaar_runtime TO bazaar_api_stage WITH SET FALSE, INHERIT TRUE;');
+      const check=async name=>(await db.exec(security(name))).find(x=>x.rows.length).rows;
+      const before=await check('01-diagnose');
+      expect(before.filter(row=>row.finding==='MISSING').map(row=>row.item)).toEqual(['google_identities / a','google_identities / r']);
+      expect(before.filter(row=>row.finding==='RLS DISABLED'&&row.item.endsWith('/ bazaar_api_stage'))).toHaveLength(7);
+      await db.exec('SET ROLE bazaar_api_stage;');
+      await expect(db.query("INSERT INTO bazaar.google_identities VALUES('missing','missing')")).rejects.toMatchObject({code:'42501'});
+      await db.exec('RESET ROLE;');
+      const rehearsal=security('02-rehearse');
+      const apply=security('03-reconcile');
+      expect(rehearsal.trimEnd().endsWith('ROLLBACK;')).toBe(true);
+      expect(rehearsal.slice(rehearsal.indexOf('BEGIN;')).replace('ROLLBACK;','COMMIT;')).toEqual(apply.slice(apply.indexOf('BEGIN;')));
+      await db.exec(rehearsal);
+      expect(await check('01-diagnose')).toEqual(before);
+      await db.exec(apply);
+      const report=await check('04-postcheck');
+      const blocks=report.slice(1).filter(x=>x.status==='BLOCK').map(x=>x.label);
+      expect(blocks).toEqual([]);
+      await db.exec('SET ROLE bazaar_api_stage;');
+      expect((await db.query(googleReadiness)).rows[0].ready).toBe(true);
+      for(const statement of [
+        'UPDATE bazaar.shoppers SET password_hash=password_hash',
+        'DELETE FROM bazaar.password_resets WHERE false',
+        'UPDATE bazaar.google_proofs SET expires=now()',
+        'DELETE FROM bazaar.google_identities WHERE false',
+        'INSERT INTO bazaar.appointments DEFAULT VALUES',
+        'INSERT INTO bazaar.cod_orders DEFAULT VALUES'
+      ])await expect(db.query(statement)).rejects.toMatchObject({code:'42501'});
+      await db.exec('RESET ROLE;');
+      for(const role of ['anon','authenticated','service_role']){
+        await db.exec('SET ROLE '+role);
+        await expect(db.query('SELECT * FROM bazaar.google_proofs')).rejects.toMatchObject({code:'42501'});
+        await expect(db.query("SELECT bazaar.finish_google_reset('x','x','x')")).rejects.toMatchObject({code:'42501'});
+        await db.exec('RESET ROLE;');
+      }
+    }
+    const login=variant==='release'?'bazaar_runtime':'bazaar_api_stage';
+    await db.exec('SET ROLE '+login);
+    if(variant==='hosted'){
+      const {roleDiagnostics}=await import('../src/scripts/checkRestrictedRuntime.mjs');
+      expect(await roleDiagnostics(db)).toEqual({tables:7,rls_active:7,order_insert:false,booking_insert:false,booking_update:false});
+    }
     expect((await db.query(googleReadiness)).rows[0].ready).toBe(true);
     await expect(db.query('UPDATE bazaar.google_identities SET subject=subject')).rejects.toMatchObject({code:'42501'});
     await expect(db.query('UPDATE bazaar.shoppers SET salt=salt')).rejects.toMatchObject({code:'42501'});
@@ -83,7 +132,7 @@ it('uses Google subject, preserves shopper data, rotates sessions and consumes r
     await db.query("INSERT INTO bazaar.appointments VALUES('a',$1,'s',$2)",[id,{
       id:'a',serviceId:'s',status:'Completed',eventDate:'2026-01-01',timeSlot:'15:00',whatsappNumber:phone
     }]);
-    await db.exec('SET ROLE bazaar_runtime;');
+    await db.exec('SET ROLE '+login);
     await post('google/start',{mode:'link',password:'wrong'},original).expect(400);
     expect((await oauth('link',original,password)).headers.location).toContain('failed');
     sub='two';
@@ -115,7 +164,7 @@ it('uses Google subject, preserves shopper data, rotates sessions and consumes r
     await db.exec('RESET ROLE;');
     expect((await db.query('SELECT shopper,body FROM bazaar.product_reviews')).rows).toEqual([{shopper:id,body:'Original'}]);
     expect((await db.query('SELECT COUNT(*)::int AS n FROM bazaar.google_proofs WHERE expires>now()')).rows[0].n).toBe(0);
-  }finally{vi.unstubAllGlobals();vi.unstubAllEnvs();await db.close()}
+  }finally{app=originalApp;vi.unstubAllGlobals();vi.unstubAllEnvs();await db.close()}
 },60000);
 
 it('requires explicit shop approval while keeping all other submissions locked',async()=>{
