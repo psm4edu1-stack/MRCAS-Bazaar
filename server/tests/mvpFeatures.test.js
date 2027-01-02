@@ -53,7 +53,7 @@ describe('Bazaar Assistant AI service', () => {
         json: async () => ({
           candidates: [{
             content: {
-              parts: [{ text: JSON.stringify({ reply: 'Check out Pearl Hair Clip.', recommendedSlugs: ['pearl-clip', 'fabric-coasters', 'crochet-pouch'] }) }],
+              parts: [{ text: JSON.stringify({ topic: 'products', language: 'English', recommendedSlugs: ['pearl-clip', 'fabric-coasters', 'crochet-pouch'] }) }],
             },
           }],
         }),
@@ -148,7 +148,7 @@ describe('Bazaar Assistant AI service', () => {
       json: async () => ({
         candidates: [{
           content: {
-            parts: [{ text: JSON.stringify({ reply: 'Try our Pearl Hair Clip!', recommendedSlugs: ['pearl-clip', 'fake-hallucinated-slug', 'custom-shirt'] }) }],
+            parts: [{ text: JSON.stringify({ topic: 'products', language: 'English', recommendedSlugs: ['pearl-clip', 'fake-hallucinated-slug', 'custom-shirt'] }) }],
           },
         }],
       }),

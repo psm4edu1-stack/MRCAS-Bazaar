@@ -741,6 +741,9 @@ async function saveService(req, res, next) {
     const service = {
       ...(previous || { id:randomUUID(), slug:slugify(name) || randomUUID() }),
       name, description, startingPrice, isActive,
+      ...(previous?.priceApproved && startingPrice !== previous.startingPrice ? {priceApproved:false} : {}),
+      ...(previous?.durationApproved && req.body.durationMinutes !== undefined && req.body.durationMinutes !== previous.durationMinutes
+        ? {durationApproved:false} : {}),
       ...(req.body.availability!==undefined ? {availability:req.body.availability} : {}),
       ...(req.body.durationMinutes!==undefined ? {durationMinutes:req.body.durationMinutes} : {}),
       ...(req.body.demo !== undefined ? {demo:req.body.demo} : {}),
@@ -822,12 +825,13 @@ router.patch('/services/:id/price', requireRole(...PERMISSIONS.MANAGE_SERVICE_PR
   if (!srv) return res.status(404).json({ success: false, message: 'Service not found.' });
   const price = req.body.startingPrice === null || req.body.startingPrice === '' ? null : Number(req.body.startingPrice);
   srv.startingPrice = price;
+  srv.priceApproved = false;
   srv.pricePlaceholder =
     price !== null && Number.isFinite(price)
       ? `Starting from ₹${price}`
       : req.body.pricePlaceholder || 'Starting price: ₹ [TBD — Price Pending Confirmation]';
   if(pool)await pool.query('UPDATE bazaar.styling SET data=data || $1::jsonb WHERE id=$2',
-    [{startingPrice:price,pricePlaceholder:srv.pricePlaceholder},srv.id]);
+    [{startingPrice:price,priceApproved:false,pricePlaceholder:srv.pricePlaceholder},srv.id]);
   else if (env.isSupabaseConfigured) market().prepare('UPDATE styling SET data=? WHERE id=?').run(JSON.stringify(srv),srv.id);
   else saveDemoStore();
   return res.json({ success: true, service: srv });

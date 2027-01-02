@@ -4,6 +4,7 @@ import {createPortal} from 'react-dom';
 import {useNavigate,useSearchParams} from 'react-router-dom';
 import SmartImage from '../../components/common/SmartImage';
 import {useStore} from '../../context/StoreContext';
+import {apiRequest} from '../../services/apiClient';
 import {formatINR} from '../../utils/formatters';
 import {INDIAN_STATES} from '../../../../shipping.mjs';
 import {emptyServiceAddress,formatServiceAddress,serviceAddressError} from '../../../../server/src/shared/serviceAddress.mjs';
@@ -20,6 +21,22 @@ function Booking({service,close,previewOnly}) {
   const [form,setForm]=useState(()=>({id:crypto.randomUUID(),serviceId:service.id,
     customerName:user?.name||'',phone:user?.phone||'',serviceAddress:emptyServiceAddress,eventDate:'',timeSlot:'',notes:''}));
   const address=form.serviceAddress;
+  const [times,setTimes]=useState([]);
+  const [slotNote,setSlotNote]=useState('');
+  const [refresh,setRefresh]=useState(0);
+  useEffect(()=>{
+    if(previewOnly || !form.eventDate || step!==2)return;
+    const controller=new AbortController();
+    setTimes([]);
+    setSlotNote('Checking available times…');
+    const query=new URLSearchParams({serviceId:service.id,date:form.eventDate});
+    apiRequest('/customer/service-times?'+query,{signal:controller.signal}).then(({times})=>{
+      if(controller.signal.aborted)return;
+      setTimes(times);
+      setSlotNote(times.length?'Choose an available time.':'No times available. Choose another date.');
+    }).catch(()=>{if(!controller.signal.aborted)setSlotNote('Could not load times. Please retry.')});
+    return ()=>controller.abort();
+  },[previewOnly,form.eventDate,service.id,step,refresh]);
   function setAddress(name,value){
     setForm(prev=>({...prev,serviceAddress:{...prev.serviceAddress,[name]:value}}));
   }
@@ -50,6 +67,7 @@ function Booking({service,close,previewOnly}) {
     setError('');
     if(!previewOnly && !user) return navigate('/login',{state:{from:'/services?book='+service.id,message:'Sign in to request an appointment.'}});
     if(step===2){
+      if(!previewOnly&&!times.includes(form.timeSlot))return setError('Select an available time.');
       if(form.customerName.trim().length<2)return setError('Enter at least two letters for your full name.');
       const invalidAddress=serviceAddressError(address);
       if(invalidAddress)return setError(invalidAddress);
@@ -93,8 +111,21 @@ function Booking({service,close,previewOnly}) {
           <p className="sm:col-span-2 text-sm">{previewOnly?'Preview only. Use sample details. Nothing will be sent or reserved.':'Choose your preferred time in India. Requests are subject to confirmation.'}</p>
           {field('customerName','Full name','text',{autoComplete:'name',minLength:2,maxLength:100})}
           {field('phone','Contact number','tel',{autoComplete:'tel',pattern:'(\\+91)?[6-9][0-9]{9}',title:'Indian mobile number, 10 digits with optional +91'})}
-          {field('eventDate','Preferred date','date',{min:today})}
-          {field('timeSlot','Preferred time (IST)','time')}
+          {field('eventDate','Preferred date','date',{min:today,onChange:e=>{
+            setTimes([]);setSlotNote('');setForm({...form,eventDate:e.target.value,timeSlot:''});
+          }})}
+          {previewOnly?field('timeSlot','Preferred time (IST)','time'):
+            <label className="market-label">Available time (IST)
+              <select className="market-field" required value={form.timeSlot} disabled={!times.length}
+                onChange={e=>setForm({...form,timeSlot:e.target.value})}>
+                <option value="">Choose time</option>
+                {times.map(time=><option key={time}>{time}</option>)}
+              </select>
+            </label>}
+          {!previewOnly&&form.eventDate&&<div className="sm:col-span-2 text-sm">
+            <span role="status">{slotNote}</span>{' '}
+            <button type="button" className="underline" onClick={()=>setRefresh(n=>n+1)}>Refresh times</button>
+          </div>}
           <fieldset className="sm:col-span-2 min-w-0 grid gap-4 sm:grid-cols-2">
             <legend className="font-semibold mb-2">Service address</legend>
             {addressField('house','House or flat number')}
@@ -149,12 +180,6 @@ const artwork={
     "description": "Professional saree preparation and pleating for a neat, elegant traditional appearance."
   }
 };
-const summaries={
-  'Mehendi':'Traditional henna designs for celebrations and special occasions.',
-  'Nail Art':'Creative nail designs, decorative patterns and elegant styling.',
-  'Hair-do':'Traditional and modern hairstyles for events and celebrations.',
-  'Saree Pre-pleating':'Professional saree pleating for a neat and elegant appearance.'
-};
 function presentation(service){
   const art=artwork[service.name];
   if (!art) return service;
@@ -177,12 +202,16 @@ export default function ServicesPage({previewOnly=false}={}){
     {!services.length && <p role="status">{backendError?'Services unavailable. Retrying…':dataMode==='connecting'?'Loading services…':'No active services.'}</p>}
     <div className="service-grid">{services.map(presentation).map(s=><article key={s.id} className="service-card">
       <img loading="lazy" decoding="async" width="580" height="435" src={s.image} alt={s.name+' styling'}/>
-      <div className="service-text"><h3>{s.name}</h3><p>{summaries[s.name]||s.description}</p>
-        <button className="button secondary" onClick={()=>setId(s.id)} aria-label={'Explore '+s.name}>Explore</button>
+      <div className="service-text"><h3>{s.name}</h3><p>{s.description}</p>
+        <p>{price(s)}{!s.demo&&s.durationApproved===true&&s.durationMinutes>0?' · '+s.durationMinutes+' minutes':''}</p>
+        <p>{!previewOnly&&s.bookable?'Check times for your date':'Appointments unavailable'}</p>
+        <button className="button secondary" onClick={()=>setId(s.id)}
+          aria-label={(!previewOnly&&s.bookable?'Book Now — ':'Explore ')+s.name}>
+          {!previewOnly&&s.bookable?'Book Now':'Explore'}</button>
       </div>
     </article>)}</div>
     <p className="notice">{previewOnly?'Preview only. No appointments will be submitted or reserved.':'All requests are pending until the styling team confirms availability.'}
       {blockedDates.length>0 && ' Unavailable dates: '+blockedDates.map(d=>d.date).join(', ')}</p>
-    {selected && createPortal(<Booking previewOnly={previewOnly||selected.demo===true||!Number.isInteger(selected.durationMinutes)||selected.durationMinutes<=0||!Number.isFinite(selected.startingPrice)} key={selected.id+user?.id} service={presentation(selected)} close={close}/>,document.body)}
+    {selected && createPortal(<Booking previewOnly={previewOnly||!selected.bookable} key={selected.id+user?.id} service={presentation(selected)} close={close}/>,document.body)}
   </section>
 }

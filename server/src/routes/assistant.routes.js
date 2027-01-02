@@ -3,6 +3,10 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { env } from '../config/env.js';
 import { withCatalogue } from '../store/catalogue.js';
+import { pool } from '../store/postgres.js';
+import { bookable } from '../store/slots.js';
+import { approvedPolicy } from '../store/delivery.js';
+import { isPurchasesDisabled, isSubmissionsDisabled } from '../middleware/previewGuard.js';
 import { sellingProduct } from '../utils/productOffers.js';
 import { askAssistant, detectProvider, SUGGESTED_QUESTIONS } from '../services/aiAssistant.js';
 
@@ -36,10 +40,10 @@ router.get('/status', (req, res) => {
   const { provider, model } = detectProvider(process.env);
   res.json({
     success: true,
-    configured: provider !== 'none',
+    configured: provider !== 'none' && Boolean(model),
     provider,
     model: provider === 'none' ? null : model,
-    mode: provider === 'none' ? 'faq_fallback' : 'ai',
+    mode: provider === 'none' || !model ? 'faq_fallback' : 'ai',
     suggestions: SUGGESTED_QUESTIONS,
   });
 });
@@ -58,13 +62,25 @@ router.post('/chat', chatLimiter, (req, res, next) => {
   const now = Date.now();
   const offers = req.catalogue?.offers || [];
   const pricedProducts = (req.catalogue?.products || []).map(p => sellingProduct(p, now, offers));
+  let rates = null;
+  if (pool && process.env.COD_CHECKOUT_ENABLED === 'true' && !isPurchasesDisabled() && !isSubmissionsDisabled()) {
+    try {
+      const {rows} = await pool.query('SELECT approved FROM bazaar.delivery_draft WHERE singleton AND active AND approved=draft');
+      rates = approvedPolicy(rows[0]?.approved).rates;
+    } catch {
+      console.warn('[assistant] approved delivery policy unavailable');
+    }
+  }
   const result = await askAssistant({
     message: req.assistantInput.message,
     history: req.assistantInput.history,
     catalogueData: {
       products: pricedProducts,
-      services: req.catalogue?.services || [],
-      whatsappNumber: env.whatsappNumber || '',
+      services: (req.catalogue?.services || []).map(s => ({...s, bookable: bookable(s)})),
+      bookingsEnabled: Boolean(pool && !isSubmissionsDisabled()),
+      checkoutEnabled: Boolean(rates),
+      rates,
+      whatsappNumber: !isPurchasesDisabled() && !isSubmissionsDisabled() ? env.whatsappNumber : '',
     },
     config: process.env,
   });

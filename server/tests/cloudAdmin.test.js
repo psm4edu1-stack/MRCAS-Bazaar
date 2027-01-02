@@ -17,7 +17,7 @@ it('uses the same private records for shoppers and authorized admins',async()=>{
       CREATE TABLE bazaar.booking_events(appointment text,actor text,status text);
       INSERT INTO bazaar.shoppers VALUES ('a','a@example.invalid','x','x'),('b','b@example.invalid','x','x');
       INSERT INTO bazaar.design_requests VALUES ('r','a','{"id":"r","status":"New"}');
-      INSERT INTO bazaar.styling VALUES ('srv-1','{"id":"srv-1","name":"Sample","isActive":true,"durationMinutes":30,"startingPrice":100,"availability":{"days":[0,1,2,3,4,5,6],"opens":"09:00","closes":"01:00"}}');
+      INSERT INTO bazaar.styling VALUES ('srv-1','{"id":"srv-1","name":"Sample","isActive":true,"durationApproved":true,"priceApproved":true,"durationMinutes":30,"startingPrice":100,"availability":{"days":[0,1,2,3,4,5,6],"opens":"09:00","closes":"01:00"}}');
     `);
     // Rehearse adoption over a pre-address record without mutating its historical email.
     await db.exec(`INSERT INTO bazaar.appointments VALUES ('legacy','a','srv-1',
@@ -73,6 +73,14 @@ it('uses the same private records for shoppers and authorized admins',async()=>{
     await request(app).get('/bookings').expect(401);
     expect((await asAdmin(request(app).get('/bookings')).expect(200)).body.bookings).toMatchObject([{serviceAddress}]);
     const requestSlot={serviceAddress,serviceId:'srv-1',phone:'9000000000',eventDate:'2099-01-01'};
+    const {openTimes}=await import('../src/store/slots.js');
+    const times=await openTimes(db,'srv-1',requestSlot.eventDate);
+    expect(times).toContain('11:30');
+    expect(times).not.toContain('11:15');
+    expect(times).not.toContain('08:59');
+    expect(await openTimes(db,'srv-1','2000-01-01')).toEqual([]);
+    expect((await appointment('b1','a',{...requestSlot,timeSlot:'11:00'},true)).bookingNumber).toBe('MB-B1');
+    await expect(appointment('b1','b',{status:'Cancelled'})).rejects.toMatchObject({status:404});
     for(const timeSlot of ['08:30','11:15','00:45'])
       await expect(appointment('conflict','b',{...requestSlot,timeSlot},true)).rejects.toMatchObject({status:409});
     await asAdmin(request(app).patch('/bookings/b1')).send({status:'Confirmed'}).expect(200);

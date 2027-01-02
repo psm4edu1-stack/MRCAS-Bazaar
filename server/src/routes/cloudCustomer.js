@@ -6,7 +6,7 @@ import {z} from 'zod';
 import {pool,transaction} from '../store/postgres.js';
 import {cancelOwnedCod,codHistory,persistCodOrder,quoteCodOrder,deliveryAddress} from '../store/codOrders.js';
 import {catalogue} from '../store/catalogue.js';
-import {overlaps,allowedBookingChange,withinHours} from '../store/slots.js';
+import {overlaps,allowedBookingChange,withinHours,bookable,openTimes} from '../store/slots.js';
 import {serviceAddress} from '../store/serviceAddress.js';
 import {approvedPolicy} from '../store/delivery.js';
 import {isDeepStrictEqual} from 'node:util';
@@ -56,7 +56,7 @@ export async function appointment(id,owner,fields,create=false,db=pool,actor=own
     const service=services.find(s=>s.id===(old?.serviceId||fields.serviceId));
     const b={...old,...fields};
     if(create){
-      if(!service?.isActive || service.demo===true || !Number.isInteger(service.durationMinutes) || service.durationMinutes<=0 || !Number.isFinite(service.startingPrice) || service.startingPrice<0)fail(409,'Service unavailable.');
+      if(!bookable(service))fail(409,'Service unavailable.');
       Object.assign(b,{id,status:'Pending',createdAt:new Date().toISOString(),durationMinutes:service.durationMinutes??null,
         startingPrice:service.startingPrice??null,serviceName:service.name,whatsappNumber:b.phone.slice(-10),
         bookingNumber:'MB-'+id.toUpperCase(),peopleCount:1,venueType:'Service address'});
@@ -132,6 +132,11 @@ export function cloudCustomer(schemas,cod=null){
       cancellable:cancellationStages().includes(order.orderStatus)&&!['Delivered','Cancelled'].includes(order.orderStatus)})),bookings:(await owned('appointments',id)).map(b=>({...bookingFields(b),
       editable:!isSubmissionsDisabled()&&future(b)&&b.status==='Pending'})),
       customRequests:(await owned('design_requests',id)).map(requestFields)});
+  }));
+  r.get('/service-times',blockSubmissions,handler(async(req,res)=>{
+    const {serviceId,date}=read(z.object({serviceId:z.string().uuid(),date:z.string().date()}).strict(),req.query);
+    res.set('Cache-Control','private, no-store');
+    res.json({times:await openTimes(pool,serviceId,date)});
   }));
   r.post('/bookings',blockSubmissions,submissionLimiter,handler(async(req,res)=>{
     const b=read(schemas().bookingInput,req.body);

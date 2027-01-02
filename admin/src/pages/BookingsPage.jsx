@@ -317,6 +317,8 @@ function ServiceEditor({ service, cancel, saved }) {
       <label className="block">Service name<input name="name" className={input} required minLength={2} maxLength={80} defaultValue={service.name} /></label>
       <label className="block">Description<textarea name="description" className={input} required maxLength={1200} defaultValue={service.description} /></label>
       <label className="block">Duration in minutes<input name="duration" className={input} type="number" min="1" max="1440" defaultValue={service.durationMinutes ?? ''} /></label>
+      <p>Booking requires approved pricing and duration. Changing either value requires fresh approval of that value.</p>
+      <p>Price {service.priceApproved?'approved':'pending approval'} · Duration {service.durationApproved?'approved':'pending approval'}</p>
       <fieldset><legend>Working days (IST)</legend>
         <div className="flex flex-wrap gap-3">{['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((day,i)=>
           <label key={day}><input type="checkbox" name="serviceDay" value={i} defaultChecked={service.availability?.days?.includes(i)}/> {day}</label>)}</div>

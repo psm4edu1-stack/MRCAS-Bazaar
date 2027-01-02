@@ -202,7 +202,7 @@ export function Assistant(){
   }
   const badge=modeInfo.mode==='ai'
     ? `AI (${modeInfo.provider})`
-    : modeInfo.mode==='checking' ? 'Connecting…' : 'FAQ fallback (AI key not set)';
+    : modeInfo.mode==='checking' ? 'Connecting…' : 'FAQ fallback';
   return <div className="bazaar-assistant" onKeyDown={e=>{if(e.key==='Escape'&&open)hide(false)}}>
     <button ref={trigger} type="button" className="assistant-trigger" aria-label="Bazaar Assistant" aria-expanded={open}
       style={{visibility:blocked&&!open?'hidden':'visible'}} onClick={()=>open?hide(false):setOpen(true)}><MessageCircle/></button>

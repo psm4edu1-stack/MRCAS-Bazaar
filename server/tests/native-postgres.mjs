@@ -29,9 +29,14 @@ try {
   await owner.query('CREATE ROLE bazaar_admin_stock NOLOGIN');
   for(const file of ['base','payments','reset','photos','runtime','constraints','inventory_sync'])
     await owner.query(readFileSync(new URL('../sql/'+file+'.sql',import.meta.url),'utf8'));
+  // This legacy disposable cluster predates split production roles. Reuse the
+  // event table definition, granting only event insertion to the fixture writer.
+  const access=readFileSync(new URL('../sql/booking_access.sql',import.meta.url),'utf8');
+  await owner.query(access.match(/CREATE TABLE bazaar\.booking_events \([\s\S]*?\);/)[0]);
+  await owner.query('GRANT INSERT(appointment,actor,status) ON bazaar.booking_events TO bazaar_runtime');
   await owner.query(`
     INSERT INTO bazaar.inventory(product,stock,price_paise,name,active) VALUES ('item',1,500,'Test',true);
-    INSERT INTO bazaar.styling VALUES ('s','{"id":"s","isActive":true,"durationMinutes":60}');
+    INSERT INTO bazaar.styling VALUES ('s','{"id":"s","isActive":true,"name":"Sample","durationMinutes":60,"priceApproved":true,"durationApproved":true,"startingPrice":100,"availability":{"days":[0,1,2,3,4,5,6],"opens":"09:00","closes":"18:00"}}');
     INSERT INTO bazaar.styling VALUES ('s-nodur','{"id":"s-nodur","name":"Full Day Service","isActive":true,"durationMinutes":null}');
   `);
   db=new pg.Pool({...options,options:'-c role=bazaar_runtime'});
@@ -115,7 +120,9 @@ try {
   const booking=await race(id=>appointment(id,id,fields,true,db),/another appointment/);
   const other=booking.id==='a'?'b':'a';
   await assert.rejects(appointment(booking.id,other,{status:'Cancelled'},false,db),{status:404});
-  await appointment(booking.id,null,{status:'Confirmed'},false,db);
+  await assert.rejects(appointment(booking.id,null,{status:'Confirmed'},false,db),{status:403});
+  await appointment(booking.id,null,{status:'Confirmed'},false,db,'fixture-admin');
+  assert.equal((await owner.query('SELECT count(*)::int AS n FROM bazaar.booking_events')).rows[0].n,2);
   await assert.rejects(appointment(other,other,{...fields,timeSlot:'10:30'},true,db),{status:409});
   let calls=0;
   const api={create:async body=>({...body,id:'order_'+(++calls),status:'created'})};

@@ -1,5 +1,6 @@
 import {published,summary} from './reviews.js';
 import {pool} from '../store/postgres.js';
+import {bookable} from '../store/slots.js';
 import {trackCodOrder} from '../store/codOrders.js';
 import {shopperSession} from './customer.routes.js';
 import {serviceAddress} from '../store/serviceAddress.js';
@@ -178,7 +179,9 @@ router.get('/storefront', withCatalogue, summary, (req, res, next) => {
     },
     categories: store.categories.filter((c) => c.isActive),
     products: store.products.filter((p) => p.status === 'active').map(p => publicProduct(p,store)),
-    services: store.services.filter((s) => s.isActive),
+    services: store.services.filter(s => s.isActive && (!pool || !s.demo)).map(s => ({
+      ...s, bookable: Boolean(pool && !submissionsDisabled && bookable(s)),
+    })),
     offers: store.offers.filter((o) => o.isActive),
     banners: store.banners.filter((b) => b.isActive),
     makers: store.makers.filter(approvedMaker).map(({id,name,photoUrl,department,bio,approved,consentGiven})=>({id,name,photoUrl,department,bio,approved,consentGiven})),

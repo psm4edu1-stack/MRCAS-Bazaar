@@ -59,3 +59,26 @@ profile phone alone. Keep administrator authentication separate.
 Keep RESET_TEST_ENABLED=false. Confirm an approved sender domain, recovery URL
 allowlists, restricted mail credentials and authorised test recipients before
 hosted recovery tests. Verify Gemini credentials and model only server-side.
+
+### Assistant checks for the shop
+
+Production reads the Node runtime environment. The local server/.env file is
+skipped. In the shop's hPanel environment, check AI_PROVIDER=gemini, a private
+GEMINI_API_KEY, and GEMINI_MODEL=gemini-3.5-flash-lite (the default). Keep
+credentials out of VITE_ variables, archives and diagnostic output. Leave
+checkout, submissions and account settings unchanged. Saving changes can
+restart the app and requires approval.
+
+GET /api/v1/assistant/status reports configuration only. Ask the shop assistant
+for a gift under ₹200 and inspect POST /api/v1/assistant/chat. Require mode
+ai and provider gemini, then compare each card with the published catalogue.
+HTTP 200 alone also covers fallback. Check a Tamil booking question and a
+Tanglish price question. Demo service entries do not establish availability.
+
+For a fallback, note the UTC time and inspect the corresponding [assistant]
+event in private Node logs. Check 400/401/403 against key restrictions and
+request compatibility, 404 against model access, 429 against the project's
+active quotas and 5xx against provider availability. For network or timeout
+events check outbound DNS, TLS and HTTPS to generativelanguage.googleapis.com.
+For invalid_response, truncated or empty_response check the generation schema
+and token limit. Never log headers, raw bodies, customer messages or keys.
